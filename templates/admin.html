@@ -35,9 +35,18 @@
           <td>{{ u.username }}</td>
           <td style="color:#8bacc8;font-size:0.85rem;">{{ u.team_name or '—' }}</td>
           <td><span class="badge {{ 'role-Team' if u.is_admin else 'role-Flex' }}">{{ 'Admin' if u.is_admin else 'User' }}</span></td>
-          <td>
+          <td style="display:flex;gap:6px;align-items:center;">
+            <form method="post" action="{{ url_for('admin_assign_team', user_id=u.id) }}" style="display:flex;gap:4px;align-items:center;">
+              <select name="fantasy_team_id" style="font-size:0.78rem;padding:2px 4px;">
+                <option value="">— none —</option>
+                {% for ft in fantasy_teams %}
+                <option value="{{ ft.id }}" {{ 'selected' if u.fantasy_team_id == ft.id }}>{{ ft.team_name }}</option>
+                {% endfor %}
+              </select>
+              <button class="btn btn-sm" type="submit">Save</button>
+            </form>
             {% if not u.is_admin %}
-            <form method="post" action="{{ url_for('admin_delete_user', user_id=u.id) }}" style="display:inline;">
+            <form method="post" action="{{ url_for('admin_delete_user', user_id=u.id) }}">
               <button class="btn btn-sm" type="submit" style="background:#2a1a1a;color:#e74c3c;border:1px solid #e74c3c;">Delete</button>
             </form>
             {% endif %}

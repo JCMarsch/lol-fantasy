@@ -1475,6 +1475,17 @@ def admin_create_user():
     return redirect(url_for("admin"))
 
 
+@app.route("/admin/users/<int:user_id>/assign-team", methods=["POST"])
+@admin_required
+def admin_assign_team(user_id):
+    team_id = request.form.get("fantasy_team_id") or None
+    if team_id:
+        team_id = int(team_id)
+    db.assign_user_team(user_id, team_id)
+    flash("Team assignment updated.")
+    return redirect(url_for("admin"))
+
+
 @app.route("/admin/users/<int:user_id>/delete", methods=["POST"])
 @admin_required
 def admin_delete_user(user_id):

@@ -763,6 +763,18 @@ def get_user_count():
     return count
 
 
+def assign_user_team(user_id, fantasy_team_id):
+    conn = get_db()
+    try:
+        conn.execute(
+            "UPDATE users SET fantasy_team_id = ? WHERE id = ?",
+            (fantasy_team_id, user_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
 def get_user_by_username(username):
     conn = get_db()
     row = conn.execute(
