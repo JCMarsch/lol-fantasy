@@ -1,0 +1,170 @@
+{% extends "base.html" %}
+{% block title %}Season Recap — LoL Fantasy{% endblock %}
+{% block content %}
+
+<h2>Season Recap</h2>
+<p style="color:#8bacc8;font-size:0.9rem;margin-bottom:24px;">
+  Awards and stats for the season so far.
+</p>
+
+<style>
+  .award-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; margin-bottom: 24px; }
+  .award-card { background: #0d1117; border: 1px solid #1e2736; border-radius: 8px; padding: 18px 20px; }
+  .award-label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 1px; color: #8bacc8; margin-bottom: 6px; }
+  .award-winner { font-size: 1.15rem; font-weight: 700; color: #c89b3c; margin-bottom: 4px; }
+  .award-stat { font-size: 0.85rem; color: #8bacc8; }
+  .award-icon { font-size: 1.4rem; margin-bottom: 8px; }
+  .section-title { color: #c89b3c; font-size: 0.9rem; text-transform: uppercase; letter-spacing: 1px; margin: 20px 0 12px; }
+</style>
+
+{# ── Team Awards ───────────────────────────────────────────────────────────── #}
+<div class="section-title">Team Awards</div>
+<div class="award-grid">
+
+  <div class="award-card">
+    <div class="award-icon">🏆</div>
+    <div class="award-label">Champion (Most Points)</div>
+    {% if champ_row %}
+    <div class="award-winner">{{ champ_row.team_name }}</div>
+    <div class="award-stat">{{ champ_row.total }} total pts</div>
+    {% else %}
+    <div class="award-winner" style="color:#555;">No data yet</div>
+    {% endif %}
+  </div>
+
+  <div class="award-card">
+    <div class="award-icon">📐</div>
+    <div class="award-label">Most Consistent</div>
+    {% if consistent_team_name %}
+    <div class="award-winner">{{ consistent_team_name }}</div>
+    <div class="award-stat">σ = {{ consistent_stdev }} weekly pts</div>
+    {% else %}
+    <div class="award-winner" style="color:#555;">Need ≥2 weeks</div>
+    {% endif %}
+  </div>
+
+  <div class="award-card">
+    <div class="award-icon">🤝</div>
+    <div class="award-label">Best Trade</div>
+    {% if best_trade_team %}
+    <div class="award-winner">{{ best_trade_team }}</div>
+    <div class="award-stat">+{{ best_trade_gain }} net pts gained</div>
+    {% else %}
+    <div class="award-winner" style="color:#555;">No completed trades</div>
+    {% endif %}
+  </div>
+
+  <div class="award-card">
+    <div class="award-icon">📋</div>
+    <div class="award-label">Waiver Wire King</div>
+    {% if waiver_king_name %}
+    <div class="award-winner">{{ waiver_king_name }}</div>
+    <div class="award-stat">{{ waiver_king_pts }} pts from waiver pickups</div>
+    {% else %}
+    <div class="award-winner" style="color:#555;">No successful claims</div>
+    {% endif %}
+  </div>
+
+</div>
+
+{# ── Player Awards ─────────────────────────────────────────────────────────── #}
+<div class="section-title">Player Awards</div>
+<div class="award-grid">
+
+  <div class="award-card">
+    <div class="award-icon">💥</div>
+    <div class="award-label">Best Single Game</div>
+    {% if best_game_player %}
+    <div class="award-winner">{{ best_game_player }}</div>
+    <div class="award-stat">{{ best_game_pts }} pts on {{ best_game_date }}</div>
+    {% else %}
+    <div class="award-winner" style="color:#555;">No game data</div>
+    {% endif %}
+  </div>
+
+  <div class="award-card">
+    <div class="award-icon">👑</div>
+    <div class="award-label">Highest Scoring Player</div>
+    {% if highest_overall_player %}
+    <div class="award-winner">{{ highest_overall_player }}</div>
+    <div class="award-stat">{{ highest_overall_pts }} total fantasy pts</div>
+    {% else %}
+    <div class="award-winner" style="color:#555;">No score data</div>
+    {% endif %}
+  </div>
+
+  <div class="award-card">
+    <div class="award-icon">📈</div>
+    <div class="award-label">Most Improved</div>
+    {% if most_improved_player %}
+    <div class="award-winner">{{ most_improved_player }}</div>
+    <div class="award-stat">+{{ most_improved_delta }} avg pts/game (2nd half vs 1st)</div>
+    {% else %}
+    <div class="award-winner" style="color:#555;">Need ≥6 games each</div>
+    {% endif %}
+  </div>
+
+  <div class="award-card">
+    <div class="award-icon">🎯</div>
+    <div class="award-label">Most Consistent Player</div>
+    {% if consistent_player_name %}
+    <div class="award-winner">{{ consistent_player_name }}</div>
+    <div class="award-stat">σ = {{ consistent_player_sd }} pts/game</div>
+    {% else %}
+    <div class="award-winner" style="color:#555;">Need ≥5 games</div>
+    {% endif %}
+  </div>
+
+</div>
+
+{# ── Fun Stats ─────────────────────────────────────────────────────────────── #}
+<div class="section-title">Fun Stats</div>
+<div class="award-grid">
+
+  <div class="award-card">
+    <div class="award-icon">😬</div>
+    <div class="award-label">Closest Matchup</div>
+    {% if closest_matchup %}
+    <div class="award-winner">{{ "%.1f"|format(closest_matchup.home_points or 0) }} — {{ "%.1f"|format(closest_matchup.away_points or 0) }}</div>
+    <div class="award-stat">{{ closest_matchup.home_team_name }} vs {{ closest_matchup.away_team_name }} · Week {{ closest_matchup.week_number }}</div>
+    {% else %}
+    <div class="award-winner" style="color:#555;">No completed matchups</div>
+    {% endif %}
+  </div>
+
+  <div class="award-card">
+    <div class="award-icon">💣</div>
+    <div class="award-label">Biggest Blowout</div>
+    {% if biggest_blowout %}
+    <div class="award-winner">{{ "%.1f"|format(biggest_blowout.home_points or 0) }} — {{ "%.1f"|format(biggest_blowout.away_points or 0) }}</div>
+    <div class="award-stat">{{ biggest_blowout.home_team_name }} vs {{ biggest_blowout.away_team_name }} · Week {{ biggest_blowout.week_number }}</div>
+    {% else %}
+    <div class="award-winner" style="color:#555;">No completed matchups</div>
+    {% endif %}
+  </div>
+
+  <div class="award-card">
+    <div class="award-icon">🚀</div>
+    <div class="award-label">Highest Scoring Week</div>
+    {% if highest_week %}
+    <div class="award-winner">{{ highest_week.team_name }}</div>
+    <div class="award-stat">{{ highest_week.total_points }} pts in week {{ highest_week.week_number }}</div>
+    {% else %}
+    <div class="award-winner" style="color:#555;">No week data</div>
+    {% endif %}
+  </div>
+
+  <div class="award-card">
+    <div class="award-icon">😴</div>
+    <div class="award-label">Lowest Scoring Week</div>
+    {% if lowest_week %}
+    <div class="award-winner">{{ lowest_week.team_name }}</div>
+    <div class="award-stat">{{ lowest_week.total_points }} pts in week {{ lowest_week.week_number }}</div>
+    {% else %}
+    <div class="award-winner" style="color:#555;">No week data</div>
+    {% endif %}
+  </div>
+
+</div>
+
+{% endblock %}

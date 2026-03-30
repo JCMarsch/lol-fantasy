@@ -1,0 +1,475 @@
+{% extends "base.html" %}
+{% block title %}Draft — LoL Fantasy{% endblock %}
+{% block content %}
+
+{% if complete %}
+{# ── Draft complete view ──────────────────────────────────────────────────── #}
+{% set num_teams = state.team_order|length %}
+{% set num_rounds = 7 %}
+
+<div style="display:flex;align-items:baseline;gap:16px;margin-bottom:20px;flex-wrap:wrap;">
+  <h2 style="margin:0;">Draft Complete</h2>
+  <span style="color:#2ecc71;font-size:0.9rem;">All {{ num_teams * num_rounds }} picks made</span>
+  <form method="post" action="{{ url_for('draft_reset') }}" style="margin-left:auto;">
+    <button class="btn" type="submit" style="background:#e74c3c;">Reset Draft</button>
+  </form>
+</div>
+
+{# ── Snake draft grid ─────────────────────────────────────────────────────── #}
+{# Build a lookup: pick_num → pick record #}
+{% set pick_map = {} %}
+{% for p in state.picks %}{% if pick_map.update({p.pick_num: p}) %}{% endif %}{% endfor %}
+
+<div class="card" style="margin-bottom:24px;overflow-x:auto;">
+  <h2 style="margin-bottom:16px;font-size:1rem;color:#8bacc8;text-transform:uppercase;letter-spacing:1px;">Snake Draft Order</h2>
+  <table style="border-collapse:separate;border-spacing:3px;">
+    <thead>
+      <tr>
+        <th style="width:52px;text-align:center;color:#555;font-size:0.75rem;">RND</th>
+        {% for tid in state.team_order %}
+        {% set ft = fantasy_teams[tid] %}
+        <th style="text-align:center;font-size:0.78rem;padding:6px 4px;color:#c8d6e5;min-width:120px;">
+          {{ ft.team_name }}<br>
+          <span style="color:#8bacc8;font-weight:400;">{{ ft.owner_name }}</span>
+        </th>
+        {% endfor %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for rnd in range(num_rounds) %}
+      {# Build a team_id → pick_num map for this round #}
+      {# Even rounds forward, odd rounds reversed #}
+      <tr>
+        <td style="text-align:center;color:#555;font-size:0.8rem;font-weight:700;vertical-align:middle;">{{ rnd + 1 }}</td>
+        {% for tid in state.team_order %}
+          {# Snake: even round → position = col; odd round → position = (num_teams-1-col) #}
+          {% set col = loop.index0 %}
+          {% set pos = col if rnd % 2 == 0 else (num_teams - 1 - col) %}
+          {% set pnum = rnd * num_teams + pos %}
+          {% set pk = pick_map.get(pnum) %}
+          <td style="text-align:center;padding:3px;vertical-align:top;">
+            {% if pk %}
+            {% set img = player_images.get(pk.player, '') %}
+            <div style="background:#161b27;border-radius:6px;padding:6px 4px;width:112px;margin:0 auto;">
+              <div style="font-size:0.65rem;color:#555;margin-bottom:3px;">#{{ pk.pick_num + 1 }}</div>
+              {% if img %}
+              <img src="{{ img }}" alt="{{ pk.player }}" width="44" height="44"
+                   style="border-radius:50%;object-fit:cover;display:block;margin:0 auto 4px;"
+                   onerror="this.style.display='none'">
+              {% else %}
+              <div style="width:44px;height:44px;border-radius:50%;background:#1e2736;margin:0 auto 4px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;color:#555;">?</div>
+              {% endif %}
+              <div style="font-size:0.75rem;font-weight:600;color:#c8d6e5;line-height:1.2;margin-bottom:3px;word-break:break-word;">{{ pk.player }}</div>
+              <span class="badge role-{{ pk.slot }}" style="font-size:0.65rem;padding:1px 5px;">{{ pk.slot }}</span>
+            </div>
+            {% else %}
+            <div style="background:#0d1117;border-radius:6px;padding:6px 4px;width:112px;margin:0 auto;color:#333;font-size:0.75rem;text-align:center;">—</div>
+            {% endif %}
+          </td>
+        {% endfor %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{# ── Final rosters (compact) ──────────────────────────────────────────────── #}
+<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;">
+  {% for tid in state.team_order %}
+  {% set ft = fantasy_teams[tid] %}
+  <div class="card" style="padding:12px 14px;">
+    <div style="font-size:0.85rem;font-weight:700;margin-bottom:8px;">
+      {{ ft.team_name }}
+      <span style="color:#8bacc8;font-size:0.75rem;font-weight:400;">{{ ft.owner_name }}</span>
+    </div>
+    {% for slot in slots %}
+    {% set row = rosters[tid][loop.index0] %}
+    {% set pname = (row.team_pick if slot == 'Team' else row.player_name) if row else '' %}
+    {% set img = player_images.get(pname, '') %}
+    {% set pno = pick_numbers.get((tid, pname), '') %}
+    <div style="display:flex;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid #1a2233;">
+      <span class="badge role-{{ slot }}" style="font-size:0.65rem;padding:1px 5px;min-width:52px;text-align:center;">{{ slot }}</span>
+      {% if img and slot != 'Team' %}
+      <img src="{{ img }}" alt="{{ pname }}" width="24" height="24" style="border-radius:50%;object-fit:cover;" onerror="this.style.display='none'">
+      {% endif %}
+      <span style="font-size:0.82rem;flex:1;color:#c8d6e5;">{{ pname or '—' }}</span>
+      {% if pno %}<span style="font-size:0.7rem;color:#555;">#{{ pno }}</span>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% endfor %}
+</div>
+
+{% else %}
+{# ── Active draft view ────────────────────────────────────────────────────── #}
+
+{# Pick banner #}
+<div style="background:#161b27;border:2px solid #c89b3c;border-radius:8px;padding:16px 24px;margin-bottom:20px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+  <div>
+    <div style="font-size:0.8rem;color:#8bacc8;text-transform:uppercase;letter-spacing:1px;">On the Clock</div>
+    <div style="font-size:1.4rem;font-weight:700;color:#c89b3c;">{{ current_team.team_name }}</div>
+    <div style="font-size:0.85rem;color:#8bacc8;">{{ current_team.owner_name }}</div>
+  </div>
+  <div>
+    <div style="font-size:0.8rem;color:#8bacc8;text-transform:uppercase;letter-spacing:1px;margin-bottom:5px;">Open Slots</div>
+    <div style="display:flex;flex-wrap:wrap;gap:4px;">
+      {% for s in slots %}
+        {% if s not in filled_slots %}
+        <span class="badge role-{{ s }}" style="opacity:1;">{{ s }}</span>
+        {% else %}
+        <span class="badge role-{{ s }}" style="opacity:0.25;text-decoration:line-through;">{{ s }}</span>
+        {% endif %}
+      {% endfor %}
+    </div>
+  </div>
+  {% if state.pick_timer_seconds %}
+  <div style="text-align:center;">
+    <div style="font-size:0.8rem;color:#8bacc8;text-transform:uppercase;letter-spacing:1px;">Time Left</div>
+    <div id="timer-display" style="font-size:1.6rem;font-weight:700;color:#2ecc71;font-variant-numeric:tabular-nums;">
+      {{ state.pick_timer_seconds }}s
+    </div>
+  </div>
+  {% endif %}
+  <div style="text-align:right;">
+    <div style="font-size:0.8rem;color:#8bacc8;text-transform:uppercase;letter-spacing:1px;">Pick</div>
+    <div style="font-size:1.3rem;font-weight:700;">{{ pick_num + 1 }} <span style="color:#555;font-size:0.9rem;">/ {{ total_picks }}</span></div>
+  </div>
+</div>
+
+{# Paused banner #}
+{% if state.paused %}
+<div style="background:#1a0a2a;border:2px solid #9b59b6;border-radius:8px;padding:14px 20px;margin-bottom:16px;display:flex;align-items:center;gap:16px;">
+  <span style="font-size:1.2rem;">⏸</span>
+  <span style="color:#9b59b6;font-weight:700;font-size:1.1rem;">Draft Paused</span>
+  <span style="color:#8bacc8;font-size:0.88rem;">— Waiting for the commissioner to resume.</span>
+  {% if session.get('is_admin') %}
+  <form method="post" action="{{ url_for('draft_resume') }}" style="margin:0 0 0 auto;">
+    <button class="btn" type="submit" style="background:#9b59b6;">Resume Draft</button>
+  </form>
+  {% endif %}
+</div>
+{% endif %}
+
+{# Queue link + Autopick button (visible only to the team on the clock or admin) #}
+{% if can_pick and not state.paused %}
+<div style="display:flex;gap:10px;margin-bottom:16px;align-items:center;">
+  <a href="{{ url_for('draft_queue_page') }}" class="btn btn-sm" style="background:#1e2736;color:#8bacc8;border:1px solid #1e2736;">
+    ☰ My Priority Queue
+  </a>
+  <form id="autopick-form" method="post" action="{{ url_for('draft_autopick') }}" style="margin:0;">
+    <button class="btn btn-sm" type="submit" style="background:#1e2736;color:#8bacc8;border:1px solid #555;">
+      Autopick Best Available
+    </button>
+  </form>
+</div>
+{% endif %}
+
+<div style="display:grid;grid-template-columns:2fr 1fr;gap:20px;align-items:start;">
+
+  {# ── Left: available picks ─────────────────────────────────────────────── #}
+  <div>
+    <div class="card">
+      <h2 style="margin-bottom:12px;">Available Players</h2>
+
+      {# Role filter #}
+      <form method="get" style="margin-bottom:12px;display:flex;gap:8px;align-items:center;">
+        <select name="role" style="width:auto;margin:0;" onchange="this.form.submit()">
+          <option value="">All roles</option>
+          {% for r in ['Top','Jungle','Mid','ADC','Support'] %}
+          <option value="{{ r }}" {% if role_filter == r %}selected{% endif %}>{{ r }}</option>
+          {% endfor %}
+        </select>
+        {% if role_filter %}<a href="{{ url_for('draft') }}" style="color:#555;font-size:0.82rem;">clear</a>{% endif %}
+      </form>
+
+      {# Player picker #}
+      {% if available_players %}
+      <input id="player-search" type="search" placeholder="Search players…"
+             style="width:100%;max-width:320px;margin-bottom:8px;padding:5px 8px;border:1px solid #333;border-radius:4px;background:#1a1c22;color:#ccc;font-size:0.82rem;">
+      <form method="post" action="{{ url_for('draft_pick') }}" id="draft-pick-form">
+        <input type="hidden" name="fantasy_team_id" value="{{ current_team.id }}">
+        <div style="overflow-x:auto;">
+        <table id="avail-table" style="font-size:0.82rem;min-width:680px;">
+          <thead>
+            <tr>
+              <th class="sortable" data-col="0" data-type="str" style="cursor:pointer;">Player ↕</th>
+              <th class="sortable" data-col="1" data-type="str" style="cursor:pointer;">Team ↕</th>
+              <th class="sortable" data-col="2" data-type="str" style="cursor:pointer;">Role ↕</th>
+              <th class="sortable" data-col="3" data-type="num" style="cursor:pointer;text-align:right;">G ↕</th>
+              <th class="sortable" data-col="4" data-type="num" style="cursor:pointer;text-align:right;">K ↕</th>
+              <th class="sortable" data-col="5" data-type="num" style="cursor:pointer;text-align:right;">D ↕</th>
+              <th class="sortable" data-col="6" data-type="num" style="cursor:pointer;text-align:right;">A ↕</th>
+              <th class="sortable" data-col="7" data-type="num" style="cursor:pointer;text-align:right;">CS ↕</th>
+              <th class="sortable" data-col="8" data-type="num" style="cursor:pointer;text-align:right;">W% ↕</th>
+              <th class="sortable" data-col="9" data-type="num" style="cursor:pointer;text-align:right;">Pts/G ↕</th>
+              <th class="sortable" data-col="10" data-type="num" style="cursor:pointer;text-align:right;">Total ↕</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for p in available_players %}
+            {% set s = player_stats.get(p.id) %}
+            <tr>
+              <td>{{ p.player_name }}</td>
+              <td style="color:#8bacc8;">{{ p.team_name }}</td>
+              <td><span class="badge role-{{ p.role }}">{{ p.role }}</span></td>
+              <td style="text-align:right;color:#8bacc8;">{{ s.games if s and s.games else '—' }}</td>
+              <td style="text-align:right;color:#c8d6e5;">{{ '%.1f'|format(s.avg_kills)   if s and s.avg_kills   is not none else '—' }}</td>
+              <td style="text-align:right;color:#e74c3c;">{{ '%.1f'|format(s.avg_deaths)  if s and s.avg_deaths  is not none else '—' }}</td>
+              <td style="text-align:right;color:#8bacc8;">{{ '%.1f'|format(s.avg_assists)  if s and s.avg_assists is not none else '—' }}</td>
+              <td style="text-align:right;color:#c8d6e5;">{{ '%.0f'|format(s.avg_cs)      if s and s.avg_cs      is not none else '—' }}</td>
+              <td style="text-align:right;color:#c89b3c;">{{ '%.0f'|format(s.win_pct) if s and s.win_pct is not none else '—' }}{% if s and s.win_pct is not none %}%{% endif %}</td>
+              <td style="text-align:right;font-weight:600;color:#2ecc71;">{{ '%.1f'|format(s.avg_pts)   if s and s.avg_pts   is not none else '—' }}</td>
+              <td style="text-align:right;color:#c8aa6e;">{{ '%.0f'|format(s.total_pts) if s and s.total_pts is not none else '—' }}</td>
+              <td>
+                {% if can_pick %}
+                <button class="btn btn-sm" type="submit" name="player_id" value="{{ p.id }}">Draft</button>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        </div>
+      </form>
+      {% else %}
+      <p style="color:#555;">No players available — all slots may be filled.</p>
+      {% endif %}
+
+      {# Pro team section (only if Team slot is open) #}
+      {% if available_teams %}
+      <h2 style="margin-top:18px;margin-bottom:10px;font-size:0.95rem;">Pro Teams</h2>
+      <form method="post" action="{{ url_for('draft_pick') }}">
+        <input type="hidden" name="fantasy_team_id" value="{{ current_team.id }}">
+        <table style="font-size:0.82rem;">
+          <thead><tr><th>Pro Team</th><th style="text-align:right;">G</th><th style="text-align:right;">W</th><th style="text-align:right;">L</th><th style="text-align:right;">W%</th><th></th></tr></thead>
+          <tbody>
+            {% for tname in available_teams %}
+            {% set ts = team_stats.get(tname) %}
+            {% set logo = team_logos.get(tname, '') %}
+            <tr>
+              <td>
+                {% if logo %}<img src="{{ logo }}" alt="{{ tname }}" width="18" height="18" style="vertical-align:middle;margin-right:5px;object-fit:contain;" onerror="this.style.display='none'">{% endif %}
+                {{ tname }}
+              </td>
+              <td style="text-align:right;color:#8bacc8;">{{ ts.games if ts else '—' }}</td>
+              <td style="text-align:right;color:#2ecc71;">{{ ts.wins if ts else '—' }}</td>
+              <td style="text-align:right;color:#e74c3c;">{{ ts.losses if ts else '—' }}</td>
+              <td style="text-align:right;color:#c89b3c;">{{ '%.0f'|format(ts.win_pct) ~ '%' if ts else '—' }}</td>
+              <td>
+                {% if can_pick %}
+                <button class="btn btn-sm" type="submit" name="team_pick" value="{{ tname }}">Draft</button>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </form>
+      {% endif %}
+    </div>
+
+    {# Upcoming picks #}
+    <div class="card" style="margin-top:16px;">
+      <h2 style="margin-bottom:12px;">Upcoming Picks</h2>
+      <table>
+        <thead><tr><th>#</th><th>Team</th></tr></thead>
+        <tbody>
+          {% for pick_n, tid in upcoming %}
+          <tr {% if pick_n == pick_num %}style="background:#1c2a1a;"{% endif %}>
+            <td style="color:#555;">{{ pick_n + 1 }}</td>
+            <td>{{ fantasy_teams[tid].team_name }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  {# ── Right: all team rosters ───────────────────────────────────────────── #}
+  <div>
+    <h2 style="margin-bottom:14px;">Rosters</h2>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
+      {% for tid in state.team_order %}
+      {% set ft = fantasy_teams[tid] %}
+      <div class="card" style="padding:14px;" {% if tid == current_team.id %}style="border-color:#c89b3c;"{% endif %}>
+        <div style="font-weight:700;color:{% if tid == current_team.id %}#c89b3c{% else %}#c8d6e5{% endif %};margin-bottom:8px;">
+          {{ ft.team_name }}
+          <span style="color:#555;font-size:0.78rem;font-weight:400;">{{ ft.owner_name }}</span>
+        </div>
+        <table style="font-size:0.82rem;">
+          {% for slot in slots %}
+          {% set row = rosters[tid][loop.index0] %}
+          <tr>
+            <td style="padding:3px 8px 3px 0;"><span class="badge role-{{ slot }}" style="font-size:0.72rem;">{{ slot }}</span></td>
+            <td style="padding:3px 0;">
+              {% if row %}
+                <span style="color:#c8d6e5;">{{ row.team_pick if slot == 'Team' else row.player_name or '' }}</span>
+                {% if row.player_name and slot != 'Team' %}
+                <span style="color:#555;font-size:0.78rem;"> · {{ row.team_name }}</span>
+                {% endif %}
+              {% else %}
+                <span style="color:#333;">—</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </table>
+      </div>
+      {% endfor %}
+    </div>
+
+    {% if session.get('is_admin') %}
+    <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap;">
+      {% if not state.paused %}
+      <form method="post" action="{{ url_for('draft_pause') }}" style="margin:0;">
+        <button class="btn" type="submit" style="background:#1a0a2a;color:#9b59b6;border:1px solid #9b59b6;">
+          ⏸ Pause Draft
+        </button>
+      </form>
+      {% else %}
+      <form method="post" action="{{ url_for('draft_resume') }}" style="margin:0;">
+        <button class="btn" type="submit" style="background:#9b59b6;">
+          ▶ Resume Draft
+        </button>
+      </form>
+      {% endif %}
+      <form method="post" action="{{ url_for('draft_reset') }}" style="margin:0;">
+        <button class="btn" type="submit" style="background:#2a1a1a;color:#e74c3c;border:1px solid #e74c3c;">
+          Reset Draft
+        </button>
+      </form>
+    </div>
+    {% endif %}
+  </div>
+
+{# Universal autopick form — always rendered so any browser can trigger it when timer expires #}
+<form id="universal-autopick-form" method="post" action="{{ url_for('draft_autopick') }}" style="display:none;">
+  <input type="hidden" name="fantasy_team_id" value="{{ current_team.id if current_team else '' }}">
+</form>
+</div>
+{% endif %}
+
+{% if not complete %}
+<script>
+// ── Sortable table ──────────────────────────────────────────────────────────
+(function () {
+  var table = document.getElementById("avail-table");
+  if (!table) return;
+  var tbody  = table.querySelector("tbody");
+  var state  = { col: null, dir: 0 }; // dir: 0=off, 1=desc, -1=asc
+
+  // Store original row order
+  var origRows = Array.from(tbody.rows);
+  origRows.forEach(function (r, i) { r.dataset.orig = i; });
+
+  table.querySelectorAll("th.sortable").forEach(function (th) {
+    th.addEventListener("click", function () {
+      var col  = parseInt(th.dataset.col);
+      var type = th.dataset.type;
+
+      if (state.col === col) {
+        state.dir = state.dir === 1 ? -1 : state.dir === -1 ? 0 : 1;
+      } else {
+        state.col = col;
+        state.dir = 1; // first click = descending (highest first)
+      }
+
+      // Update header arrows
+      table.querySelectorAll("th.sortable").forEach(function (h) {
+        h.textContent = h.textContent.replace(/ [▲▼↕]/, "");
+        h.textContent += " ↕";
+      });
+      if (state.dir !== 0) {
+        th.textContent = th.textContent.replace(/ [▲▼↕]/, "");
+        th.textContent += state.dir === 1 ? " ▼" : " ▲";
+      }
+
+      var rows = Array.from(tbody.rows);
+      if (state.dir === 0) {
+        // Restore original order
+        rows.sort(function (a, b) { return a.dataset.orig - b.dataset.orig; });
+      } else {
+        rows.sort(function (a, b) {
+          var av = a.cells[col] ? a.cells[col].textContent.trim().replace('%','') : "";
+          var bv = b.cells[col] ? b.cells[col].textContent.trim().replace('%','') : "";
+          var empty_a = av === "—" || av === "";
+          var empty_b = bv === "—" || bv === "";
+          if (empty_a && empty_b) return 0;
+          if (empty_a) return 1;
+          if (empty_b) return -1;
+          if (type === "num") {
+            return state.dir * (parseFloat(bv) - parseFloat(av));
+          }
+          return state.dir * av.localeCompare(bv);
+        });
+      }
+      rows.forEach(function (r) { tbody.appendChild(r); });
+      applySearch(); // re-apply search filter after sort
+    });
+  });
+
+  // Apply current search filter (call after sort too)
+  function applySearch() {
+    var q = (document.getElementById("player-search") || {value:""}).value.toLowerCase();
+    Array.from(tbody.rows).forEach(function (r) {
+      var name = r.cells[0] ? r.cells[0].textContent.toLowerCase() : "";
+      r.style.display = (!q || name.indexOf(q) !== -1) ? "" : "none";
+    });
+  }
+})();
+
+// ── Player name search ──────────────────────────────────────────────────────
+(function () {
+  var input = document.getElementById("player-search");
+  if (!input) return;
+  var tbody = document.querySelector("#avail-table tbody");
+  if (!tbody) return;
+  input.addEventListener("input", function () {
+    var q = input.value.toLowerCase();
+    Array.from(tbody.rows).forEach(function (r) {
+      var name = r.cells[0] ? r.cells[0].textContent.toLowerCase() : "";
+      r.style.display = (!q || name.indexOf(q) !== -1) ? "" : "none";
+    });
+  });
+})();
+
+{% if state.pick_timer_seconds and state.pick_started_at and not state.paused %}
+(function () {
+  var totalSecs   = {{ state.pick_timer_seconds }};
+  var startedAt   = new Date("{{ state.pick_started_at }}").getTime();
+  var display     = document.getElementById("timer-display");
+  var canPick     = {{ 'true' if can_pick else 'false' }};
+  var autopickForm = document.getElementById("autopick-form");
+
+  function tick() {
+    var elapsed = (Date.now() - startedAt) / 1000;
+    var left    = Math.max(0, totalSecs - elapsed);
+    var mins    = Math.floor(left / 60);
+    var secs    = Math.floor(left % 60);
+
+    if (display) {
+      display.textContent = (mins > 0 ? mins + ":" + (secs < 10 ? "0" : "") : "") + secs + "s";
+      if (left <= 10)      display.style.color = "#e74c3c";
+      else if (left <= 30) display.style.color = "#f0a500";
+      else                 display.style.color = "#2ecc71";
+    }
+
+    if (left <= 0) {
+      // Any open browser triggers autopick — server handles duplicate submissions gracefully
+      var uForm = document.getElementById("universal-autopick-form");
+      if (uForm) { uForm.submit(); } else { location.reload(); }
+      return;
+    }
+    setTimeout(tick, 500);
+  }
+  tick();
+})();
+{% elif not can_pick %}
+// Spectator auto-reload every 20 seconds so they see picks as they happen
+setTimeout(function () { location.reload(); }, 20000);
+{% endif %}
+</script>
+{% endif %}
+
+{% endblock %}

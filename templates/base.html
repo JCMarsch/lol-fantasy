@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}LoL Fantasy{% endblock %}</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', sans-serif; background: #0a0e1a; color: #c8d6e5; min-height: 100vh; }
+    header { background: #0d1117; border-bottom: 2px solid #c89b3c; padding: 12px 24px; display: flex; align-items: center; gap: 24px; }
+    header h1 { color: #c89b3c; font-size: 1.4rem; letter-spacing: 1px; }
+    nav a { color: #8bacc8; text-decoration: none; margin-right: 18px; font-size: 0.95rem; }
+    nav a:hover { color: #c89b3c; }
+    .nav-user { margin-left: auto; color: #555; font-size: 0.85rem; display:flex; align-items:center; gap:12px; }
+    main { max-width: 1100px; margin: 32px auto; padding: 0 16px; }
+    h2 { color: #c89b3c; margin-bottom: 16px; font-size: 1.2rem; letter-spacing: 0.5px; }
+    table { width: 100%; border-collapse: collapse; background: #0d1117; border-radius: 8px; overflow: hidden; }
+    th { background: #161b27; color: #c89b3c; padding: 10px 14px; text-align: left; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.5px; }
+    td { padding: 10px 14px; border-bottom: 1px solid #1e2736; font-size: 0.92rem; }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: #131929; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 0.78rem; font-weight: 600; }
+    .role-Top    { background: #3a2a0a; color: #f0a500; }
+    .role-Jungle { background: #0a2a0f; color: #2ecc71; }
+    .role-Mid    { background: #0a1a3a; color: #5b9df0; }
+    .role-ADC    { background: #2a0a0a; color: #e74c3c; }
+    .role-Support{ background: #1a0a2a; color: #9b59b6; }
+    .role-Flex   { background: #1a1a1a; color: #aaa; }
+    .role-Team   { background: #0a2a2a; color: #1abc9c; }
+    .win  { color: #2ecc71; }
+    .loss { color: #e74c3c; }
+    .flash { background: #1c2a1a; border: 1px solid #2ecc71; padding: 10px 16px; border-radius: 6px; margin-bottom: 16px; color: #2ecc71; }
+    .error { background: #2a1a1a; border: 1px solid #e74c3c; padding: 10px 16px; border-radius: 6px; margin-bottom: 16px; color: #e74c3c; }
+    form label { display: block; margin-bottom: 4px; font-size: 0.85rem; color: #8bacc8; }
+    form input, form select { background: #0d1117; border: 1px solid #1e2736; color: #c8d6e5; padding: 8px 10px; border-radius: 4px; width: 100%; margin-bottom: 12px; font-size: 0.92rem; }
+    form input:focus, form select:focus { outline: none; border-color: #c89b3c; }
+    .btn { background: #c89b3c; color: #0a0e1a; border: none; padding: 9px 20px; border-radius: 4px; cursor: pointer; font-weight: 700; font-size: 0.92rem; }
+    .btn:hover { background: #e0b44a; }
+    .btn-sm { padding: 5px 12px; font-size: 0.82rem; }
+    .card { background: #0d1117; border: 1px solid #1e2736; border-radius: 8px; padding: 20px; margin-bottom: 20px; }
+    .rank-1 td:first-child { color: #c89b3c; font-weight: 700; }
+    .form-up      { color: #2ecc71; font-size: 0.8rem; margin-left: 4px; font-weight: 700; }
+    .form-down    { color: #e74c3c; font-size: 0.8rem; margin-left: 4px; font-weight: 700; }
+    .form-neutral { color: #555;    font-size: 0.8rem; margin-left: 4px; }
+    .notif-badge  { display:inline-block;background:#c89b3c;color:#0a0e1a;border-radius:10px;padding:1px 6px;font-size:0.7rem;font-weight:700;vertical-align:middle;margin-left:2px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>⚔ LoL Fantasy</h1>
+    <nav>
+      <a href="{{ url_for('standings') }}">Standings</a>
+      {% if session.get('fantasy_team_id') %}
+      <a href="{{ url_for('my_team') }}" style="color:#c89b3c;">My Team</a>
+      {% endif %}
+      <a href="{{ url_for('players') }}">Players</a>
+      <a href="{{ url_for('waiver_wire_page') }}">Waivers</a>
+      <a href="{{ url_for('trades_page') }}">Trades</a>
+      <a href="{{ url_for('schedule') }}">Schedule</a>
+      <a href="{{ url_for('power_rankings') }}">Rankings</a>
+      <a href="{{ url_for('scores') }}">Daily Scores</a>
+      {% if draft_complete %}
+      <a href="{{ url_for('season_recap') }}">Season Recap</a>
+      {% endif %}
+      {% if not draft_complete or session.get('is_admin') %}
+      <a href="{{ url_for('draft') }}">{% if draft_complete %}Draft Board{% else %}Draft{% endif %}</a>
+      {% endif %}
+      {% if session.get('fantasy_team_id') and not draft_complete %}
+      <a href="{{ url_for('draft_queue_page') }}">My Queue</a>
+      {% endif %}
+      {% if session.get('is_admin') %}
+      <a href="{{ url_for('draft_setup') }}">Draft Setup</a>
+      <a href="{{ url_for('admin') }}">Admin</a>
+      {% endif %}
+    </nav>
+    <div class="nav-user">
+      {% if session.get('username') %}
+        <a href="{{ url_for('notifications_page') }}" style="color:#8bacc8;text-decoration:none;font-size:0.9rem;">
+          🔔{% if unread_notifications > 0 %}<span class="notif-badge">{{ unread_notifications }}</span>{% endif %}
+        </a>
+        <span style="color:#8bacc8;">{{ session['username'] }}</span>
+        <form method="post" action="{{ url_for('logout') }}" style="margin:0;">
+          <button type="submit" style="background:none;border:none;color:#555;cursor:pointer;font-size:0.85rem;padding:0;">Log out</button>
+        </form>
+      {% else %}
+        <a href="{{ url_for('login') }}" style="color:#c89b3c;">Log in</a>
+      {% endif %}
+    </div>
+  </header>
+  <main>
+    {% for msg in get_flashed_messages() %}
+      <div class="flash">{{ msg }}</div>
+    {% endfor %}
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

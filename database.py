@@ -1,0 +1,1990 @@
+import sqlite3
+import os
+
+DB_PATH = os.environ.get("DATABASE_PATH") or os.path.join(os.path.dirname(__file__), "lol_fantasy.db")
+
+
+def get_db():
+    conn = sqlite3.connect(DB_PATH, timeout=20)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    return conn
+
+
+def init_db():
+    # Enable WAL mode once at startup — persists in the DB file
+    _setup = sqlite3.connect(DB_PATH, timeout=20)
+    _setup.execute("PRAGMA journal_mode=WAL")
+    _setup.execute("PRAGMA synchronous=NORMAL")  # safe with WAL, faster than FULL
+    _setup.close()
+    conn = get_db()
+    c = conn.cursor()
+
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS fantasy_teams (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            owner_name  TEXT NOT NULL,
+            team_name   TEXT NOT NULL UNIQUE
+        )
+    """)
+
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS players (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            player_name TEXT NOT NULL UNIQUE,
+            team_name   TEXT NOT NULL,
+            role        TEXT NOT NULL CHECK(role IN ('Top','Jungle','Mid','ADC','Support'))
+        )
+    """)
+
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS draft_picks (
+            id              INTEGER PRIMARY KEY AUTOINCREMENT,
+            fantasy_team_id INTEGER NOT NULL REFERENCES fantasy_teams(id),
+            player_id       INTEGER REFERENCES players(id),
+            team_pick       TEXT,
+            slot            TEXT NOT NULL CHECK(slot IN ('Top','Jungle','Mid','ADC','Support','Flex','Team')),
+            UNIQUE(fantasy_team_id, slot)
+        )
+    """)
+    # Migration: add team_pick column to existing databases
+    existing_cols = [r[1] for r in c.execute("PRAGMA table_info(draft_picks)").fetchall()]
+    if "team_pick" not in existing_cols:
+        c.execute("ALTER TABLE draft_picks ADD COLUMN team_pick TEXT")
+
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS game_results (
+            id           INTEGER PRIMARY KEY AUTOINCREMENT,
+            date         TEXT NOT NULL,
+            player_name  TEXT NOT NULL,
+            team_name    TEXT NOT NULL,
+            kills        INTEGER DEFAULT 0,
+            deaths       INTEGER DEFAULT 0,
+            assists      INTEGER DEFAULT 0,
+            cs           INTEGER DEFAULT 0,
+            win          INTEGER DEFAULT 0,
+            first_blood  INTEGER DEFAULT 0,
+            barons       INTEGER DEFAULT 0,
+            dragons      INTEGER DEFAULT 0,
+            game_id      TEXT UNIQUE
+        )
+    """)
+
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS fantasy_scores (
+            id              INTEGER PRIMARY KEY AUTOINCREMENT,
+            date            TEXT NOT NULL,
+            fantasy_team_id INTEGER NOT NULL REFERENCES fantasy_teams(id),
+            player_name     TEXT NOT NULL,
+            slot            TEXT NOT NULL,
+            points          REAL DEFAULT 0.0
+        )
+    """)
+
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS users (
+            id               INTEGER PRIMARY KEY AUTOINCREMENT,
+            username         TEXT NOT NULL UNIQUE,
+            password_hash    TEXT NOT NULL,
+            is_admin         INTEGER DEFAULT 0,
+            fantasy_team_id  INTEGER REFERENCES fantasy_teams(id)
+        )
+    """)
+
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS waivers (
+            id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+            player_id          INTEGER NOT NULL REFERENCES players(id),
+            dropped_by_team_id INTEGER NOT NULL REFERENCES fantasy_teams(id),
+            date_dropped       TEXT NOT NULL,
+            expires_at         TEXT NOT NULL,
+            status             TEXT NOT NULL DEFAULT 'pending'
+        )
+    """)
+
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS waiver_claims (
+            id               INTEGER PRIMARY KEY AUTOINCREMENT,
+            player_id        INTEGER NOT NULL REFERENCES players(id),
+            claiming_team_id INTEGER NOT NULL REFERENCES fantasy_teams(id),
+            target_slot      TEXT NOT NULL,
+            drop_player_id   INTEGER REFERENCES players(id),
+            submitted_at     TEXT NOT NULL,
+            status           TEXT NOT NULL DEFAULT 'pending'
+        )
+    """)
+
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS waiver_priority (
+            fantasy_team_id  INTEGER PRIMARY KEY REFERENCES fantasy_teams(id),
+            priority_rank    INTEGER NOT NULL
+        )
+    """)
+
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS matchups (
+            id             INTEGER PRIMARY KEY AUTOINCREMENT,
+            week_number    INTEGER NOT NULL,
+            home_team_id   INTEGER NOT NULL REFERENCES fantasy_teams(id),
+            away_team_id   INTEGER NOT NULL REFERENCES fantasy_teams(id),
+            home_points    REAL,
+            away_points    REAL,
+            winner_team_id INTEGER REFERENCES fantasy_teams(id),
+            status         TEXT NOT NULL DEFAULT 'scheduled'
+        )
+    """)
+
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS week_scores (
+            id              INTEGER PRIMARY KEY AUTOINCREMENT,
+            week_number     INTEGER NOT NULL,
+            fantasy_team_id INTEGER NOT NULL REFERENCES fantasy_teams(id),
+            total_points    REAL NOT NULL DEFAULT 0.0,
+            UNIQUE(week_number, fantasy_team_id)
+        )
+    """)
+
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS power_rankings (
+            id              INTEGER PRIMARY KEY AUTOINCREMENT,
+            week_number     INTEGER NOT NULL,
+            fantasy_team_id INTEGER NOT NULL REFERENCES fantasy_teams(id),
+            rank            INTEGER NOT NULL,
+            weighted_score  REAL NOT NULL,
+            previous_rank   INTEGER,
+            blurb           TEXT,
+            calculated_at   TEXT NOT NULL,
+            UNIQUE(week_number, fantasy_team_id)
+        )
+    """)
+
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS trades (
+            id                INTEGER PRIMARY KEY AUTOINCREMENT,
+            offering_team_id  INTEGER NOT NULL REFERENCES fantasy_teams(id),
+            receiving_team_id INTEGER NOT NULL REFERENCES fantasy_teams(id),
+            status            TEXT NOT NULL DEFAULT 'pending',
+            offered_at        TEXT NOT NULL,
+            resolved_at       TEXT
+        )
+    """)
+
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS trade_players (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            trade_id   INTEGER NOT NULL REFERENCES trades(id),
+            player_id  INTEGER NOT NULL REFERENCES players(id),
+            direction  TEXT NOT NULL
+        )
+    """)
+
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS trade_votes (
+            id             INTEGER PRIMARY KEY AUTOINCREMENT,
+            trade_id       INTEGER NOT NULL REFERENCES trades(id),
+            voting_team_id INTEGER NOT NULL REFERENCES fantasy_teams(id),
+            vote           TEXT NOT NULL,
+            UNIQUE(trade_id, voting_team_id)
+        )
+    """)
+
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS player_form (
+            player_name    TEXT PRIMARY KEY,
+            season_avg     REAL NOT NULL DEFAULT 0.0,
+            last_3_avg     REAL NOT NULL DEFAULT 0.0,
+            form_indicator TEXT NOT NULL DEFAULT 'neutral',
+            last_updated   TEXT NOT NULL
+        )
+    """)
+
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS notifications (
+            id              INTEGER PRIMARY KEY AUTOINCREMENT,
+            fantasy_team_id INTEGER NOT NULL REFERENCES fantasy_teams(id),
+            message         TEXT NOT NULL,
+            created_at      TEXT NOT NULL,
+            read            INTEGER NOT NULL DEFAULT 0
+        )
+    """)
+
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS draft_queue (
+            id        INTEGER PRIMARY KEY AUTOINCREMENT,
+            team_id   INTEGER NOT NULL REFERENCES fantasy_teams(id),
+            player_id INTEGER NOT NULL REFERENCES players(id),
+            rank      INTEGER NOT NULL DEFAULT 0,
+            UNIQUE(team_id, player_id)
+        )
+    """)
+
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS team_logos (
+            team_name TEXT PRIMARY KEY,
+            logo_url  TEXT NOT NULL
+        )
+    """)
+
+    # Migration: draft_queue — add team_pick column, make player_id nullable
+    dq_cols = [r[1] for r in c.execute("PRAGMA table_info(draft_queue)").fetchall()]
+    if "team_pick" not in dq_cols:
+        c.execute("ALTER TABLE draft_queue RENAME TO draft_queue_old")
+        c.execute("""
+            CREATE TABLE draft_queue (
+                id        INTEGER PRIMARY KEY AUTOINCREMENT,
+                team_id   INTEGER NOT NULL REFERENCES fantasy_teams(id),
+                player_id INTEGER REFERENCES players(id),
+                team_pick TEXT,
+                rank      INTEGER NOT NULL DEFAULT 0
+            )
+        """)
+        c.execute(
+            "INSERT INTO draft_queue (team_id, player_id, rank) "
+            "SELECT team_id, player_id, rank FROM draft_queue_old"
+        )
+        c.execute("DROP TABLE draft_queue_old")
+
+    # Migration: add email column to fantasy_teams
+    ft_cols = [r[1] for r in c.execute("PRAGMA table_info(fantasy_teams)").fetchall()]
+    if "email" not in ft_cols:
+        c.execute("ALTER TABLE fantasy_teams ADD COLUMN email TEXT")
+
+    # Migration: add image_url and region columns to players
+    p_cols = [r[1] for r in c.execute("PRAGMA table_info(players)").fetchall()]
+    if "image_url" not in p_cols:
+        c.execute("ALTER TABLE players ADD COLUMN image_url TEXT")
+    if "region" not in p_cols:
+        c.execute("ALTER TABLE players ADD COLUMN region TEXT NOT NULL DEFAULT 'LCK'")
+
+    conn.commit()
+    conn.close()
+
+
+# ── Fantasy Teams ─────────────────────────────────────────────────────────────
+
+def get_all_fantasy_teams():
+    conn = get_db()
+    rows = conn.execute("SELECT * FROM fantasy_teams ORDER BY team_name").fetchall()
+    conn.close()
+    return rows
+
+
+def get_fantasy_team(team_id):
+    conn = get_db()
+    row = conn.execute("SELECT * FROM fantasy_teams WHERE id = ?", (team_id,)).fetchone()
+    conn.close()
+    return row
+
+
+def create_fantasy_team(owner_name, team_name):
+    conn = get_db()
+    try:
+        conn.execute(
+            "INSERT INTO fantasy_teams (owner_name, team_name) VALUES (?, ?)",
+            (owner_name, team_name),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def delete_fantasy_team(team_id):
+    """
+    Delete a fantasy team. Raises ValueError if the team has any draft picks,
+    matchups, or trades — those require manual cleanup first.
+    """
+    conn = get_db()
+    try:
+        checks = [
+            ("draft_picks",   "fantasy_team_id"),
+            ("matchups",      "home_team_id"),
+            ("matchups",      "away_team_id"),
+            ("trades",        "offering_team_id"),
+            ("trades",        "receiving_team_id"),
+        ]
+        for table, col in checks:
+            n = conn.execute(
+                f"SELECT COUNT(*) AS n FROM {table} WHERE {col} = ?", (team_id,)
+            ).fetchone()["n"]
+            if n > 0:
+                raise ValueError(
+                    f"Cannot delete: team has rows in '{table}'. "
+                    "Reset the draft and clear matchups first."
+                )
+        # Safe to delete — clean up peripheral tables
+        for table, col in [
+            ("waiver_priority",   "fantasy_team_id"),
+            ("waiver_claims",     "claiming_team_id"),
+            ("week_scores",       "fantasy_team_id"),
+            ("power_rankings",    "fantasy_team_id"),
+            ("notifications",     "fantasy_team_id"),
+            ("fantasy_scores",    "fantasy_team_id"),
+        ]:
+            conn.execute(f"DELETE FROM {table} WHERE {col} = ?", (team_id,))
+        conn.execute("DELETE FROM fantasy_teams WHERE id = ?", (team_id,))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+# ── Players ───────────────────────────────────────────────────────────────────
+
+def get_all_players():
+    conn = get_db()
+    rows = conn.execute("SELECT * FROM players ORDER BY role, player_name").fetchall()
+    conn.close()
+    return rows
+
+
+def get_players_by_role(role):
+    conn = get_db()
+    rows = conn.execute(
+        "SELECT * FROM players WHERE role = ? ORDER BY player_name", (role,)
+    ).fetchall()
+    conn.close()
+    return rows
+
+
+def get_players_with_stats(year=None):
+    """
+    Returns all players with aggregated season stats and their current fantasy team.
+    Optionally filtered to a specific year (string e.g. '2025').
+    Ordered by total fantasy points descending.
+    """
+    conn = get_db()
+    rows = conn.execute(
+        """
+        SELECT
+            p.id, p.player_name, p.team_name, p.role,
+            COALESCE(p.image_url, '')  AS image_url,
+            COALESCE(p.region, 'LCK') AS region,
+            ft.team_name               AS fantasy_team_name,
+            COUNT(gr.id)               AS games,
+            COALESCE(ROUND(AVG(gr.kills),   1), 0) AS avg_kills,
+            COALESCE(ROUND(AVG(gr.deaths),  1), 0) AS avg_deaths,
+            COALESCE(ROUND(AVG(gr.assists), 1), 0) AS avg_assists,
+            COALESCE(ROUND(AVG(gr.cs),      0), 0) AS avg_cs,
+            COALESCE(ROUND(SUM(
+                gr.kills * 3.0 + gr.deaths * -1.0 + gr.assists * 1.5 +
+                (gr.cs / 10.0) * 0.5 + CASE WHEN gr.win THEN 2.0 ELSE 0.0 END
+            ), 2), 0) AS total_pts,
+            COALESCE(ROUND(AVG(
+                gr.kills * 3.0 + gr.deaths * -1.0 + gr.assists * 1.5 +
+                (gr.cs / 10.0) * 0.5 + CASE WHEN gr.win THEN 2.0 ELSE 0.0 END
+            ), 2), 0) AS avg_pts,
+            COALESCE(ROUND(AVG(CASE WHEN gr.win THEN 100.0 ELSE 0 END), 0), 0) AS win_pct
+        FROM players p
+        LEFT JOIN game_results gr
+            ON  gr.player_name = p.player_name
+            AND gr.player_name != gr.team_name
+            AND (? IS NULL OR strftime('%Y', gr.date) = ?)
+        LEFT JOIN draft_picks dp ON dp.player_id = p.id AND dp.slot != 'Team'
+        LEFT JOIN fantasy_teams ft ON dp.fantasy_team_id = ft.id
+        GROUP BY p.id
+        ORDER BY total_pts DESC, p.team_name, p.role
+        """,
+        (year, year),
+    ).fetchall()
+    conn.close()
+    return rows
+
+
+def get_game_result_years():
+    """Returns distinct years present in game_results, newest first."""
+    conn = get_db()
+    rows = conn.execute(
+        "SELECT DISTINCT strftime('%Y', date) AS yr FROM game_results ORDER BY yr DESC"
+    ).fetchall()
+    conn.close()
+    return [r["yr"] for r in rows if r["yr"]]
+
+
+def upsert_player(player_name, team_name, role, image_url=None, region="LCK"):
+    conn = get_db()
+    try:
+        conn.execute(
+            """
+            INSERT INTO players (player_name, team_name, role, image_url, region)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(player_name) DO UPDATE SET
+                team_name = excluded.team_name,
+                role      = excluded.role,
+                image_url = COALESCE(excluded.image_url, players.image_url),
+                region    = excluded.region
+            """,
+            (player_name, team_name, role, image_url, region),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+# ── Draft Picks ───────────────────────────────────────────────────────────────
+
+def get_roster(fantasy_team_id):
+    conn = get_db()
+    rows = conn.execute(
+        """
+        SELECT dp.slot, dp.player_id, dp.team_pick, p.player_name, p.team_name, p.role
+        FROM draft_picks dp
+        LEFT JOIN players p ON dp.player_id = p.id
+        WHERE dp.fantasy_team_id = ?
+        ORDER BY dp.slot
+        """,
+        (fantasy_team_id,),
+    ).fetchall()
+    conn.close()
+    return rows
+
+
+def set_draft_pick(fantasy_team_id, slot, player_id, team_pick=None):
+    conn = get_db()
+    try:
+        conn.execute(
+            """
+            INSERT INTO draft_picks (fantasy_team_id, slot, player_id, team_pick)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(fantasy_team_id, slot) DO UPDATE SET
+                player_id = excluded.player_id,
+                team_pick = excluded.team_pick
+            """,
+            (fantasy_team_id, slot, player_id, team_pick),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_fantasy_team_by_name(team_name):
+    conn = get_db()
+    row = conn.execute(
+        "SELECT * FROM fantasy_teams WHERE team_name = ?", (team_name,)
+    ).fetchone()
+    conn.close()
+    return row
+
+
+def get_player_by_id(player_id):
+    conn = get_db()
+    row = conn.execute("SELECT * FROM players WHERE id = ?", (player_id,)).fetchone()
+    conn.close()
+    return row
+
+
+def get_all_drafted_player_ids():
+    """Return set of player_ids already in any draft_picks row."""
+    conn = get_db()
+    rows = conn.execute(
+        "SELECT player_id FROM draft_picks WHERE player_id IS NOT NULL"
+    ).fetchall()
+    conn.close()
+    return {r["player_id"] for r in rows}
+
+
+def get_drafted_team_picks():
+    """Return set of pro team names already chosen for a Team slot."""
+    conn = get_db()
+    rows = conn.execute(
+        "SELECT team_pick FROM draft_picks WHERE team_pick IS NOT NULL"
+    ).fetchall()
+    conn.close()
+    return {r["team_pick"] for r in rows}
+
+
+def get_pro_team_names():
+    """Return sorted list of unique pro team names from the players table."""
+    conn = get_db()
+    rows = conn.execute(
+        "SELECT DISTINCT team_name FROM players ORDER BY team_name"
+    ).fetchall()
+    conn.close()
+    return [r["team_name"] for r in rows]
+
+
+def get_pro_team_stats():
+    """
+    Returns {team_name: {games, wins, losses, win_pct, barons, dragons, approx_pts}}
+    from game_results team rows (player_name == team_name).
+    approx_pts = wins*5 + barons + dragons (excludes sweep/perfect bonuses).
+    """
+    conn = get_db()
+    rows = conn.execute(
+        """
+        SELECT team_name,
+               COUNT(*)       AS games,
+               SUM(win)       AS wins,
+               COUNT(*) - SUM(win) AS losses,
+               ROUND(AVG(CASE WHEN win THEN 100.0 ELSE 0 END), 0) AS win_pct,
+               SUM(barons)    AS barons,
+               SUM(dragons)   AS dragons,
+               SUM(win)*5 + SUM(barons) + SUM(dragons) AS approx_pts
+        FROM game_results
+        WHERE player_name = team_name
+        GROUP BY team_name
+        """
+    ).fetchall()
+    conn.close()
+    return {r["team_name"]: r for r in rows}
+
+
+def get_pro_team_stats_for_range(start_date, end_date):
+    """Same as get_pro_team_stats but filtered to a date range."""
+    conn = get_db()
+    rows = conn.execute(
+        """
+        SELECT team_name,
+               COUNT(*)       AS games,
+               SUM(win)       AS wins,
+               COUNT(*) - SUM(win) AS losses,
+               ROUND(AVG(CASE WHEN win THEN 100.0 ELSE 0 END), 0) AS win_pct,
+               SUM(barons)    AS barons,
+               SUM(dragons)   AS dragons,
+               SUM(win)*5 + SUM(barons) + SUM(dragons) AS approx_pts
+        FROM game_results
+        WHERE player_name = team_name
+          AND date BETWEEN ? AND ?
+        GROUP BY team_name
+        """,
+        (start_date, end_date),
+    ).fetchall()
+    conn.close()
+    return {r["team_name"]: r for r in rows}
+
+
+def upsert_team_logo(team_name, logo_url):
+    conn = get_db()
+    try:
+        conn.execute(
+            "INSERT INTO team_logos (team_name, logo_url) VALUES (?, ?) "
+            "ON CONFLICT(team_name) DO UPDATE SET logo_url = excluded.logo_url",
+            (team_name, logo_url),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_all_team_logos():
+    """Returns {team_name: logo_url} for all stored logos."""
+    conn = get_db()
+    rows = conn.execute("SELECT team_name, logo_url FROM team_logos").fetchall()
+    conn.close()
+    return {r["team_name"]: r["logo_url"] for r in rows}
+
+
+def clear_draft_picks():
+    conn = get_db()
+    try:
+        conn.execute("DELETE FROM draft_picks")
+        conn.commit()
+    finally:
+        conn.close()
+
+
+# ── Game Results ──────────────────────────────────────────────────────────────
+
+def insert_game_result(date, player_name, team_name, kills, deaths, assists,
+                        cs, win, first_blood, barons, dragons, game_id):
+    conn = get_db()
+    try:
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO game_results
+                (date, player_name, team_name, kills, deaths, assists,
+                 cs, win, first_blood, barons, dragons, game_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (date, player_name, team_name, kills, deaths, assists,
+             cs, win, first_blood, barons, dragons, game_id),
+        )
+        inserted = conn.execute("SELECT changes()").fetchone()[0]
+        conn.commit()
+    finally:
+        conn.close()
+    return inserted > 0
+
+
+def get_results_for_date(date):
+    conn = get_db()
+    rows = conn.execute(
+        "SELECT * FROM game_results WHERE date = ?", (date,)
+    ).fetchall()
+    conn.close()
+    return rows
+
+
+def has_results_for_date(date):
+    conn = get_db()
+    count = conn.execute(
+        "SELECT COUNT(*) FROM game_results WHERE date = ?", (date,)
+    ).fetchone()[0]
+    conn.close()
+    return count > 0
+
+
+# ── Fantasy Scores ────────────────────────────────────────────────────────────
+
+def upsert_fantasy_score(date, fantasy_team_id, player_name, slot, points):
+    conn = get_db()
+    try:
+        conn.execute(
+            """
+            INSERT INTO fantasy_scores (date, fantasy_team_id, player_name, slot, points)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT DO NOTHING
+            """,
+            (date, fantasy_team_id, player_name, slot, points),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_scores_for_date(date):
+    conn = get_db()
+    rows = conn.execute(
+        """
+        SELECT fs.*, ft.team_name, ft.owner_name
+        FROM fantasy_scores fs
+        JOIN fantasy_teams ft ON fs.fantasy_team_id = ft.id
+        WHERE fs.date = ?
+        ORDER BY ft.team_name, fs.slot
+        """,
+        (date,),
+    ).fetchall()
+    conn.close()
+    return rows
+
+
+def get_standings():
+    conn = get_db()
+    rows = conn.execute(
+        """
+        SELECT ft.id, ft.team_name, ft.owner_name,
+               ROUND(COALESCE(SUM(fs.points), 0), 2) AS total_points
+        FROM fantasy_teams ft
+        LEFT JOIN fantasy_scores fs ON ft.id = fs.fantasy_team_id
+        GROUP BY ft.id
+        ORDER BY total_points DESC
+        """,
+    ).fetchall()
+    conn.close()
+    return rows
+
+
+def get_standings_with_weekly(week_start, week_end):
+    """Returns standings with both weekly (Mon-Sun) and season totals."""
+    conn = get_db()
+    rows = conn.execute(
+        """
+        SELECT ft.id, ft.team_name, ft.owner_name,
+               ROUND(COALESCE(SUM(CASE WHEN fs.date BETWEEN ? AND ? THEN fs.points ELSE 0 END), 0), 2) AS week_points,
+               ROUND(COALESCE(SUM(fs.points), 0), 2) AS total_points
+        FROM fantasy_teams ft
+        LEFT JOIN fantasy_scores fs ON ft.id = fs.fantasy_team_id
+        GROUP BY ft.id
+        ORDER BY total_points DESC
+        """,
+        (week_start, week_end),
+    ).fetchall()
+    conn.close()
+    return rows
+
+
+def get_last_updated():
+    """Returns the most recent date in game_results, or None."""
+    conn = get_db()
+    row = conn.execute("SELECT MAX(date) AS last_date FROM game_results").fetchone()
+    conn.close()
+    return row["last_date"] if row else None
+
+
+def get_team_scores_by_date(fantasy_team_id):
+    """All fantasy score rows for a team, newest date first."""
+    conn = get_db()
+    rows = conn.execute(
+        """
+        SELECT date, slot, player_name, points
+        FROM fantasy_scores
+        WHERE fantasy_team_id = ?
+        ORDER BY date DESC, slot
+        """,
+        (fantasy_team_id,),
+    ).fetchall()
+    conn.close()
+    return rows
+
+
+def get_player_by_name(player_name):
+    conn = get_db()
+    row = conn.execute(
+        "SELECT * FROM players WHERE player_name = ?", (player_name,)
+    ).fetchone()
+    conn.close()
+    return row
+
+
+def get_player_game_log(player_name):
+    """All game_results rows for a player (excluding team rows), newest first."""
+    conn = get_db()
+    rows = conn.execute(
+        """
+        SELECT * FROM game_results
+        WHERE player_name = ? AND player_name != team_name
+        ORDER BY date DESC
+        """,
+        (player_name,),
+    ).fetchall()
+    conn.close()
+    return rows
+
+
+# ── Users ─────────────────────────────────────────────────────────────────────
+
+def create_user(username, password_hash, is_admin=False, fantasy_team_id=None):
+    conn = get_db()
+    try:
+        conn.execute(
+            """
+            INSERT INTO users (username, password_hash, is_admin, fantasy_team_id)
+            VALUES (?, ?, ?, ?)
+            """,
+            (username, password_hash, int(is_admin), fantasy_team_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_user_by_username(username):
+    conn = get_db()
+    row = conn.execute(
+        "SELECT * FROM users WHERE username = ?", (username,)
+    ).fetchone()
+    conn.close()
+    return row
+
+
+def get_user_by_id(user_id):
+    conn = get_db()
+    row = conn.execute(
+        "SELECT * FROM users WHERE id = ?", (user_id,)
+    ).fetchone()
+    conn.close()
+    return row
+
+
+def get_all_users():
+    conn = get_db()
+    rows = conn.execute(
+        """
+        SELECT u.*, ft.team_name
+        FROM users u
+        LEFT JOIN fantasy_teams ft ON u.fantasy_team_id = ft.id
+        ORDER BY u.is_admin DESC, u.username
+        """
+    ).fetchall()
+    conn.close()
+    return rows
+
+
+def delete_user(user_id):
+    conn = get_db()
+    try:
+        conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def update_user_team(user_id, fantasy_team_id):
+    conn = get_db()
+    try:
+        conn.execute(
+            "UPDATE users SET fantasy_team_id = ? WHERE id = ?",
+            (fantasy_team_id, user_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+# ── Roster slot helpers ────────────────────────────────────────────────────────
+
+def get_roster_slot_for_player(fantasy_team_id, player_id):
+    """Returns the slot name for a player on a team, or None."""
+    conn = get_db()
+    row = conn.execute(
+        "SELECT slot FROM draft_picks WHERE fantasy_team_id = ? AND player_id = ?",
+        (fantasy_team_id, player_id),
+    ).fetchone()
+    conn.close()
+    return row["slot"] if row else None
+
+
+def null_roster_slot(fantasy_team_id, slot):
+    """Set player_id = NULL for a slot (leaves the row so slot still exists)."""
+    conn = get_db()
+    try:
+        conn.execute(
+            "UPDATE draft_picks SET player_id = NULL WHERE fantasy_team_id = ? AND slot = ?",
+            (fantasy_team_id, slot),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def set_roster_slot_player(fantasy_team_id, slot, player_id):
+    """Assign a player_id to a slot. Uses upsert to handle missing rows."""
+    conn = get_db()
+    try:
+        conn.execute(
+            """
+            INSERT INTO draft_picks (fantasy_team_id, slot, player_id)
+            VALUES (?, ?, ?)
+            ON CONFLICT(fantasy_team_id, slot) DO UPDATE SET player_id = excluded.player_id
+            """,
+            (fantasy_team_id, slot, player_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_roster_player_slots(fantasy_team_id):
+    """Returns {slot: player_id} for all non-Team slots."""
+    conn = get_db()
+    rows = conn.execute(
+        "SELECT slot, player_id FROM draft_picks WHERE fantasy_team_id = ? AND slot != 'Team'",
+        (fantasy_team_id,),
+    ).fetchall()
+    conn.close()
+    return {r["slot"]: r["player_id"] for r in rows}
+
+
+# ── Waivers ───────────────────────────────────────────────────────────────────
+
+def insert_waiver(player_id, dropped_by_team_id, date_dropped, expires_at):
+    conn = get_db()
+    try:
+        conn.execute(
+            """
+            INSERT INTO waivers (player_id, dropped_by_team_id, date_dropped, expires_at, status)
+            VALUES (?, ?, ?, ?, 'pending')
+            """,
+            (player_id, dropped_by_team_id, date_dropped, expires_at),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_active_waivers():
+    """All pending waivers with player + dropping team info, soonest expiry first."""
+    conn = get_db()
+    rows = conn.execute(
+        """
+        SELECT w.id, w.player_id, w.expires_at,
+               p.player_name, p.team_name AS pro_team, p.role,
+               ft.team_name AS dropped_by_team_name, ft.id AS dropped_by_team_id
+        FROM waivers w
+        JOIN players p  ON w.player_id = p.id
+        JOIN fantasy_teams ft ON w.dropped_by_team_id = ft.id
+        WHERE w.status = 'pending'
+        ORDER BY w.expires_at ASC
+        """
+    ).fetchall()
+    conn.close()
+    return rows
+
+
+def get_expired_pending_waivers():
+    """Waivers whose 24-hour period has passed but haven't been cleared yet."""
+    from datetime import datetime, timezone
+    now = datetime.now(timezone.utc).isoformat()
+    conn = get_db()
+    rows = conn.execute(
+        """
+        SELECT w.id as waiver_id, w.player_id,
+               p.player_name, p.role
+        FROM waivers w
+        JOIN players p ON w.player_id = p.id
+        WHERE w.status = 'pending' AND w.expires_at <= ?
+        """,
+        (now,),
+    ).fetchall()
+    conn.close()
+    return rows
+
+
+def update_waiver_status(waiver_id, status):
+    conn = get_db()
+    try:
+        conn.execute("UPDATE waivers SET status = ? WHERE id = ?", (status, waiver_id))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_free_agents():
+    """Players not on any roster and not on active waivers."""
+    conn = get_db()
+    rows = conn.execute(
+        """
+        SELECT p.*
+        FROM players p
+        WHERE p.id NOT IN (
+            SELECT player_id FROM draft_picks WHERE player_id IS NOT NULL
+        )
+        AND p.id NOT IN (
+            SELECT player_id FROM waivers WHERE status = 'pending'
+        )
+        ORDER BY p.role, p.player_name
+        """
+    ).fetchall()
+    conn.close()
+    return rows
+
+
+def is_player_on_active_waiver(player_id):
+    conn = get_db()
+    row = conn.execute(
+        "SELECT id FROM waivers WHERE player_id = ? AND status = 'pending'",
+        (player_id,),
+    ).fetchone()
+    conn.close()
+    return row is not None
+
+
+# ── Waiver Claims ─────────────────────────────────────────────────────────────
+
+def insert_waiver_claim(player_id, claiming_team_id, target_slot, drop_player_id, submitted_at):
+    conn = get_db()
+    try:
+        conn.execute(
+            """
+            INSERT INTO waiver_claims
+                (player_id, claiming_team_id, target_slot, drop_player_id, submitted_at, status)
+            VALUES (?, ?, ?, ?, ?, 'pending')
+            """,
+            (player_id, claiming_team_id, target_slot, drop_player_id, submitted_at),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def has_pending_claim(claiming_team_id, player_id):
+    conn = get_db()
+    row = conn.execute(
+        "SELECT id FROM waiver_claims WHERE claiming_team_id = ? AND player_id = ? AND status = 'pending'",
+        (claiming_team_id, player_id),
+    ).fetchone()
+    conn.close()
+    return row is not None
+
+
+def get_pending_claims_for_team(team_id):
+    """Team's pending claims with player info."""
+    conn = get_db()
+    rows = conn.execute(
+        """
+        SELECT wc.id, wc.player_id, wc.target_slot, wc.drop_player_id, wc.submitted_at,
+               p.player_name, p.team_name AS pro_team, p.role,
+               dp.player_name AS drop_player_name
+        FROM waiver_claims wc
+        JOIN players p ON wc.player_id = p.id
+        LEFT JOIN players dp ON wc.drop_player_id = dp.id
+        WHERE wc.claiming_team_id = ? AND wc.status = 'pending'
+        ORDER BY wc.submitted_at ASC
+        """,
+        (team_id,),
+    ).fetchall()
+    conn.close()
+    return rows
+
+
+def delete_waiver_claim(claim_id):
+    conn = get_db()
+    try:
+        conn.execute("DELETE FROM waiver_claims WHERE id = ?", (claim_id,))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_claim_by_id(claim_id):
+    conn = get_db()
+    row = conn.execute("SELECT * FROM waiver_claims WHERE id = ?", (claim_id,)).fetchone()
+    conn.close()
+    return row
+
+
+# ── Waiver / Transaction History ─────────────────────────────────────────────
+
+def get_transaction_history(team_id=None, limit=60):
+    """
+    Returns unified list of drops and successful pickups, newest first.
+    If team_id is given, filters to that team's activity only.
+    Each row: event_type ('drop'|'pickup'), event_date, team_name, owner_name,
+              player_name, role, related_player_name (dropped/given up player).
+    """
+    conn = get_db()
+    params = []
+
+    drop_filter = ""
+    if team_id:
+        drop_filter = "AND w.dropped_by_team_id = ?"
+        params.append(team_id)
+
+    pickup_filter = ""
+    if team_id:
+        pickup_filter = "AND wc.claiming_team_id = ?"
+        params.append(team_id)
+
+    params.append(limit)
+
+    sql = f"""
+        SELECT
+            'drop'         AS event_type,
+            w.date_dropped AS event_date,
+            ft.team_name,
+            ft.owner_name,
+            p.player_name,
+            p.role,
+            NULL           AS related_player_name
+        FROM waivers w
+        JOIN players p        ON w.player_id          = p.id
+        JOIN fantasy_teams ft ON w.dropped_by_team_id = ft.id
+        WHERE 1=1 {drop_filter}
+
+        UNION ALL
+
+        SELECT
+            'pickup'        AS event_type,
+            wc.submitted_at AS event_date,
+            ft.team_name,
+            ft.owner_name,
+            p.player_name,
+            p.role,
+            dp.player_name  AS related_player_name
+        FROM waiver_claims wc
+        JOIN players p        ON wc.player_id        = p.id
+        JOIN fantasy_teams ft ON wc.claiming_team_id = ft.id
+        LEFT JOIN players dp  ON wc.drop_player_id   = dp.id
+        WHERE wc.status = 'successful' {pickup_filter}
+
+        ORDER BY event_date DESC
+        LIMIT ?
+    """
+    rows = conn.execute(sql, params).fetchall()
+    conn.close()
+    return rows
+
+
+# ── Waiver Priority ───────────────────────────────────────────────────────────
+
+def get_waiver_priority():
+    """Returns teams ordered by priority rank (rank 1 = highest priority)."""
+    conn = get_db()
+    rows = conn.execute(
+        """
+        SELECT wp.priority_rank, ft.id, ft.team_name, ft.owner_name
+        FROM waiver_priority wp
+        JOIN fantasy_teams ft ON wp.fantasy_team_id = ft.id
+        ORDER BY wp.priority_rank ASC
+        """
+    ).fetchall()
+    conn.close()
+    return rows
+
+
+def upsert_waiver_priority(fantasy_team_id, priority_rank):
+    conn = get_db()
+    try:
+        conn.execute(
+            """
+            INSERT INTO waiver_priority (fantasy_team_id, priority_rank) VALUES (?, ?)
+            ON CONFLICT(fantasy_team_id) DO UPDATE SET priority_rank = excluded.priority_rank
+            """,
+            (fantasy_team_id, priority_rank),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_max_priority_rank():
+    conn = get_db()
+    row = conn.execute("SELECT MAX(priority_rank) AS mx FROM waiver_priority").fetchone()
+    conn.close()
+    return row["mx"] or 0
+
+
+# ── Matchups ──────────────────────────────────────────────────────────────────
+
+def insert_matchup(week_number, home_team_id, away_team_id):
+    conn = get_db()
+    try:
+        conn.execute(
+            "INSERT INTO matchups (week_number, home_team_id, away_team_id) VALUES (?, ?, ?)",
+            (week_number, home_team_id, away_team_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_all_matchups():
+    """All matchups joined with home/away team names, ordered by week then id."""
+    conn = get_db()
+    rows = conn.execute(
+        """
+        SELECT m.*,
+               ht.team_name AS home_team_name, ht.owner_name AS home_owner,
+               at.team_name AS away_team_name, at.owner_name AS away_owner,
+               wt.team_name AS winner_team_name
+        FROM matchups m
+        JOIN fantasy_teams ht ON m.home_team_id = ht.id
+        JOIN fantasy_teams at ON m.away_team_id = at.id
+        LEFT JOIN fantasy_teams wt ON m.winner_team_id = wt.id
+        ORDER BY m.week_number, m.id
+        """
+    ).fetchall()
+    conn.close()
+    return rows
+
+
+def get_matchup_by_id(matchup_id):
+    conn = get_db()
+    row = conn.execute(
+        """
+        SELECT m.*,
+               ht.team_name AS home_team_name, ht.owner_name AS home_owner,
+               at.team_name AS away_team_name, at.owner_name AS away_owner,
+               wt.team_name AS winner_team_name
+        FROM matchups m
+        JOIN fantasy_teams ht ON m.home_team_id = ht.id
+        JOIN fantasy_teams at ON m.away_team_id = at.id
+        LEFT JOIN fantasy_teams wt ON m.winner_team_id = wt.id
+        WHERE m.id = ?
+        """,
+        (matchup_id,),
+    ).fetchone()
+    conn.close()
+    return row
+
+
+def get_matchups_for_week(week_number):
+    conn = get_db()
+    rows = conn.execute(
+        """
+        SELECT m.*,
+               ht.team_name AS home_team_name,
+               at.team_name AS away_team_name,
+               wt.team_name AS winner_team_name
+        FROM matchups m
+        JOIN fantasy_teams ht ON m.home_team_id = ht.id
+        JOIN fantasy_teams at ON m.away_team_id = at.id
+        LEFT JOIN fantasy_teams wt ON m.winner_team_id = wt.id
+        WHERE m.week_number = ?
+        ORDER BY m.id
+        """,
+        (week_number,),
+    ).fetchall()
+    conn.close()
+    return rows
+
+
+def finalize_matchup(matchup_id, home_points, away_points, winner_team_id):
+    conn = get_db()
+    try:
+        conn.execute(
+            """
+            UPDATE matchups
+            SET home_points = ?, away_points = ?, winner_team_id = ?, status = 'completed'
+            WHERE id = ?
+            """,
+            (home_points, away_points, winner_team_id, matchup_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_team_record(team_id):
+    """Returns {wins, losses, draws} derived from completed matchups."""
+    conn = get_db()
+    rows = conn.execute(
+        """
+        SELECT home_team_id, away_team_id, winner_team_id
+        FROM matchups
+        WHERE status = 'completed'
+          AND (home_team_id = ? OR away_team_id = ?)
+        """,
+        (team_id, team_id),
+    ).fetchall()
+    conn.close()
+    wins = losses = draws = 0
+    for r in rows:
+        if r["winner_team_id"] is None:
+            draws += 1
+        elif r["winner_team_id"] == team_id:
+            wins += 1
+        else:
+            losses += 1
+    return {"wins": wins, "losses": losses, "draws": draws}
+
+
+def has_schedule():
+    """Returns True if any matchups have been generated."""
+    conn = get_db()
+    count = conn.execute("SELECT COUNT(*) FROM matchups").fetchone()[0]
+    conn.close()
+    return count > 0
+
+
+def get_schedule_week_offset():
+    """
+    Returns the ISO week number of the first scheduled matchup.
+    Used to display 'Week 1, 2, 3...' instead of raw ISO week numbers.
+    """
+    conn = get_db()
+    row = conn.execute("SELECT MIN(week_number) AS min_w FROM matchups").fetchone()
+    conn.close()
+    return row["min_w"] or 1
+
+
+# ── Week Scores ───────────────────────────────────────────────────────────────
+
+def upsert_week_score(week_number, fantasy_team_id, total_points):
+    conn = get_db()
+    try:
+        conn.execute(
+            """
+            INSERT INTO week_scores (week_number, fantasy_team_id, total_points) VALUES (?, ?, ?)
+            ON CONFLICT(week_number, fantasy_team_id) DO UPDATE SET total_points = excluded.total_points
+            """,
+            (week_number, fantasy_team_id, total_points),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_week_scores(week_number):
+    """Returns {fantasy_team_id: total_points} for the given week."""
+    conn = get_db()
+    rows = conn.execute(
+        "SELECT fantasy_team_id, total_points FROM week_scores WHERE week_number = ?",
+        (week_number,),
+    ).fetchall()
+    conn.close()
+    return {r["fantasy_team_id"]: r["total_points"] for r in rows}
+
+
+def get_all_week_scores_for_team(team_id):
+    """All week_scores rows for a team, ordered by week_number."""
+    conn = get_db()
+    rows = conn.execute(
+        "SELECT week_number, total_points FROM week_scores WHERE fantasy_team_id = ? ORDER BY week_number",
+        (team_id,),
+    ).fetchall()
+    conn.close()
+    return rows
+
+
+def get_distinct_schedule_weeks():
+    """All distinct week_numbers that have matchups, ordered ascending."""
+    conn = get_db()
+    rows = conn.execute(
+        "SELECT DISTINCT week_number FROM matchups ORDER BY week_number"
+    ).fetchall()
+    conn.close()
+    return [r["week_number"] for r in rows]
+
+
+# ── Power Rankings ─────────────────────────────────────────────────────────────
+
+def upsert_power_ranking(week_number, fantasy_team_id, rank, weighted_score,
+                          previous_rank, blurb, calculated_at):
+    conn = get_db()
+    try:
+        conn.execute(
+            """
+            INSERT INTO power_rankings
+                (week_number, fantasy_team_id, rank, weighted_score, previous_rank, blurb, calculated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(week_number, fantasy_team_id) DO UPDATE SET
+                rank           = excluded.rank,
+                weighted_score = excluded.weighted_score,
+                previous_rank  = excluded.previous_rank,
+                blurb          = excluded.blurb,
+                calculated_at  = excluded.calculated_at
+            """,
+            (week_number, fantasy_team_id, rank, weighted_score, previous_rank, blurb, calculated_at),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_power_rankings(week_number):
+    """Power rankings for a week ordered by rank ASC, with team names."""
+    conn = get_db()
+    rows = conn.execute(
+        """
+        SELECT pr.*, ft.team_name, ft.owner_name
+        FROM power_rankings pr
+        JOIN fantasy_teams ft ON pr.fantasy_team_id = ft.id
+        WHERE pr.week_number = ?
+        ORDER BY pr.rank ASC
+        """,
+        (week_number,),
+    ).fetchall()
+    conn.close()
+    return rows
+
+
+def get_distinct_ranked_weeks():
+    """All week_numbers that have power rankings, newest first."""
+    conn = get_db()
+    rows = conn.execute(
+        "SELECT DISTINCT week_number FROM power_rankings ORDER BY week_number DESC"
+    ).fetchall()
+    conn.close()
+    return [r["week_number"] for r in rows]
+
+
+# ── Trades ────────────────────────────────────────────────────────────────────
+
+def insert_trade(offering_team_id, receiving_team_id, offered_at):
+    conn = get_db()
+    try:
+        conn.execute(
+            "INSERT INTO trades (offering_team_id, receiving_team_id, offered_at) VALUES (?, ?, ?)",
+            (offering_team_id, receiving_team_id, offered_at),
+        )
+        trade_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+        conn.commit()
+    finally:
+        conn.close()
+    return trade_id
+
+
+def insert_trade_player(trade_id, player_id, direction):
+    conn = get_db()
+    try:
+        conn.execute(
+            "INSERT INTO trade_players (trade_id, player_id, direction) VALUES (?, ?, ?)",
+            (trade_id, player_id, direction),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_trade_by_id(trade_id):
+    conn = get_db()
+    row = conn.execute(
+        """
+        SELECT t.*,
+               ot.team_name AS offering_team_name, ot.owner_name AS offering_owner,
+               rt.team_name AS receiving_team_name, rt.owner_name AS receiving_owner
+        FROM trades t
+        JOIN fantasy_teams ot ON t.offering_team_id = ot.id
+        JOIN fantasy_teams rt ON t.receiving_team_id = rt.id
+        WHERE t.id = ?
+        """,
+        (trade_id,),
+    ).fetchone()
+    conn.close()
+    return row
+
+
+def get_trade_players(trade_id):
+    """Players involved in a trade with direction ('offered'/'requested') and player info."""
+    conn = get_db()
+    rows = conn.execute(
+        """
+        SELECT tp.direction, p.id AS player_id, p.player_name, p.team_name AS pro_team, p.role
+        FROM trade_players tp
+        JOIN players p ON tp.player_id = p.id
+        WHERE tp.trade_id = ?
+        ORDER BY tp.direction, p.player_name
+        """,
+        (trade_id,),
+    ).fetchall()
+    conn.close()
+    return rows
+
+
+def update_trade_status(trade_id, status, resolved_at=None):
+    conn = get_db()
+    try:
+        conn.execute(
+            "UPDATE trades SET status = ?, resolved_at = ? WHERE id = ?",
+            (status, resolved_at, trade_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def insert_trade_vote(trade_id, voting_team_id, vote):
+    conn = get_db()
+    try:
+        conn.execute(
+            "INSERT OR REPLACE INTO trade_votes (trade_id, voting_team_id, vote) VALUES (?, ?, ?)",
+            (trade_id, voting_team_id, vote),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_trade_votes(trade_id):
+    conn = get_db()
+    rows = conn.execute(
+        """
+        SELECT tv.vote, ft.team_name, ft.id AS team_id
+        FROM trade_votes tv
+        JOIN fantasy_teams ft ON tv.voting_team_id = ft.id
+        WHERE tv.trade_id = ?
+        """,
+        (trade_id,),
+    ).fetchall()
+    conn.close()
+    return rows
+
+
+def has_voted(trade_id, team_id):
+    conn = get_db()
+    row = conn.execute(
+        "SELECT id FROM trade_votes WHERE trade_id = ? AND voting_team_id = ?",
+        (trade_id, team_id),
+    ).fetchone()
+    conn.close()
+    return row is not None
+
+
+def get_all_trades():
+    """Summary of all trades ordered by newest first."""
+    conn = get_db()
+    rows = conn.execute(
+        """
+        SELECT t.*,
+               ot.team_name AS offering_team_name,
+               rt.team_name AS receiving_team_name
+        FROM trades t
+        JOIN fantasy_teams ot ON t.offering_team_id = ot.id
+        JOIN fantasy_teams rt ON t.receiving_team_id = rt.id
+        ORDER BY t.offered_at DESC
+        """
+    ).fetchall()
+    conn.close()
+    return rows
+
+
+def get_accepted_trades_past_veto_window():
+    """Trades accepted >24 hours ago still in 'accepted' status."""
+    from datetime import datetime, timedelta, timezone
+    cutoff = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
+    conn = get_db()
+    rows = conn.execute(
+        "SELECT * FROM trades WHERE status = 'accepted' AND resolved_at <= ?",
+        (cutoff,),
+    ).fetchall()
+    conn.close()
+    return rows
+
+
+def get_players_on_roster(team_id):
+    """Player rows currently on a team (non-null player slots)."""
+    conn = get_db()
+    rows = conn.execute(
+        """
+        SELECT dp.slot, dp.player_id, p.player_name, p.role, p.team_name AS pro_team
+        FROM draft_picks dp
+        JOIN players p ON dp.player_id = p.id
+        WHERE dp.fantasy_team_id = ? AND dp.player_id IS NOT NULL AND dp.slot != 'Team'
+        ORDER BY dp.slot
+        """,
+        (team_id,),
+    ).fetchall()
+    conn.close()
+    return rows
+
+
+# ── Player Form ───────────────────────────────────────────────────────────────
+
+def upsert_player_form(player_name, season_avg, last_3_avg, form_indicator, last_updated):
+    conn = get_db()
+    try:
+        conn.execute(
+            """
+            INSERT INTO player_form (player_name, season_avg, last_3_avg, form_indicator, last_updated)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(player_name) DO UPDATE SET
+                season_avg     = excluded.season_avg,
+                last_3_avg     = excluded.last_3_avg,
+                form_indicator = excluded.form_indicator,
+                last_updated   = excluded.last_updated
+            """,
+            (player_name, season_avg, last_3_avg, form_indicator, last_updated),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_player_form(player_name):
+    conn = get_db()
+    row = conn.execute(
+        "SELECT * FROM player_form WHERE player_name = ?", (player_name,)
+    ).fetchone()
+    conn.close()
+    return row
+
+
+def get_all_player_form():
+    """Returns {player_name: row} dict for bulk lookups."""
+    conn = get_db()
+    rows = conn.execute("SELECT * FROM player_form").fetchall()
+    conn.close()
+    return {r["player_name"]: r for r in rows}
+
+
+# ── Notifications ─────────────────────────────────────────────────────────────
+
+def insert_notification(fantasy_team_id, message, created_at):
+    conn = get_db()
+    try:
+        conn.execute(
+            "INSERT INTO notifications (fantasy_team_id, message, created_at) VALUES (?, ?, ?)",
+            (fantasy_team_id, message, created_at),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_notifications_for_team(team_id):
+    conn = get_db()
+    rows = conn.execute(
+        "SELECT * FROM notifications WHERE fantasy_team_id = ? ORDER BY created_at DESC",
+        (team_id,),
+    ).fetchall()
+    conn.close()
+    return rows
+
+
+def get_unread_count(team_id):
+    conn = get_db()
+    count = conn.execute(
+        "SELECT COUNT(*) FROM notifications WHERE fantasy_team_id = ? AND read = 0",
+        (team_id,),
+    ).fetchone()[0]
+    conn.close()
+    return count
+
+
+def mark_all_read(team_id):
+    conn = get_db()
+    try:
+        conn.execute(
+            "UPDATE notifications SET read = 1 WHERE fantasy_team_id = ?", (team_id,)
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def update_team_email(team_id, email):
+    conn = get_db()
+    try:
+        conn.execute(
+            "UPDATE fantasy_teams SET email = ? WHERE id = ?", (email, team_id)
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+# ── Draft slot helpers ────────────────────────────────────────────────────────
+
+def get_roster_player_stats(team_id, start_date=None, end_date=None):
+    """
+    Returns per-player game stats for all players on a team's roster,
+    optionally filtered to a date range.
+
+    For player slots: {player_name: {games, avg_kills, avg_deaths, avg_assists,
+                                     avg_cs, win_pct, avg_pts}}
+    For the Team slot (pro team): keyed by team_pick name with
+                                  {games, wins, losses, barons, dragons, win_pct, approx_pts}
+    Returns a flat dict keyed by player_name or team_pick name.
+    """
+    conn = get_db()
+    roster = conn.execute(
+        "SELECT slot, player_id, team_pick FROM draft_picks WHERE fantasy_team_id = ?",
+        (team_id,),
+    ).fetchall()
+    conn.close()
+
+    result = {}
+    date_filter = ""
+    params_extra = []
+    if start_date and end_date:
+        date_filter = " AND gr.date BETWEEN ? AND ?"
+        params_extra = [start_date, end_date]
+
+    for row in roster:
+        if row["slot"] == "Team" and row["team_pick"]:
+            tname = row["team_pick"]
+            conn2 = get_db()
+            r = conn2.execute(
+                f"""
+                SELECT COUNT(*) AS games, SUM(win) AS wins,
+                       COUNT(*) - SUM(win) AS losses,
+                       SUM(barons) AS barons, SUM(dragons) AS dragons,
+                       ROUND(AVG(CASE WHEN win THEN 100.0 ELSE 0 END), 0) AS win_pct,
+                       SUM(win)*5 + SUM(barons) + SUM(dragons) AS approx_pts
+                FROM game_results gr
+                WHERE gr.player_name = gr.team_name AND gr.team_name = ?
+                {date_filter}
+                """,
+                [tname] + params_extra,
+            ).fetchone()
+            conn2.close()
+            if r:
+                result[tname] = dict(r)
+        elif row["player_id"]:
+            conn3 = get_db()
+            pname = conn3.execute(
+                "SELECT player_name FROM players WHERE id = ?", (row["player_id"],)
+            ).fetchone()
+            conn3.close()
+            if not pname:
+                continue
+            pname = pname["player_name"]
+            conn4 = get_db()
+            r = conn4.execute(
+                f"""
+                SELECT COUNT(*) AS games,
+                       ROUND(AVG(kills),   2) AS avg_kills,
+                       ROUND(AVG(deaths),  2) AS avg_deaths,
+                       ROUND(AVG(assists), 2) AS avg_assists,
+                       ROUND(AVG(cs),      0) AS avg_cs,
+                       ROUND(AVG(CASE WHEN win THEN 100.0 ELSE 0 END), 0) AS win_pct,
+                       ROUND(AVG(
+                           kills*3.0 + deaths*(-1.0) + assists*1.5 +
+                           (cs/10.0)*0.5 + CASE WHEN win THEN 2.0 ELSE 0.0 END
+                       ), 2) AS avg_pts
+                FROM game_results gr
+                WHERE gr.player_name = ? AND gr.player_name != gr.team_name
+                {date_filter}
+                """,
+                [pname] + params_extra,
+            ).fetchone()
+            conn4.close()
+            if r:
+                result[pname] = dict(r)
+    return result
+
+
+def get_team_filled_slots(team_id):
+    """Return set of slot names that already have a pick for this team."""
+    conn = get_db()
+    rows = conn.execute(
+        """SELECT slot FROM draft_picks
+           WHERE fantasy_team_id = ?
+             AND (player_id IS NOT NULL OR team_pick IS NOT NULL)""",
+        (team_id,),
+    ).fetchall()
+    conn.close()
+    return {r["slot"] for r in rows}
+
+
+def find_slot_for_player(team_id, player_role):
+    """
+    Given a player role, return the slot they should fill, or None if no room.
+    Priority: exact role slot first, then Flex.
+    """
+    filled = get_team_filled_slots(team_id)
+    if player_role not in filled:
+        return player_role
+    if "Flex" not in filled:
+        return "Flex"
+    return None
+
+
+# ── Draft Queue ────────────────────────────────────────────────────────────────
+
+def get_draft_queue(team_id):
+    """Return ordered list of queued entries (players or pro teams) for this team."""
+    conn = get_db()
+    rows = conn.execute(
+        """SELECT q.rank, q.player_id, q.team_pick,
+                  p.player_name, p.team_name AS pro_team, p.role
+           FROM draft_queue q
+           LEFT JOIN players p ON p.id = q.player_id
+           WHERE q.team_id = ?
+           ORDER BY q.rank""",
+        (team_id,),
+    ).fetchall()
+    conn.close()
+    return rows
+
+
+def set_draft_queue(team_id, queue_items):
+    """Replace the entire queue. Each item is 'p:<player_id>' or 't:<team_name>'."""
+    conn = get_db()
+    try:
+        conn.execute("DELETE FROM draft_queue WHERE team_id = ?", (team_id,))
+        for rank, item in enumerate(queue_items):
+            try:
+                if item.startswith("p:"):
+                    pid = int(item[2:])
+                    conn.execute(
+                        "INSERT INTO draft_queue (team_id, player_id, rank) VALUES (?, ?, ?)",
+                        (team_id, pid, rank),
+                    )
+                elif item.startswith("t:"):
+                    team_name = item[2:]
+                    conn.execute(
+                        "INSERT INTO draft_queue (team_id, team_pick, rank) VALUES (?, ?, ?)",
+                        (team_id, team_name, rank),
+                    )
+            except Exception:
+                pass
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def clear_all_draft_queues():
+    """Remove all entries from draft_queue (used on full draft reset)."""
+    conn = get_db()
+    try:
+        conn.execute("DELETE FROM draft_queue")
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def remove_from_all_queues(player_id):
+    """Remove a drafted player from every team's queue."""
+    conn = get_db()
+    try:
+        conn.execute("DELETE FROM draft_queue WHERE player_id = ?", (player_id,))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def remove_team_from_all_queues(team_name):
+    """Remove a drafted pro team from every team's queue."""
+    conn = get_db()
+    try:
+        conn.execute("DELETE FROM draft_queue WHERE team_pick = ?", (team_name,))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_best_autopick(team_id, drafted_player_ids, drafted_team_names=None):
+    """
+    Return the best autopick for a team (free-pick draft).
+    Priority:
+      1. Team's queue: first player that can still be placed in an empty slot.
+      2. Pro team pick if Team slot is empty and no players left to place.
+      3. Fallback: first alphabetical available player that fits an empty slot.
+    Returns dict with 'type' ('player'|'team') and 'player_id'/'team_pick', or None.
+    """
+    filled       = get_team_filled_slots(team_id)
+    drafted_set  = set(drafted_player_ids)
+    drafted_names = set(drafted_team_names or [])
+
+    # Helper: can this player role be placed?
+    def can_place(role):
+        return role not in filled or "Flex" not in filled
+
+    conn = get_db()
+
+    # 1. Walk queue in rank order — each entry is a player or a pro team
+    queue = conn.execute(
+        """SELECT q.player_id, q.team_pick, p.role
+           FROM draft_queue q
+           LEFT JOIN players p ON p.id = q.player_id
+           WHERE q.team_id = ?
+           ORDER BY q.rank""",
+        (team_id,),
+    ).fetchall()
+
+    for row in queue:
+        if row["player_id"] is not None:
+            # Player queue entry
+            if row["player_id"] not in drafted_set and can_place(row["role"]):
+                conn.close()
+                return {"type": "player", "player_id": row["player_id"]}
+        elif row["team_pick"] is not None:
+            # Pro team queue entry — only valid when Team slot is empty
+            if "Team" not in filled and row["team_pick"] not in drafted_names:
+                conn.close()
+                return {"type": "team", "team_pick": row["team_pick"]}
+
+    # 3. Fallback: highest projected points player that fits an open slot
+    players = conn.execute(
+        """SELECT p.id, p.role,
+                  COALESCE(AVG(
+                      gr.kills * 3.0 + gr.deaths * (-1.0) + gr.assists * 1.5 +
+                      (gr.cs / 10.0) * 0.5 + CASE WHEN gr.win THEN 2.0 ELSE 0.0 END
+                  ), 0) AS avg_pts
+           FROM players p
+           LEFT JOIN game_results gr
+               ON gr.player_name = p.player_name
+              AND gr.player_name != gr.team_name
+           GROUP BY p.id
+           ORDER BY avg_pts DESC"""
+    ).fetchall()
+    conn.close()
+
+    for p in players:
+        if p["id"] not in drafted_set and can_place(p["role"]):
+            return {"type": "player", "player_id": p["id"]}
+
+    # 4. Team slot fallback: pick highest-scoring available pro team
+    if "Team" not in filled:
+        conn2 = get_db()
+        teams = conn2.execute(
+            """SELECT gr.team_name,
+                      SUM(CASE WHEN gr.player_name = gr.team_name
+                               THEN gr.win * 5 + gr.barons + gr.dragons
+                               ELSE 0 END) AS approx_pts
+               FROM game_results gr
+               GROUP BY gr.team_name
+               ORDER BY approx_pts DESC"""
+        ).fetchall()
+        conn2.close()
+        for t in teams:
+            if t["team_name"] not in drafted_names:
+                return {"type": "team", "team_pick": t["team_name"]}
+
+    return None
+
+
+# ── Week helpers ──────────────────────────────────────────────────────────────
+
+def get_weeks_with_data():
+    """
+    Returns list of dicts {iso_year, iso_week, label, start_date, end_date}
+    for each ISO week that has game results, newest first.
+    ISO week derived from Python (correct), not SQLite strftime.
+    """
+    from datetime import date as _date
+    conn = get_db()
+    dates = conn.execute(
+        "SELECT DISTINCT date FROM game_results ORDER BY date DESC"
+    ).fetchall()
+    conn.close()
+
+    seen = set()
+    result = []
+    for row in dates:
+        try:
+            d = _date.fromisoformat(row["date"])
+        except (ValueError, TypeError):
+            continue
+        iso = d.isocalendar()
+        key = (iso[0], iso[1])  # (iso_year, iso_week)
+        if key in seen:
+            continue
+        seen.add(key)
+        yr, wk = iso[0], iso[1]
+        start = _date.fromisocalendar(yr, wk, 1)  # Monday
+        end   = _date.fromisocalendar(yr, wk, 7)  # Sunday
+        result.append({
+            "iso_year":   yr,
+            "iso_week":   wk,
+            "label":      f"{yr} W{wk} ({start.strftime('%b %d')}–{end.strftime('%b %d')})",
+            "start_date": str(start),
+            "end_date":   str(end),
+        })
+    return result
+
+
+def get_players_with_stats_for_range(start_date, end_date, role=None):
+    """Like get_players_with_stats but filtered to a specific date range."""
+    conn = get_db()
+    rows = conn.execute(
+        """
+        SELECT
+            p.id, p.player_name, p.team_name, p.role,
+            COALESCE(p.image_url, '')  AS image_url,
+            COALESCE(p.region, 'LCK') AS region,
+            ft.team_name               AS fantasy_team_name,
+            COUNT(gr.id)               AS games,
+            COALESCE(ROUND(AVG(gr.kills),   1), 0) AS avg_kills,
+            COALESCE(ROUND(AVG(gr.deaths),  1), 0) AS avg_deaths,
+            COALESCE(ROUND(AVG(gr.assists), 1), 0) AS avg_assists,
+            COALESCE(ROUND(AVG(gr.cs),      0), 0) AS avg_cs,
+            COALESCE(ROUND(SUM(
+                gr.kills * 3.0 + gr.deaths * -1.0 + gr.assists * 1.5 +
+                (gr.cs / 10.0) * 0.5 + CASE WHEN gr.win THEN 2.0 ELSE 0.0 END
+            ), 2), 0) AS total_pts,
+            COALESCE(ROUND(AVG(
+                gr.kills * 3.0 + gr.deaths * -1.0 + gr.assists * 1.5 +
+                (gr.cs / 10.0) * 0.5 + CASE WHEN gr.win THEN 2.0 ELSE 0.0 END
+            ), 2), 0) AS avg_pts,
+            COALESCE(ROUND(AVG(CASE WHEN gr.win THEN 100.0 ELSE 0 END), 0), 0) AS win_pct
+        FROM players p
+        LEFT JOIN game_results gr
+            ON  gr.player_name = p.player_name
+            AND gr.player_name != gr.team_name
+            AND gr.date BETWEEN ? AND ?
+        LEFT JOIN draft_picks dp ON dp.player_id = p.id AND dp.slot != 'Team'
+        LEFT JOIN fantasy_teams ft ON dp.fantasy_team_id = ft.id
+        GROUP BY p.id
+        ORDER BY total_pts DESC, p.team_name, p.role
+        """,
+        (start_date, end_date),
+    ).fetchall()
+    conn.close()
+    if role:
+        rows = [r for r in rows if r["role"] == role]
+    return rows
+
+
+# ── Full season reset ─────────────────────────────────────────────────────────
+
+def full_season_reset():
+    """
+    Wipes all runtime season data: scores, game results, waivers, matchups,
+    trades, rankings, notifications, draft picks, and queues.
+    Does NOT delete teams, players, or users.
+    """
+    conn = get_db()
+    try:
+        tables = [
+            "fantasy_scores",
+            "game_results",
+            "waiver_claims",
+            "waivers",
+            "waiver_priority",
+            "matchups",
+            "week_scores",
+            "power_rankings",
+            "trade_votes",
+            "trade_players",
+            "trades",
+            "player_form",
+            "notifications",
+            "draft_picks",
+            "draft_queue",
+        ]
+        for t in tables:
+            conn.execute(f"DELETE FROM {t}")
+        conn.commit()
+    finally:
+        conn.close()

@@ -1,0 +1,1485 @@
+from dotenv import load_dotenv
+load_dotenv()
+
+from flask import Flask, render_template, request, redirect, url_for, flash, session
+from datetime import date, timedelta, datetime, timezone
+from werkzeug.security import generate_password_hash, check_password_hash
+import os
+
+import database as db
+import fetcher
+import draft as draft_manager
+import waivers as waiver_wire
+import matchups as matchup_engine
+import trades as trade_engine
+import notifications as notif
+from scheduler import start_scheduler, recalculate_scores_for_date
+from auth import login_required, admin_required, get_current_user, is_team_owner
+from scoring import calc_player_points, calculate_form
+
+app = Flask(__name__)
+app.secret_key = os.environ.get("SECRET_KEY", "change-me-before-sharing")
+
+db.init_db()
+start_scheduler(app)
+
+SLOTS = ["Top", "Jungle", "Mid", "ADC", "Support", "Flex", "Team"]
+
+
+def is_roster_locked():
+    """
+    Roster is locked from Tuesday 18:00 UTC through end of Sunday.
+    This covers the LoL game window (Wed–Sun) plus a 6-hour buffer on Tuesday.
+    Returns True when transactions (waivers/drops/pickups) are blocked.
+    """
+    now = datetime.now(timezone.utc)
+    dow  = now.weekday()   # 0=Mon 1=Tue 2=Wed 3=Thu 4=Fri 5=Sat 6=Sun
+    hour = now.hour
+    return (dow == 1 and hour >= 18) or (2 <= dow <= 6)
+
+
+@app.context_processor
+def inject_globals():
+    user  = get_current_user()
+    count = 0
+    if user and user["fantasy_team_id"]:
+        count = db.get_unread_count(user["fantasy_team_id"])
+    state = draft_manager.load_state()
+    draft_complete = bool(state and state.get("complete"))
+    team_logos = db.get_all_team_logos()
+    return {"unread_notifications": count, "draft_complete": draft_complete, "team_logos": team_logos}
+
+
+def _week_range():
+    today = date.today()
+    start = today - timedelta(days=today.weekday())  # Monday
+    end   = start + timedelta(days=6)                # Sunday
+    return str(start), str(end)
+
+
+# ── Auth ──────────────────────────────────────────────────────────────────────
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if request.method == "POST":
+        username = request.form["username"].strip()
+        password = request.form["password"]
+        user = db.get_user_by_username(username)
+        if user and check_password_hash(user["password_hash"], password):
+            session["user_id"]         = user["id"]
+            session["username"]        = user["username"]
+            session["is_admin"]        = bool(user["is_admin"])
+            session["fantasy_team_id"] = user["fantasy_team_id"]
+            return redirect(url_for("standings"))
+        flash("Invalid username or password.")
+    return render_template("login.html")
+
+
+@app.route("/logout", methods=["POST"])
+def logout():
+    session.clear()
+    return redirect(url_for("login"))
+
+
+# ── Pages ─────────────────────────────────────────────────────────────────────
+
+@app.route("/")
+@login_required
+def standings():
+    week_start, week_end = _week_range()
+    rows = db.get_standings_with_weekly(week_start, week_end)
+    standings = [(i + 1, row) for i, row in enumerate(rows)]
+    last_updated = db.get_last_updated()
+    records = {row["id"]: db.get_team_record(row["id"]) for _, row in standings}
+    return render_template("standings.html", standings=standings,
+                           last_updated=last_updated, records=records)
+
+
+@app.route("/my-team")
+@login_required
+def my_team():
+    user = get_current_user()
+    if not user or not user["fantasy_team_id"]:
+        flash("You don't have a fantasy team assigned yet — ask the admin.")
+        return redirect(url_for("standings"))
+    team = db.get_fantasy_team(user["fantasy_team_id"])
+    return redirect(url_for("team_detail", team_name=team["team_name"]))
+
+
+@app.route("/players")
+@login_required
+def players():
+    year         = request.args.get("year") or None
+    role         = request.args.get("role") or None
+    week_key     = request.args.get("week", "all")
+    week_options = db.get_weeks_with_data()
+
+    filter_start = filter_end = None
+    if week_key != "all":
+        for w in week_options:
+            if f"{w['iso_year']}-{w['iso_week']}" == week_key:
+                filter_start, filter_end = w["start_date"], w["end_date"]
+                break
+
+    if filter_start and filter_end:
+        all_players    = db.get_players_with_stats_for_range(filter_start, filter_end, role)
+        _team_stats    = db.get_pro_team_stats_for_range(filter_start, filter_end)
+    else:
+        all_players = db.get_players_with_stats(year)
+        if role:
+            all_players = [p for p in all_players if p["role"] == role]
+        _team_stats = db.get_pro_team_stats()
+
+    # Pre-sort teams by approx_pts descending so the table default is highest pts first
+    pro_team_stats = sorted(
+        _team_stats.items(),
+        key=lambda kv: kv[1]["approx_pts"] or 0,
+        reverse=True,
+    )
+
+    years = db.get_game_result_years()
+    return render_template("players.html", players=all_players,
+                           years=years, selected_year=year, selected_role=role,
+                           week_options=week_options, selected_week_key=week_key,
+                           pro_team_stats=pro_team_stats)
+
+
+@app.route("/team/<team_name>")
+@login_required
+def team_detail(team_name):
+    team = db.get_fantasy_team_by_name(team_name)
+    if not team:
+        flash(f"Team '{team_name}' not found.")
+        return redirect(url_for("standings"))
+
+    week_start, week_end = _week_range()
+    standings = db.get_standings_with_weekly(week_start, week_end)
+    team_stats = next((r for r in standings if r["id"] == team["id"]), None)
+    total_points = team_stats["total_points"] if team_stats else 0
+    week_points  = team_stats["week_points"]  if team_stats else 0
+
+    roster = db.get_roster(team["id"])
+
+    # Week filter
+    week_options = db.get_weeks_with_data()
+    selected_week_key = request.args.get("week", "all")
+    filter_start = filter_end = None
+    if selected_week_key != "all":
+        for w in week_options:
+            if f"{w['iso_year']}-{w['iso_week']}" == selected_week_key:
+                filter_start, filter_end = w["start_date"], w["end_date"]
+                break
+
+    score_rows = db.get_team_scores_by_date(team["id"])
+
+    # Apply week filter to score history
+    if filter_start and filter_end:
+        score_rows = [r for r in score_rows if filter_start <= r["date"] <= filter_end]
+
+    # Group score rows by date
+    from itertools import groupby
+    score_dates = [
+        (d, list(entries))
+        for d, entries in groupby(score_rows, key=lambda r: r["date"])
+    ]
+
+    # Per-player points for the selected period
+    player_totals = {}
+    for r in score_rows:
+        if r["player_name"]:
+            player_totals[r["player_name"]] = round(
+                player_totals.get(r["player_name"], 0) + r["points"], 2
+            )
+
+    all_form = db.get_all_player_form()
+    player_game_stats = db.get_roster_player_stats(team["id"], filter_start, filter_end)
+    team_tx_history   = db.get_transaction_history(team_id=team["id"], limit=30)
+    return render_template(
+        "team_detail.html",
+        team=team,
+        roster=roster,
+        score_dates=score_dates,
+        player_totals=player_totals,
+        total_points=total_points,
+        week_points=week_points,
+        can_edit=is_team_owner(team["id"]),
+        all_form=all_form,
+        week_options=week_options,
+        selected_week_key=selected_week_key,
+        player_game_stats=player_game_stats,
+        team_tx_history=team_tx_history,
+    )
+
+
+@app.route("/player/<player_name>")
+@login_required
+def player_detail(player_name):
+    player = db.get_player_by_name(player_name)
+    if not player:
+        flash(f"Player '{player_name}' not found.")
+        return redirect(url_for("players"))
+
+    raw_log = db.get_player_game_log(player_name)
+
+    game_log = []
+    for g in raw_log:
+        pts = calc_player_points(g["kills"], g["deaths"], g["assists"], g["cs"], g["win"])
+        game_log.append({
+            "date":          g["date"],
+            "kills":         g["kills"],
+            "deaths":        g["deaths"],
+            "assists":       g["assists"],
+            "cs":            g["cs"],
+            "win":           g["win"],
+            "fantasy_points": pts,
+        })
+
+    games = len(game_log)
+    summary = {
+        "games":       games,
+        "avg_kills":   round(sum(g["kills"]   for g in game_log) / games, 1) if games else 0,
+        "avg_deaths":  round(sum(g["deaths"]  for g in game_log) / games, 1) if games else 0,
+        "avg_assists": round(sum(g["assists"] for g in game_log) / games, 1) if games else 0,
+        "avg_cs":      round(sum(g["cs"]      for g in game_log) / games, 1) if games else 0,
+        "total_points": round(sum(g["fantasy_points"] for g in game_log), 2),
+    }
+
+    form = db.get_player_form(player_name)
+    return render_template("player_detail.html", player=player,
+                           game_log=game_log, summary=summary, form=form)
+
+
+@app.route("/scores")
+@login_required
+def scores():
+    selected_date = request.args.get("date", str(date.today()))
+    score_rows = db.get_scores_for_date(selected_date)
+    return render_template("scores.html", score_rows=score_rows,
+                           selected_date=selected_date)
+
+
+# ── Draft ─────────────────────────────────────────────────────────────────────
+
+@app.route("/draft/setup", methods=["GET"])
+@login_required
+def draft_setup():
+    teams     = db.get_all_fantasy_teams()
+    state     = draft_manager.load_state()
+    # Allow ?n= to pre-select a team count; default to current team count (min 4)
+    num_teams = int(request.args.get("n", max(len(teams), 4)))
+    num_teams = max(4, min(10, num_teams))
+    return render_template("draft_setup.html", teams=teams, state=state,
+                           num_teams=num_teams)
+
+
+@app.route("/draft/setup", methods=["POST"])
+@admin_required
+def draft_setup_post():
+    num_teams = int(request.form.get("num_teams", draft_manager.NUM_TEAMS))
+    num_teams = max(4, min(10, num_teams))
+    team_ids = []
+    for i in range(num_teams):
+        owner     = request.form.get(f"owner_{i}", "").strip()
+        team_name = request.form.get(f"team_{i}", "").strip()
+        if not owner or not team_name:
+            flash(f"Row {i+1} is incomplete — fill in both owner and team name.")
+            return redirect(url_for("draft_setup"))
+        try:
+            db.create_fantasy_team(owner_name=owner, team_name=team_name)
+        except Exception:
+            pass
+        ft = db.get_fantasy_team_by_name(team_name)
+        if not ft:
+            flash(f"Could not create team '{team_name}'.")
+            return redirect(url_for("draft_setup"))
+        team_ids.append(ft["id"])
+
+    randomize  = "randomize" in request.form
+    num_teams  = int(request.form.get("num_teams", len(team_ids)))
+    raw_timer  = request.form.get("pick_timer", "").strip()
+    pick_timer = int(raw_timer) if raw_timer else None
+    # Only use the first num_teams entries
+    draft_manager.init_state(team_ids[:num_teams], randomize=randomize,
+                             pick_timer_seconds=pick_timer)
+    db.clear_draft_picks()
+    flash("Draft initialised — good luck!")
+    return redirect(url_for("draft"))
+
+
+@app.route("/draft")
+@login_required
+def draft():
+    state = draft_manager.load_state()
+    if not state:
+        return redirect(url_for("draft_setup"))
+
+    fantasy_teams = {ft["id"]: ft for ft in db.get_all_fantasy_teams()}
+
+    def build_full_roster(team_id):
+        picked = {row["slot"]: row for row in db.get_roster(team_id)}
+        return [picked.get(s) for s in draft_manager.SLOTS]
+
+    rosters = {tid: build_full_roster(tid) for tid in state["team_order"]}
+
+    if state["complete"]:
+        player_images = {p["player_name"]: p["image_url"] for p in db.get_all_players()}
+        # {(team_id, player_name): display_pick_number} — 1-indexed
+        pick_numbers = {(p["team_id"], p["player"]): p["pick_num"] + 1
+                        for p in state.get("picks", [])}
+        return render_template("draft.html", state=state, complete=True,
+                               fantasy_teams=fantasy_teams, rosters=rosters,
+                               slots=draft_manager.SLOTS,
+                               player_images=player_images,
+                               pick_numbers=pick_numbers)
+
+    pick_num, current_team_id = draft_manager.current_pick_info(state)
+
+    # Self-heal: if the team on the clock somehow has all slots filled, advance past them
+    while not state["complete"]:
+        _filled = db.get_team_filled_slots(current_team_id)
+        if len(_filled) < len(draft_manager.SLOTS):
+            break
+        draft_manager.advance(state)
+        pick_num, current_team_id = draft_manager.current_pick_info(state)
+
+    if state["complete"]:
+        rosters = {tid: build_full_roster(tid) for tid in state["team_order"]}
+        player_images = {p["player_name"]: p["image_url"] for p in db.get_all_players()}
+        pick_numbers = {(p["team_id"], p["player"]): p["pick_num"] + 1
+                        for p in state.get("picks", [])}
+        return render_template("draft.html", state=state, complete=True,
+                               fantasy_teams=fantasy_teams, rosters=rosters,
+                               slots=draft_manager.SLOTS,
+                               player_images=player_images,
+                               pick_numbers=pick_numbers)
+
+    # Enforce: only the team on the clock (or admin) can see the pick form
+    user     = get_current_user()
+    can_pick = (user and (user["is_admin"] or user["fantasy_team_id"] == current_team_id))
+
+    drafted_player_ids = set(db.get_all_drafted_player_ids())
+    drafted_team_names = set(db.get_drafted_team_picks())
+    filled_slots       = db.get_team_filled_slots(current_team_id)
+    role_filter        = request.args.get("role", "")
+
+    # Available players: undrafted AND can be placed in an empty slot
+    def can_place(role):
+        return role not in filled_slots or "Flex" not in filled_slots
+
+    if role_filter:
+        pool = db.get_players_by_role(role_filter)
+    else:
+        pool = db.get_all_players()
+    available_players = [p for p in pool
+                         if p["id"] not in drafted_player_ids and can_place(p["role"])]
+
+    # Pro teams only available if Team slot is empty
+    available_teams = (
+        [t for t in db.get_pro_team_names() if t not in drafted_team_names]
+        if "Team" not in filled_slots else []
+    )
+
+    upcoming = draft_manager.full_order(state)[pick_num: pick_num + 8]
+
+    # Stats lookup for available players (keyed by player id)
+    player_stats = {row["id"]: row for row in db.get_players_with_stats()}
+    team_stats   = db.get_pro_team_stats()
+
+    # Default sort: highest Pts/G first
+    available_players.sort(
+        key=lambda p: float(player_stats[p["id"]]["avg_pts"]) if p["id"] in player_stats else 0.0,
+        reverse=True,
+    )
+
+    return render_template(
+        "draft.html",
+        state=state,
+        complete=False,
+        pick_num=pick_num,
+        total_picks=len(state["team_order"]) * len(draft_manager.SLOTS),
+        current_team=fantasy_teams.get(current_team_id),
+        filled_slots=filled_slots,
+        available_players=available_players,
+        available_teams=available_teams,
+        fantasy_teams=fantasy_teams,
+        rosters=rosters,
+        upcoming=upcoming,
+        role_filter=role_filter,
+        slots=draft_manager.SLOTS,
+        can_pick=can_pick,
+        player_stats=player_stats,
+        team_stats=team_stats,
+    )
+
+
+@app.route("/draft/pick", methods=["POST"])
+@login_required
+def draft_pick():
+    state = draft_manager.load_state()
+    if not state or state["complete"]:
+        flash("Draft is not active.")
+        return redirect(url_for("draft"))
+    if state.get("paused"):
+        flash("Draft is paused.")
+        return redirect(url_for("draft"))
+
+    pick_num, current_team_id = draft_manager.current_pick_info(state)
+
+    # Only the team on the clock (or admin) may submit
+    user = get_current_user()
+    if not user or (not user["is_admin"] and user["fantasy_team_id"] != current_team_id):
+        flash("It's not your turn!")
+        return redirect(url_for("draft"))
+
+    submitted_team_id = int(request.form.get("fantasy_team_id", 0))
+    if submitted_team_id != current_team_id:
+        flash("Team mismatch — please refresh and try again.")
+        return redirect(url_for("draft"))
+
+    team_pick = request.form.get("team_pick", "").strip()
+    if team_pick:
+        # Pro team pick — goes in Team slot
+        filled = db.get_team_filled_slots(current_team_id)
+        if "Team" in filled:
+            flash("Your Team slot is already filled.")
+            return redirect(url_for("draft"))
+        if team_pick in db.get_drafted_team_picks():
+            flash(f"{team_pick} is already drafted.")
+            return redirect(url_for("draft"))
+        db.set_draft_pick(current_team_id, "Team", player_id=None, team_pick=team_pick)
+        db.remove_team_from_all_queues(team_pick)
+        draft_manager.record_pick(state, current_team_id, team_pick, "Team")
+    else:
+        raw = request.form.get("player_id", "").strip()
+        if not raw:
+            flash("Select a player or pro team.")
+            return redirect(url_for("draft"))
+        player_id = int(raw)
+        if player_id in db.get_all_drafted_player_ids():
+            flash("That player is already drafted.")
+            return redirect(url_for("draft"))
+        player = db.get_player_by_id(player_id)
+        slot   = db.find_slot_for_player(current_team_id, player["role"])
+        if not slot:
+            flash(f"No open slot for {player['player_name']} ({player['role']}) — "
+                  f"your {player['role']} and Flex slots are both filled.")
+            return redirect(url_for("draft"))
+        db.set_draft_pick(current_team_id, slot, player_id=player_id)
+        db.remove_from_all_queues(player_id)
+        draft_manager.record_pick(state, current_team_id, player["player_name"], slot)
+
+    draft_manager.advance(state)
+    return redirect(url_for("draft"))
+
+
+@app.route("/draft/reset", methods=["POST"])
+@admin_required
+def draft_reset():
+    draft_manager.reset_state()
+    db.clear_draft_picks()
+    flash("Draft reset.")
+    return redirect(url_for("draft_setup"))
+
+
+@app.route("/draft/full-reset", methods=["POST"])
+@admin_required
+def draft_full_reset():
+    """Reset draft state and all picks, but keep fantasy teams intact."""
+    draft_manager.reset_state()
+    db.clear_draft_picks()
+    # Also clear draft queues so pre-draft queues can be rebuilt cleanly
+    db.clear_all_draft_queues()
+    flash("Draft fully reset — teams are intact, picks and queue cleared.")
+    return redirect(url_for("draft_setup"))
+
+
+@app.route("/admin/season-reset", methods=["POST"])
+@admin_required
+def season_reset():
+    """Wipe ALL season data: scores, games, waivers, matchups, trades, draft. Keep teams/players/users."""
+    draft_manager.reset_state()
+    db.full_season_reset()
+    flash("Full season reset complete — all game data, scores, matchups, trades, waivers, and draft cleared.")
+    return redirect(url_for("admin"))
+
+
+@app.route("/draft/pause", methods=["POST"])
+@admin_required
+def draft_pause():
+    state = draft_manager.load_state()
+    if state and not state.get("complete"):
+        state["paused"] = True
+        # Reset the pick timer so it doesn't expire while paused
+        state["pick_started_at"] = None
+        draft_manager.save_state(state)
+        flash("Draft paused.")
+    return redirect(url_for("draft"))
+
+
+@app.route("/draft/resume", methods=["POST"])
+@admin_required
+def draft_resume():
+    state = draft_manager.load_state()
+    if state and not state.get("complete"):
+        state["paused"] = False
+        # Restart the timer from now
+        from datetime import datetime, timezone
+        state["pick_started_at"] = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+        draft_manager.save_state(state)
+        flash("Draft resumed.")
+    return redirect(url_for("draft"))
+
+
+@app.route("/draft/queue", methods=["GET"])
+@login_required
+def draft_queue_page():
+    user = get_current_user()
+    team_id = user.get("fantasy_team_id")
+    if not team_id:
+        flash("You don't have a fantasy team assigned yet.")
+        return redirect(url_for("standings"))
+
+    state       = draft_manager.load_state()
+    draft_live  = state and not state.get("complete")
+
+    queue             = db.get_draft_queue(team_id)
+    queued_player_ids = {row["player_id"] for row in queue if row["player_id"]}
+    queued_team_names = {row["team_pick"] for row in queue if row["team_pick"]}
+
+    # During an active draft, hide already-drafted players/teams from the add panel.
+    if draft_live:
+        drafted_ids   = set(db.get_all_drafted_player_ids())
+        drafted_teams = set(db.get_drafted_team_picks())
+    else:
+        drafted_ids   = set()
+        drafted_teams = set()
+
+    all_players    = db.get_all_players()
+    unqueued       = [p for p in all_players
+                      if p["id"] not in drafted_ids and p["id"] not in queued_player_ids]
+
+    all_team_names = sorted({p["team_name"] for p in db.get_all_players()})
+    unqueued_teams = [t for t in all_team_names
+                      if t not in drafted_teams and t not in queued_team_names]
+
+    return render_template("draft_queue.html",
+                           queue=queue,
+                           unqueued=unqueued,
+                           unqueued_teams=unqueued_teams,
+                           team_id=team_id,
+                           draft_live=draft_live)
+
+
+@app.route("/draft/queue/save", methods=["POST"])
+@login_required
+def draft_queue_save():
+    user    = get_current_user()
+    team_id = user.get("fantasy_team_id")
+    if not team_id:
+        flash("No team assigned.")
+        return redirect(url_for("draft"))
+
+    queue_items = request.form.getlist("queue_items")
+    db.set_draft_queue(team_id, queue_items)
+    flash("Queue saved.")
+    return redirect(url_for("draft_queue_page"))
+
+
+@app.route("/draft/autopick", methods=["POST"])
+@login_required
+def draft_autopick():
+    """Autopick — triggered by JS timer expiry or the 'Autopick' button."""
+    from datetime import datetime, timezone
+
+    state = draft_manager.load_state()
+    if not state or state["complete"]:
+        return redirect(url_for("draft"))
+    if state.get("paused"):
+        return redirect(url_for("draft"))
+
+    pick_num, current_team_id = draft_manager.current_pick_info(state)
+
+    # Check whether the timer has expired (anyone may trigger once it has)
+    timer_secs      = state.get("pick_timer_seconds")
+    pick_started_at = state.get("pick_started_at")
+    timer_expired   = False
+    if timer_secs and pick_started_at:
+        started  = datetime.fromisoformat(pick_started_at)
+        elapsed  = (datetime.now(timezone.utc) - started).total_seconds()
+        timer_expired = elapsed >= timer_secs
+
+    user = get_current_user()
+    can  = user and (
+        user["is_admin"]
+        or user["fantasy_team_id"] == current_team_id
+        or timer_expired
+    )
+    if not can:
+        flash("It's not your turn.")
+        return redirect(url_for("draft"))
+
+    drafted_ids   = set(db.get_all_drafted_player_ids())
+    drafted_teams = set(db.get_drafted_team_picks())
+    pick          = db.get_best_autopick(current_team_id, drafted_ids, drafted_teams)
+
+    if not pick:
+        flash("No available players to autopick.")
+        return redirect(url_for("draft"))
+
+    if pick["type"] == "team":
+        db.set_draft_pick(current_team_id, "Team",
+                          player_id=None, team_pick=pick["team_pick"])
+        db.remove_team_from_all_queues(pick["team_pick"])
+        draft_manager.record_pick(state, current_team_id, pick["team_pick"], "Team")
+    else:
+        player = db.get_player_by_id(pick["player_id"])
+        if not player:
+            flash("Autopick failed — player not found.")
+            return redirect(url_for("draft"))
+        slot = db.find_slot_for_player(current_team_id, player["role"])
+        if not slot:
+            flash("Autopick failed — no valid slot.")
+            return redirect(url_for("draft"))
+        db.set_draft_pick(current_team_id, slot, player_id=pick["player_id"])
+        db.remove_from_all_queues(pick["player_id"])
+        draft_manager.record_pick(state, current_team_id, player["player_name"], slot)
+
+    draft_manager.advance(state)
+    return redirect(url_for("draft"))
+
+
+# ── Waivers ───────────────────────────────────────────────────────────────────
+
+@app.route("/waivers")
+@login_required
+def waiver_wire_page():
+    user = get_current_user()
+    my_team_id = user["fantasy_team_id"] if user else None
+
+    active_waivers = db.get_active_waivers()
+    free_agents    = db.get_free_agents()
+    priority       = db.get_waiver_priority()
+    my_claims      = db.get_pending_claims_for_team(my_team_id) if my_team_id else []
+    my_roster      = db.get_roster(my_team_id) if my_team_id else []
+    tx_history     = db.get_transaction_history(limit=40)
+
+    # {slot: player_id} for current user's player slots (None = empty)
+    my_slot_map = db.get_roster_player_slots(my_team_id) if my_team_id else {}
+    roster_full = sum(1 for pid in my_slot_map.values() if pid is not None) >= 6
+
+    all_form      = db.get_all_player_form()
+    roster_locked = is_roster_locked()
+    return render_template(
+        "waivers.html",
+        active_waivers=active_waivers,
+        free_agents=free_agents,
+        priority=priority,
+        my_claims=my_claims,
+        my_roster=my_roster,
+        my_team_id=my_team_id,
+        my_slot_map=my_slot_map,
+        roster_full=roster_full,
+        compatible_slots=waiver_wire.COMPATIBLE_SLOTS,
+        can_edit=bool(my_team_id) and not roster_locked,
+        roster_locked=roster_locked,
+        all_form=all_form,
+        tx_history=tx_history,
+    )
+
+
+@app.route("/waivers/drop", methods=["POST"])
+@login_required
+def waiver_drop():
+    user = get_current_user()
+    if not user or (not user["fantasy_team_id"] and not user["is_admin"]):
+        flash("You don't have a fantasy team.")
+        return redirect(url_for("waiver_wire_page"))
+    if is_roster_locked() and not user["is_admin"]:
+        flash("Roster is locked Wed–Sun during game days. Moves open again Monday.")
+        return redirect(url_for("waiver_wire_page"))
+
+    player_id = int(request.form.get("player_id", 0))
+
+    if user["is_admin"]:
+        # Admin can drop for any team — team_id must come from form or their own team
+        raw_tid = request.form.get("team_id", "").strip()
+        target_team_id = int(raw_tid) if raw_tid else user["fantasy_team_id"]
+        if not target_team_id:
+            flash("Specify which team's player to drop.")
+            return redirect(url_for("waiver_wire_page"))
+    else:
+        target_team_id = user["fantasy_team_id"]
+        if not is_team_owner(target_team_id):
+            flash("You can only drop players from your own team.")
+            return redirect(url_for("waiver_wire_page"))
+
+    ok, err = waiver_wire.drop_player(target_team_id, player_id)
+    if ok:
+        player = db.get_player_by_id(player_id)
+        flash(f"{player['player_name']} dropped — 24-hour waiver period begins.")
+    else:
+        flash(err)
+    return redirect(request.referrer or url_for("waiver_wire_page"))
+
+
+@app.route("/waivers/claim", methods=["POST"])
+@login_required
+def waiver_claim():
+    user = get_current_user()
+    if not user or not user["fantasy_team_id"]:
+        flash("You don't have a fantasy team.")
+        return redirect(url_for("waiver_wire_page"))
+    if is_roster_locked() and not user["is_admin"]:
+        flash("Roster is locked Wed–Sun during game days. Moves open again Monday.")
+        return redirect(url_for("waiver_wire_page"))
+
+    team_id        = user["fantasy_team_id"]
+    player_id      = int(request.form.get("player_id", 0))
+    target_slot    = request.form.get("target_slot", "").strip()
+    drop_raw       = request.form.get("drop_player_id", "").strip()
+    drop_player_id = int(drop_raw) if drop_raw else None
+
+    ok, err = waiver_wire.claim_waiver_player(player_id, team_id, target_slot, drop_player_id)
+    if ok:
+        player = db.get_player_by_id(player_id)
+        flash(f"Claim submitted for {player['player_name']} — processed at midnight UTC.")
+    else:
+        flash(err)
+    return redirect(url_for("waiver_wire_page"))
+
+
+@app.route("/waivers/pickup", methods=["POST"])
+@login_required
+def waiver_pickup():
+    user = get_current_user()
+    if not user or not user["fantasy_team_id"]:
+        flash("You don't have a fantasy team.")
+        return redirect(url_for("waiver_wire_page"))
+    if is_roster_locked() and not user["is_admin"]:
+        flash("Roster is locked Wed–Sun during game days. Moves open again Monday.")
+        return redirect(url_for("waiver_wire_page"))
+
+    team_id        = user["fantasy_team_id"]
+    player_id      = int(request.form.get("player_id", 0))
+    target_slot    = request.form.get("target_slot", "").strip()
+    drop_raw       = request.form.get("drop_player_id", "").strip()
+    drop_player_id = int(drop_raw) if drop_raw else None
+
+    ok, err = waiver_wire.pickup_free_agent(player_id, team_id, target_slot, drop_player_id)
+    if ok:
+        player = db.get_player_by_id(player_id)
+        flash(f"{player['player_name']} added to your roster.")
+    else:
+        flash(err)
+    return redirect(url_for("waiver_wire_page"))
+
+
+@app.route("/waivers/cancel-claim", methods=["POST"])
+@login_required
+def waiver_cancel_claim():
+    user = get_current_user()
+    if not user or not user["fantasy_team_id"]:
+        flash("You don't have a fantasy team.")
+        return redirect(url_for("waiver_wire_page"))
+
+    claim_id = int(request.form.get("claim_id", 0))
+    ok, err  = waiver_wire.cancel_claim(claim_id, user["fantasy_team_id"])
+    flash("Claim cancelled." if ok else err)
+    return redirect(url_for("waiver_wire_page"))
+
+
+# ── Trades ────────────────────────────────────────────────────────────────────
+
+@app.route("/trades")
+@login_required
+def trades_page():
+    all_trades = db.get_all_trades()
+    # Attach player lists to each trade for the summary view
+    trade_list = []
+    for t in all_trades:
+        players = db.get_trade_players(t["id"])
+        trade_list.append({"trade": t, "players": players})
+    tx_history = db.get_transaction_history(limit=40)
+    return render_template("trades.html", trade_list=trade_list, tx_history=tx_history)
+
+
+@app.route("/trades/offer", methods=["GET", "POST"])
+@login_required
+def trade_offer():
+    user = get_current_user()
+    if not user or not user["fantasy_team_id"]:
+        flash("You need a fantasy team to offer trades.")
+        return redirect(url_for("trades_page"))
+
+    my_team_id = user["fantasy_team_id"]
+    all_teams  = [t for t in db.get_all_fantasy_teams() if t["id"] != my_team_id]
+
+    if request.method == "GET":
+        target_team_id = request.args.get("team_id")
+        target_roster  = []
+        if target_team_id:
+            target_roster = db.get_players_on_roster(int(target_team_id))
+        my_roster = db.get_players_on_roster(my_team_id)
+        return render_template("trade_offer.html", all_teams=all_teams,
+                               my_roster=my_roster, target_roster=target_roster,
+                               selected_team_id=int(target_team_id) if target_team_id else None)
+
+    # POST — submit the offer
+    receiving_id  = int(request.form.get("receiving_team_id", 0))
+    offered_ids   = [int(x) for x in request.form.getlist("offered_ids")]
+    requested_ids = [int(x) for x in request.form.getlist("requested_ids")]
+
+    ok, err = trade_engine.offer_trade(my_team_id, receiving_id, offered_ids, requested_ids)
+    if ok:
+        flash("Trade offer sent!")
+        return redirect(url_for("trades_page"))
+    flash(err)
+    return redirect(url_for("trade_offer"))
+
+
+@app.route("/trades/<int:trade_id>")
+@login_required
+def trade_detail(trade_id):
+    trade   = db.get_trade_by_id(trade_id)
+    if not trade:
+        flash("Trade not found.")
+        return redirect(url_for("trades_page"))
+    players = db.get_trade_players(trade_id)
+    votes   = db.get_trade_votes(trade_id)
+    user    = get_current_user()
+    my_team_id   = user["fantasy_team_id"] if user else None
+    can_respond  = (my_team_id == trade["receiving_team_id"] and trade["status"] == "pending")
+    eligible_vote = (
+        my_team_id and
+        trade["status"] == "accepted" and
+        my_team_id not in (trade["offering_team_id"], trade["receiving_team_id"]) and
+        not db.has_voted(trade_id, my_team_id)
+    )
+    veto_count    = sum(1 for v in votes if v["vote"] == "veto")
+    return render_template("trade_detail.html", trade=trade, players=players,
+                           votes=votes, can_respond=can_respond,
+                           eligible_vote=eligible_vote, veto_count=veto_count,
+                           veto_threshold=trade_engine.VETO_THRESHOLD)
+
+
+@app.route("/trades/<int:trade_id>/respond", methods=["POST"])
+@login_required
+def trade_respond(trade_id):
+    user = get_current_user()
+    if not user or not user["fantasy_team_id"]:
+        flash("No team assigned.")
+        return redirect(url_for("trade_detail", trade_id=trade_id))
+    accept = request.form.get("action") == "accept"
+    ok, err = trade_engine.respond_to_trade(trade_id, user["fantasy_team_id"], accept)
+    flash("Trade accepted — veto window open for 24 hours." if (ok and accept)
+          else "Trade rejected." if ok else err)
+    return redirect(url_for("trade_detail", trade_id=trade_id))
+
+
+@app.route("/trades/<int:trade_id>/veto", methods=["POST"])
+@login_required
+def trade_veto(trade_id):
+    user = get_current_user()
+    if not user or not user["fantasy_team_id"]:
+        flash("No team assigned.")
+        return redirect(url_for("trade_detail", trade_id=trade_id))
+    vote = request.form.get("vote", "approve")
+    ok, err = trade_engine.cast_veto_vote(trade_id, user["fantasy_team_id"], vote)
+    flash(f"Vote cast: {vote}." if ok else err)
+    return redirect(url_for("trade_detail", trade_id=trade_id))
+
+
+# ── Notifications ──────────────────────────────────────────────────────────────
+
+@app.route("/notifications")
+@login_required
+def notifications_page():
+    user = get_current_user()
+    if not user or not user["fantasy_team_id"]:
+        flash("No team assigned.")
+        return redirect(url_for("standings"))
+    items = db.get_notifications_for_team(user["fantasy_team_id"])
+    db.mark_all_read(user["fantasy_team_id"])
+    return render_template("notifications.html", notifications=items)
+
+
+# ── Schedule / Matchups ───────────────────────────────────────────────────────
+
+@app.route("/schedule")
+@login_required
+def schedule():
+    current_week  = matchup_engine.get_current_week_number()
+    grouped       = matchup_engine.get_schedule_grouped()
+    has_schedule  = db.has_schedule()
+    week_offset   = db.get_schedule_week_offset()   # ISO week of Week 1
+    return render_template("schedule.html", grouped=grouped,
+                           current_week=current_week, has_schedule=has_schedule,
+                           week_offset=week_offset)
+
+
+@app.route("/matchup/<int:matchup_id>")
+@login_required
+def matchup_detail(matchup_id):
+    matchup = db.get_matchup_by_id(matchup_id)
+    if not matchup:
+        flash("Matchup not found.")
+        return redirect(url_for("schedule"))
+
+    week_num   = matchup["week_number"]
+    year       = date.today().year
+    week_start, week_end = matchup_engine.week_date_range(week_num, year)
+
+    def team_week_scores(team_id):
+        """Per-slot fantasy scores for a team within the matchup week."""
+        conn = db.get_db()
+        rows = conn.execute(
+            """
+            SELECT slot, player_name, ROUND(SUM(points), 2) AS pts
+            FROM fantasy_scores
+            WHERE fantasy_team_id = ? AND date BETWEEN ? AND ?
+            GROUP BY slot, player_name
+            ORDER BY slot
+            """,
+            (team_id, week_start, week_end),
+        ).fetchall()
+        conn.close()
+        return rows
+
+    home_scores = team_week_scores(matchup["home_team_id"])
+    away_scores = team_week_scores(matchup["away_team_id"])
+    live_scores = db.get_week_scores(week_num)
+
+    return render_template(
+        "matchup_detail.html",
+        matchup=matchup,
+        home_scores=home_scores,
+        away_scores=away_scores,
+        live_home=live_scores.get(matchup["home_team_id"], 0.0),
+        live_away=live_scores.get(matchup["away_team_id"], 0.0),
+    )
+
+
+@app.route("/power-rankings")
+@login_required
+def power_rankings():
+    weeks        = db.get_distinct_ranked_weeks()
+    selected_week = request.args.get("week", weeks[0] if weeks else None)
+    rankings     = []
+    if selected_week:
+        selected_week = int(selected_week)
+        rankings = db.get_power_rankings(selected_week)
+    return render_template("power_rankings.html", rankings=rankings,
+                           weeks=weeks, selected_week=selected_week)
+
+
+# ── Admin ─────────────────────────────────────────────────────────────────────
+
+@app.route("/admin")
+@admin_required
+def admin():
+    return render_template("admin.html",
+                           users=db.get_all_users(),
+                           fantasy_teams=db.get_all_fantasy_teams())
+
+
+@app.route("/admin/refresh", methods=["POST"])
+@admin_required
+def admin_refresh():
+    total = fetcher.run_daily_fetch()
+    if total:
+        flash(f"Fetched {total} new rows. Scores recalculated.")
+    else:
+        flash("No new data found.")
+    return redirect(url_for("admin"))
+
+
+@app.route("/admin/fetch-images", methods=["POST"])
+@admin_required
+def admin_fetch_images():
+    summary = fetcher.fetch_images()
+    errors  = summary.get("errors", [])
+    if errors:
+        flash(f"Image fetch errors: {'; '.join(errors)}", "error")
+    else:
+        flash(
+            f"Images updated — {summary['players_updated']} player photo(s), "
+            f"{summary['teams_updated']} team logo(s)."
+        )
+    return redirect(url_for("admin"))
+
+
+@app.route("/admin/add-team", methods=["POST"])
+@admin_required
+def admin_add_team():
+    db.create_fantasy_team(
+        owner_name=request.form["owner_name"].strip(),
+        team_name=request.form["team_name"].strip(),
+    )
+    flash(f"Fantasy team '{request.form['team_name']}' created.")
+    return redirect(url_for("admin"))
+
+
+@app.route("/admin/teams/<int:team_id>/delete", methods=["POST"])
+@admin_required
+def admin_delete_team(team_id):
+    try:
+        db.delete_fantasy_team(team_id)
+        flash("Fantasy team deleted.")
+    except ValueError as e:
+        flash(str(e))
+    return redirect(url_for("admin"))
+
+
+@app.route("/admin/add-player", methods=["POST"])
+@admin_required
+def admin_add_player():
+    db.upsert_player(
+        player_name=request.form["player_name"].strip(),
+        team_name=request.form["team_name"].strip(),
+        role=request.form["role"],
+        image_url=request.form.get("image_url", "").strip() or None,
+        region=request.form.get("region", "LCK").strip() or "LCK",
+    )
+    flash(f"Player '{request.form['player_name']}' saved.")
+    return redirect(url_for("admin"))
+
+
+@app.route("/admin/add-result", methods=["POST"])
+@admin_required
+def admin_add_result():
+    f = request.form
+    game_date = f["date"]
+    inserted = fetcher.ingest_result(
+        game_date=game_date,
+        player_name=f["player_name"].strip(),
+        team_name=f["team_name"].strip(),
+        kills=int(f.get("kills", 0)),
+        deaths=int(f.get("deaths", 0)),
+        assists=int(f.get("assists", 0)),
+        cs=int(f.get("cs", 0)),
+        win="win" in f,
+        first_blood="first_blood" in f,
+        barons=int(f.get("barons", 0)),
+        dragons=int(f.get("dragons", 0)),
+        game_id=f.get("game_id", "").strip() or None,
+    )
+    if inserted:
+        flash("Result added and scores recalculated.")
+    else:
+        flash("Duplicate game_id — result not added.")
+    return redirect(url_for("admin"))
+
+
+@app.route("/draft/recap")
+@login_required
+def draft_recap():
+    state = draft_manager.load_state()
+    if not state:
+        flash("Draft has not taken place yet.")
+        return redirect(url_for("standings"))
+
+    fantasy_teams = {ft["id"]: ft for ft in db.get_all_fantasy_teams()}
+    n_teams       = len(state.get("team_order", [1]))
+    pick_records  = state.get("picks", [])
+
+    # Build pick list with season totals
+    picks = []
+    conn  = db.get_db()
+    for record in pick_records:
+        pick_num    = record["pick_num"]
+        team_id     = record["team_id"]
+        slot        = record["slot"]
+        player_name = record["player"]
+
+        total_pts_row = conn.execute(
+            "SELECT ROUND(SUM(points),2) AS total FROM fantasy_scores WHERE player_name = ?",
+            (player_name,)
+        ).fetchone()
+        season_pts = (total_pts_row["total"] or 0.0) if total_pts_row else 0.0
+
+        # Resolve role from players table
+        p_row = conn.execute(
+            "SELECT role FROM players WHERE player_name = ?", (player_name,)
+        ).fetchone()
+        role = p_row["role"] if p_row else ("Team" if slot == "Team" else slot)
+
+        picks.append({
+            "pick_num":   pick_num + 1,
+            "round":      pick_num // n_teams + 1,
+            "team_id":    team_id,
+            "team":       fantasy_teams.get(team_id),  # may be None if team was deleted
+            "slot":       slot,
+            "player":     player_name,
+            "role":       role,
+            "season_pts": season_pts,
+        })
+    conn.close()
+
+    if not picks:
+        flash("No picks recorded yet.")
+        return redirect(url_for("standings"))
+
+    all_pts    = [p["season_pts"] for p in picks if p["slot"] != "Team"]
+    max_pts    = max(all_pts) if all_pts else 0
+    min_pts    = min(all_pts) if all_pts else 0
+    median_pts = sorted(all_pts)[len(all_pts)//2] if all_pts else 0
+
+    # Best value: highest pts relative to pick position (late pick who outscored median most)
+    def value_score(p):
+        if p["slot"] == "Team":
+            return -999
+        return p["season_pts"] - (median_pts * (1 - (p["pick_num"] / len(picks)) * 0.5))
+    best_pick = max(picks, key=value_score) if picks else None
+
+    # Biggest reach: early pick who scored below median
+    def reach_score(p):
+        if p["slot"] == "Team" or p["season_pts"] >= median_pts:
+            return -999
+        return -(p["pick_num"])  # earlier pick number = bigger reach
+    reach_candidates = [p for p in picks if p["slot"] != "Team" and p["season_pts"] < median_pts]
+    biggest_reach = min(reach_candidates, key=lambda p: p["pick_num"]) if reach_candidates else None
+
+    # Per-team draft grade
+    team_pts = {}
+    for p in picks:
+        tid = p["team_id"]
+        team_pts.setdefault(tid, []).append(p["season_pts"])
+    avg_total = sum(sum(v) for v in team_pts.values()) / len(team_pts) if team_pts else 1
+    team_grades = {
+        tid: {"total": round(sum(pts), 2), "grade": round(sum(pts) / avg_total * 100, 1)}
+        for tid, pts in team_pts.items()
+    }
+
+    return render_template("draft_recap.html", picks=picks, max_pts=max_pts,
+                           min_pts=min_pts, best_pick=best_pick,
+                           biggest_reach=biggest_reach, team_grades=team_grades,
+                           fantasy_teams=fantasy_teams)
+
+
+@app.route("/recap")
+@login_required
+def season_recap():
+    import math
+
+    def stdev(values):
+        if len(values) < 2:
+            return 0.0
+        mean = sum(values) / len(values)
+        return math.sqrt(sum((x - mean) ** 2 for x in values) / len(values))
+
+    teams   = db.get_all_fantasy_teams()
+    players = db.get_all_players()
+
+    # ── Team awards ───────────────────────────────────────────────────────────
+    conn = db.get_db()
+
+    # Champion
+    champ_row = conn.execute("""
+        SELECT ft.team_name, ROUND(SUM(fs.points),2) AS total
+        FROM fantasy_scores fs JOIN fantasy_teams ft ON fs.fantasy_team_id = ft.id
+        GROUP BY fs.fantasy_team_id ORDER BY total DESC LIMIT 1
+    """).fetchone()
+
+    # Most consistent — lowest stdev of weekly totals
+    week_rows = conn.execute("""
+        SELECT fantasy_team_id, total_points FROM week_scores
+    """).fetchall()
+    conn.close()
+
+    team_weekly = {}
+    for r in week_rows:
+        team_weekly.setdefault(r["fantasy_team_id"], []).append(r["total_points"])
+    consistent_team = min(
+        [(tid, stdev(pts)) for tid, pts in team_weekly.items() if len(pts) >= 2],
+        key=lambda x: x[1], default=None
+    )
+    consistent_team_name = None
+    consistent_stdev     = None
+    if consistent_team:
+        t = db.get_fantasy_team(consistent_team[0])
+        consistent_team_name = t["team_name"]
+        consistent_stdev     = round(consistent_team[1], 2)
+
+    # Best trade
+    conn = db.get_db()
+    completed_trades = conn.execute(
+        "SELECT * FROM trades WHERE status = 'completed'"
+    ).fetchall()
+    conn.close()
+
+    trade_gains = {}
+    for trade in completed_trades:
+        players_in_trade = db.get_trade_players(trade["id"])
+        resolve_date     = (trade["resolved_at"] or "")[:10]
+
+        def points_after(pid, team_id):
+            conn = db.get_db()
+            player = db.get_player_by_id(pid)
+            if not player:
+                conn.close()
+                return 0.0
+            row = conn.execute("""
+                SELECT ROUND(COALESCE(SUM(points),0),2) AS total FROM fantasy_scores
+                WHERE player_name = ? AND fantasy_team_id = ? AND date > ?
+            """, (player["player_name"], team_id, resolve_date)).fetchone()
+            conn.close()
+            return row["total"] if row else 0.0
+
+        for p in players_in_trade:
+            if p["direction"] == "offered":
+                gain = points_after(p["player_id"], trade["receiving_team_id"])
+                trade_gains[trade["receiving_team_id"]] = \
+                    trade_gains.get(trade["receiving_team_id"], 0) + gain
+                loss = points_after(p["player_id"], trade["offering_team_id"])
+                trade_gains[trade["offering_team_id"]] = \
+                    trade_gains.get(trade["offering_team_id"], 0) - loss
+            else:
+                gain = points_after(p["player_id"], trade["offering_team_id"])
+                trade_gains[trade["offering_team_id"]] = \
+                    trade_gains.get(trade["offering_team_id"], 0) + gain
+                loss = points_after(p["player_id"], trade["receiving_team_id"])
+                trade_gains[trade["receiving_team_id"]] = \
+                    trade_gains.get(trade["receiving_team_id"], 0) - loss
+
+    best_trade_team = None
+    best_trade_gain = None
+    if trade_gains:
+        best_tid  = max(trade_gains, key=trade_gains.get)
+        best_trade_team = db.get_fantasy_team(best_tid)["team_name"]
+        best_trade_gain = round(trade_gains[best_tid], 2)
+
+    # Waiver Wire King
+    conn = db.get_db()
+    successful_claims = conn.execute(
+        "SELECT * FROM waiver_claims WHERE status = 'successful'"
+    ).fetchall()
+    conn.close()
+
+    waiver_gains = {}
+    for claim in successful_claims:
+        player = db.get_player_by_id(claim["player_id"])
+        if not player:
+            continue
+        claim_date = (claim["submitted_at"] or "")[:10]
+        conn = db.get_db()
+        row = conn.execute("""
+            SELECT ROUND(COALESCE(SUM(points),0),2) AS total FROM fantasy_scores
+            WHERE player_name = ? AND fantasy_team_id = ? AND date > ?
+        """, (player["player_name"], claim["claiming_team_id"], claim_date)).fetchone()
+        conn.close()
+        pts = row["total"] if row else 0.0
+        waiver_gains[claim["claiming_team_id"]] = waiver_gains.get(claim["claiming_team_id"], 0) + pts
+
+    waiver_king_name = None
+    waiver_king_pts  = None
+    if waiver_gains:
+        wk_tid = max(waiver_gains, key=waiver_gains.get)
+        waiver_king_name = db.get_fantasy_team(wk_tid)["team_name"]
+        waiver_king_pts  = round(waiver_gains[wk_tid], 2)
+
+    # ── Player awards ─────────────────────────────────────────────────────────
+    best_game_pts    = None
+    best_game_player = None
+    best_game_date   = None
+    highest_overall_player = None
+    highest_overall_pts    = None
+
+    conn = db.get_db()
+    # Highest single game
+    game_row = conn.execute("""
+        SELECT player_name, date, kills, deaths, assists, cs, win FROM game_results
+        WHERE player_name != team_name ORDER BY rowid
+    """).fetchall()
+
+    best_game_score = -999
+    for g in game_row:
+        pts = calc_player_points(g["kills"], g["deaths"], g["assists"], g["cs"], g["win"])
+        if pts > best_game_score:
+            best_game_score  = pts
+            best_game_pts    = pts
+            best_game_player = g["player_name"]
+            best_game_date   = g["date"]
+
+    # Highest scoring overall
+    top_player_row = conn.execute("""
+        SELECT player_name, ROUND(SUM(points),2) AS total
+        FROM fantasy_scores WHERE player_name != ''
+        GROUP BY player_name ORDER BY total DESC LIMIT 1
+    """).fetchone()
+    conn.close()
+    if top_player_row:
+        highest_overall_player = top_player_row["player_name"]
+        highest_overall_pts    = top_player_row["total"]
+
+    # Most improved — first half vs second half of season
+    all_dates = sorted({g["date"] for g in game_row})
+    mid_date  = all_dates[len(all_dates)//2] if all_dates else None
+    most_improved_player = None
+    most_improved_delta  = None
+    if mid_date:
+        player_games = {}
+        for g in game_row:
+            pts = calc_player_points(g["kills"], g["deaths"], g["assists"], g["cs"], g["win"])
+            player_games.setdefault(g["player_name"], {"first": [], "second": []})
+            if g["date"] <= mid_date:
+                player_games[g["player_name"]]["first"].append(pts)
+            else:
+                player_games[g["player_name"]]["second"].append(pts)
+        best_delta = -999
+        for pname, halves in player_games.items():
+            if len(halves["first"]) >= 3 and len(halves["second"]) >= 3:
+                delta = (sum(halves["second"])/len(halves["second"])) - \
+                        (sum(halves["first"])/len(halves["first"]))
+                if delta > best_delta:
+                    best_delta = delta
+                    most_improved_player = pname
+                    most_improved_delta  = round(delta, 2)
+
+    # Most consistent player
+    player_all_games = {}
+    for g in game_row:
+        pts = calc_player_points(g["kills"], g["deaths"], g["assists"], g["cs"], g["win"])
+        player_all_games.setdefault(g["player_name"], []).append(pts)
+    consistent_player_name = None
+    consistent_player_sd   = None
+    eligible = [(p, stdev(pts)) for p, pts in player_all_games.items() if len(pts) >= 5]
+    if eligible:
+        cp, csd = min(eligible, key=lambda x: x[1])
+        consistent_player_name = cp
+        consistent_player_sd   = round(csd, 2)
+
+    # ── Fun stats ─────────────────────────────────────────────────────────────
+    conn = db.get_db()
+    matchup_rows = conn.execute(
+        "SELECT * FROM matchups WHERE status = 'completed'"
+    ).fetchall()
+    conn.close()
+
+    closest_matchup  = None
+    biggest_blowout  = None
+    if matchup_rows:
+        def margin(m): return abs((m["home_points"] or 0) - (m["away_points"] or 0))
+        closest_matchup_row = min(matchup_rows, key=margin)
+        biggest_matchup_row = max(matchup_rows, key=margin)
+        closest_matchup = db.get_matchup_by_id(closest_matchup_row["id"])
+        biggest_blowout = db.get_matchup_by_id(biggest_matchup_row["id"])
+
+    conn = db.get_db()
+    ws_rows = conn.execute("SELECT ws.*, ft.team_name FROM week_scores ws JOIN fantasy_teams ft ON ws.fantasy_team_id = ft.id").fetchall()
+    conn.close()
+    highest_week = max(ws_rows, key=lambda r: r["total_points"]) if ws_rows else None
+    lowest_week  = min(ws_rows, key=lambda r: r["total_points"]) if ws_rows else None
+
+    return render_template("recap.html",
+        champ_row=champ_row,
+        consistent_team_name=consistent_team_name, consistent_stdev=consistent_stdev,
+        best_trade_team=best_trade_team, best_trade_gain=best_trade_gain,
+        waiver_king_name=waiver_king_name, waiver_king_pts=waiver_king_pts,
+        best_game_player=best_game_player, best_game_pts=best_game_pts, best_game_date=best_game_date,
+        highest_overall_player=highest_overall_player, highest_overall_pts=highest_overall_pts,
+        most_improved_player=most_improved_player, most_improved_delta=most_improved_delta,
+        consistent_player_name=consistent_player_name, consistent_player_sd=consistent_player_sd,
+        closest_matchup=closest_matchup, biggest_blowout=biggest_blowout,
+        highest_week=highest_week, lowest_week=lowest_week,
+    )
+
+
+@app.route("/admin/generate-schedule", methods=["POST"])
+@admin_required
+def admin_generate_schedule():
+    if db.has_schedule():
+        flash("Schedule already exists. Reset it before generating a new one.")
+        return redirect(url_for("admin"))
+    raw_week = request.form.get("starting_week", "").strip()
+    starting_week = int(raw_week) if raw_week else matchup_engine.get_current_week_number()
+    count = matchup_engine.generate_schedule(starting_week)
+    flash(f"Schedule generated — {count} matchups created starting week {starting_week}.")
+    return redirect(url_for("schedule"))
+
+
+@app.route("/admin/finalize-week", methods=["POST"])
+@admin_required
+def admin_finalize_week():
+    week_num = int(request.form.get("week_number",
+                                    matchup_engine.get_current_week_number()))
+    count = matchup_engine.finalize_week(week_num)
+    if count:
+        flash(f"Finalised {count} matchup(s) for week {week_num}.")
+    else:
+        flash(f"No matchups to finalise for week {week_num} (already done or none scheduled).")
+    return redirect(url_for("admin"))
+
+
+@app.route("/admin/process-waivers", methods=["POST"])
+@admin_required
+def admin_process_waivers():
+    claimed = waiver_wire.process_waivers()
+    if claimed:
+        flash(f"Waiver processing complete — {claimed} player(s) successfully claimed.")
+    else:
+        flash("Waiver processing complete — no claims were awarded.")
+    return redirect(url_for("admin"))
+
+
+@app.route("/admin/init-waiver-priority", methods=["POST"])
+@admin_required
+def admin_init_waiver_priority():
+    count = waiver_wire.init_waiver_priority()
+    flash(f"Waiver priority initialised for {count} team(s) (worst standings = rank 1).")
+    return redirect(url_for("admin"))
+
+
+@app.route("/admin/recalculate", methods=["POST"])
+@admin_required
+def admin_recalculate():
+    target = date.fromisoformat(request.form["date"])
+    count = recalculate_scores_for_date(target)
+    if count:
+        flash(f"Recalculated {count} score entries for {target}.")
+    else:
+        flash(f"No game results found for {target}.")
+    return redirect(url_for("admin"))
+
+
+@app.route("/admin/users", methods=["POST"])
+@admin_required
+def admin_create_user():
+    username  = request.form["username"].strip()
+    password  = request.form["password"]
+    is_admin  = "is_admin" in request.form
+    ft_id_raw = request.form.get("fantasy_team_id", "").strip()
+    ft_id     = int(ft_id_raw) if ft_id_raw else None
+    try:
+        db.create_user(username, generate_password_hash(password), is_admin, ft_id)
+        flash(f"User '{username}' created.")
+    except Exception:
+        flash(f"Username '{username}' already exists.")
+    return redirect(url_for("admin"))
+
+
+@app.route("/admin/users/<int:user_id>/delete", methods=["POST"])
+@admin_required
+def admin_delete_user(user_id):
+    if user_id == session.get("user_id"):
+        flash("You cannot delete your own account.")
+        return redirect(url_for("admin"))
+    db.delete_user(user_id)
+    flash("User deleted.")
+    return redirect(url_for("admin"))
+
+
+@app.route("/admin/settings", methods=["GET", "POST"])
+@admin_required
+def admin_settings():
+    if request.method == "POST":
+        for team in db.get_all_fantasy_teams():
+            email = request.form.get(f"email_{team['id']}", "").strip()
+            db.update_team_email(team["id"], email)
+        flash("Email settings saved.")
+        return redirect(url_for("admin_settings"))
+    teams = db.get_all_fantasy_teams()
+    return render_template("admin_settings.html", teams=teams)
+
+
+if __name__ == "__main__":
+    app.run(debug=True)

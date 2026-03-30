@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}Schedule — LoL Fantasy{% endblock %}
+{% block content %}
+
+<div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:8px;">
+  <h2>Season Schedule</h2>
+  {% if not has_schedule %}
+  <span style="color:#555;font-size:0.85rem;">No schedule yet — admin must generate one.</span>
+  {% endif %}
+</div>
+
+{% if grouped %}
+{% for week_num, matchups in grouped %}
+{% set display_week = week_num - week_offset + 1 %}
+<div class="card" style="margin-bottom:16px;{% if week_num == current_week %}border-color:#c89b3c;{% endif %}">
+  <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;">
+    <h2 style="margin:0;">Week {{ display_week }}</h2>
+    {% if week_num == current_week %}
+    <span style="background:#2a1a00;color:#c89b3c;border:1px solid #c89b3c;padding:2px 10px;border-radius:4px;font-size:0.78rem;font-weight:700;">CURRENT WEEK</span>
+    {% endif %}
+  </div>
+  <table>
+    <thead>
+      <tr><th>Home</th><th style="text-align:center;">Score</th><th>Away</th><th style="text-align:center;">Status</th></tr>
+    </thead>
+    <tbody>
+      {% for m in matchups %}
+      <tr>
+        <td>
+          <a href="{{ url_for('team_detail', team_name=m.home_team_name) }}" style="color:inherit;text-decoration:none;">
+            {{ m.home_team_name }}
+          </a>
+        </td>
+        <td style="text-align:center;font-weight:700;">
+          {% if m.status == 'completed' %}
+            <span style="color:{% if m.winner_team_id == m.home_team_id %}#2ecc71{% elif m.winner_team_id == m.away_team_id %}#e74c3c{% else %}#8bacc8{% endif %};">
+              {{ m.home_points }}
+            </span>
+            <span style="color:#555;margin:0 4px;">–</span>
+            <span style="color:{% if m.winner_team_id == m.away_team_id %}#2ecc71{% elif m.winner_team_id == m.home_team_id %}#e74c3c{% else %}#8bacc8{% endif %};">
+              {{ m.away_points }}
+            </span>
+          {% elif week_num == current_week %}
+            <span style="color:#8bacc8;">{{ m.live_home }}</span>
+            <span style="color:#555;margin:0 4px;">–</span>
+            <span style="color:#8bacc8;">{{ m.live_away }}</span>
+          {% else %}
+            <span style="color:#555;">vs</span>
+          {% endif %}
+        </td>
+        <td>
+          <a href="{{ url_for('team_detail', team_name=m.away_team_name) }}" style="color:inherit;text-decoration:none;">
+            {{ m.away_team_name }}
+          </a>
+        </td>
+        <td style="text-align:center;">
+          {% if m.status == 'completed' %}
+            <a href="{{ url_for('matchup_detail', matchup_id=m.id) }}" style="color:#8bacc8;font-size:0.82rem;">Final</a>
+          {% elif week_num == current_week %}
+            <a href="{{ url_for('matchup_detail', matchup_id=m.id) }}" style="color:#c89b3c;font-size:0.82rem;">Live</a>
+          {% else %}
+            <span style="color:#555;font-size:0.82rem;">Scheduled</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endfor %}
+{% else %}
+<div class="card">
+  <p style="color:#555;text-align:center;">No schedule generated yet. An admin can create one from the Admin panel.</p>
+</div>
+{% endif %}
+
+{% endblock %}

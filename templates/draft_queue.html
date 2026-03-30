@@ -1,0 +1,273 @@
+{% extends "base.html" %}
+{% block title %}My Draft Queue — LoL Fantasy{% endblock %}
+{% block content %}
+
+<h2>My Priority Queue</h2>
+{% if draft_live %}
+<p style="color:#8bacc8;font-size:0.9rem;margin-bottom:20px;">
+  When it's your turn and you're away (or the timer runs out), the draft will autopick the first
+  available player or team from this list. Drag to reorder or use ↑ ↓.
+</p>
+{% else %}
+<div class="card" style="border-color:#c89b3c;padding:12px 16px;margin-bottom:20px;">
+  <span style="color:#c89b3c;font-size:0.9rem;">
+    The draft hasn't started yet — build your wishlist now so you're covered on draft day.
+    Your queue is saved and will be used for autopick when the draft goes live.
+  </span>
+</div>
+{% endif %}
+
+<div style="display:grid;grid-template-columns:1fr 1.2fr;gap:20px;align-items:start;">
+
+  {# ── Left: current queue ────────────────────────────────────────────────── #}
+  <div class="card">
+    <h2 style="margin-bottom:12px;">Your Queue</h2>
+    <form method="post" action="{{ url_for('draft_queue_save') }}" id="queue-form">
+      <table id="queue-table">
+        <thead><tr><th style="width:30px;"></th><th>Pick</th><th>Type</th><th style="width:60px;"></th></tr></thead>
+        <tbody id="queue-body">
+          {% for row in queue %}
+          {% if row.player_id %}
+          <tr data-item="p:{{ row.player_id }}" style="cursor:grab;">
+            <td style="color:#555;font-size:0.85rem;">{{ loop.index }}</td>
+            <td>
+              {{ row.player_name }}
+              <span style="color:#8bacc8;font-size:0.8rem;"> — {{ row.pro_team }}</span>
+            </td>
+            <td><span class="badge role-{{ row.role }}">{{ row.role }}</span></td>
+            <td style="white-space:nowrap;">
+              <button type="button" class="btn btn-sm" onclick="moveRow(this,-1)"
+                      style="background:#1e2736;color:#8bacc8;padding:2px 7px;">↑</button>
+              <button type="button" class="btn btn-sm" onclick="moveRow(this,1)"
+                      style="background:#1e2736;color:#8bacc8;padding:2px 7px;">↓</button>
+              <button type="button" class="btn btn-sm" onclick="removeRow(this)"
+                      style="background:#2a1a1a;color:#e74c3c;border:1px solid #e74c3c;padding:2px 7px;">✕</button>
+            </td>
+          </tr>
+          {% elif row.team_pick %}
+          <tr data-item="t:{{ row.team_pick }}" style="cursor:grab;">
+            <td style="color:#555;font-size:0.85rem;">{{ loop.index }}</td>
+            <td>
+              {% set logo = team_logos.get(row.team_pick, '') %}
+              {% if logo %}<img src="{{ logo }}" alt="{{ row.team_pick }}" width="16" height="16"
+                style="vertical-align:middle;margin-right:4px;object-fit:contain;" onerror="this.style.display='none'">{% endif %}
+              {{ row.team_pick }}
+            </td>
+            <td><span class="badge role-Team">Team</span></td>
+            <td style="white-space:nowrap;">
+              <button type="button" class="btn btn-sm" onclick="moveRow(this,-1)"
+                      style="background:#1e2736;color:#8bacc8;padding:2px 7px;">↑</button>
+              <button type="button" class="btn btn-sm" onclick="moveRow(this,1)"
+                      style="background:#1e2736;color:#8bacc8;padding:2px 7px;">↓</button>
+              <button type="button" class="btn btn-sm" onclick="removeRow(this)"
+                      style="background:#2a1a1a;color:#e74c3c;border:1px solid #e74c3c;padding:2px 7px;">✕</button>
+            </td>
+          </tr>
+          {% endif %}
+          {% endfor %}
+        </tbody>
+      </table>
+      {% if not queue %}
+      <p id="empty-msg" style="color:#555;margin:8px 0 14px;">Your queue is empty. Add players or teams from the list on the right.</p>
+      {% endif %}
+      {# Hidden inputs are written by JS on submit #}
+      <div id="hidden-inputs"></div>
+      <div style="margin-top:14px;display:flex;gap:10px;">
+        <button class="btn" type="submit">Save Queue</button>
+        {% if draft_live %}
+        <a href="{{ url_for('draft') }}" class="btn" style="background:#1e2736;color:#8bacc8;">Back to Draft</a>
+        {% endif %}
+      </div>
+    </form>
+  </div>
+
+  {# ── Right: add players / teams ─────────────────────────────────────────── #}
+  <div>
+    {# Players panel #}
+    <div class="card" style="margin-bottom:14px;">
+      <h2 style="margin-bottom:10px;">Add Players</h2>
+      <input type="text" id="search-box" placeholder="Search player…"
+             style="margin-bottom:12px;"
+             oninput="filterPlayers(this.value)">
+      <table id="add-table">
+        <thead><tr><th>Player</th><th>Team</th><th>Role</th><th></th></tr></thead>
+        <tbody>
+          {% for p in unqueued %}
+          <tr data-name="{{ p.player_name|lower }}" data-item="p:{{ p.id }}">
+            <td>{{ p.player_name }}</td>
+            <td style="color:#8bacc8;font-size:0.85rem;">{{ p.team_name }}</td>
+            <td><span class="badge role-{{ p.role }}">{{ p.role }}</span></td>
+            <td>
+              <button type="button" class="btn btn-sm"
+                      onclick="addToQueue('p:{{ p.id }}', '{{ p.player_name }} <small style=color:#8bacc8>— {{ p.team_name }}</small>', '{{ p.role }}', this.closest('tr'))">
+                + Add
+              </button>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% if not unqueued %}
+      <p style="color:#555;font-size:0.88rem;margin-top:8px;">All available players are already queued.</p>
+      {% endif %}
+    </div>
+
+    {# Pro Teams panel #}
+    <div class="card">
+      <h2 style="margin-bottom:10px;">Add Pro Teams</h2>
+      <table id="team-add-table">
+        <thead><tr><th>Team</th><th></th></tr></thead>
+        <tbody>
+          {% for t in unqueued_teams %}
+          <tr data-item="t:{{ t }}">
+            <td>
+              {% set logo = team_logos.get(t, '') %}
+              {% if logo %}<img src="{{ logo }}" alt="{{ t }}" width="16" height="16"
+                style="vertical-align:middle;margin-right:4px;object-fit:contain;" onerror="this.style.display='none'">{% endif %}
+              {{ t }}
+            </td>
+            <td>
+              <button type="button" class="btn btn-sm"
+                      onclick="addToQueue('t:{{ t }}', '{{ t }}', 'Team', this.closest('tr'))">
+                + Add
+              </button>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% if not unqueued_teams %}
+      <p style="color:#555;font-size:0.88rem;margin-top:8px;">All teams are already queued or drafted.</p>
+      {% endif %}
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ── Add entry to queue table ────────────────────────────────────────────────
+function addToQueue(itemVal, displayHtml, badgeLabel, srcRow) {
+  var tbody = document.getElementById("queue-body");
+  var rank  = tbody.rows.length + 1;
+  var tr    = document.createElement("tr");
+  tr.dataset.item = itemVal;
+  tr.style.cursor = "grab";
+  tr.innerHTML =
+    '<td style="color:#555;font-size:0.85rem;">' + rank + '</td>' +
+    '<td>' + displayHtml + '</td>' +
+    '<td><span class="badge role-' + badgeLabel + '">' + badgeLabel + '</span></td>' +
+    '<td style="white-space:nowrap;">' +
+      '<button type="button" class="btn btn-sm" onclick="moveRow(this,-1)" style="background:#1e2736;color:#8bacc8;padding:2px 7px;">↑</button> ' +
+      '<button type="button" class="btn btn-sm" onclick="moveRow(this,1)"  style="background:#1e2736;color:#8bacc8;padding:2px 7px;">↓</button> ' +
+      '<button type="button" class="btn btn-sm" onclick="removeRow(this)"  style="background:#2a1a1a;color:#e74c3c;border:1px solid #e74c3c;padding:2px 7px;">✕</button>' +
+    '</td>';
+  tbody.appendChild(tr);
+  renumber();
+  if (srcRow) srcRow.remove();
+  // Hide the "queue is empty" message once first item is added
+  var msg = document.getElementById("empty-msg");
+  if (msg) msg.style.display = "none";
+}
+
+// ── Move a row up (-1) or down (+1) ────────────────────────────────────────
+function moveRow(btn, dir) {
+  var tr   = btn.closest("tr");
+  var prev = tr.previousElementSibling;
+  var next = tr.nextElementSibling;
+  if (dir === -1 && prev) prev.before(tr);
+  if (dir ===  1 && next) next.after(tr);
+  renumber();
+}
+
+// ── Remove row from queue (send back to add panel) ─────────────────────────
+function removeRow(btn) {
+  var tr       = btn.closest("tr");
+  var itemVal  = tr.dataset.item;
+  var display  = tr.cells[1].innerHTML;
+  var badge    = tr.cells[2].querySelector("span").textContent;
+
+  if (itemVal && itemVal.startsWith("t:")) {
+    // Send back to teams panel
+    var teamName = itemVal.slice(2);
+    var addTbody = document.querySelector("#team-add-table tbody");
+    var newTr    = document.createElement("tr");
+    newTr.dataset.item = itemVal;
+    newTr.innerHTML =
+      '<td>' + display + '</td>' +
+      '<td><button type="button" class="btn btn-sm" onclick="addToQueue(\'' + itemVal + '\',\'' + teamName + '\',\'Team\',this.closest(\'tr\'))">+ Add</button></td>';
+    addTbody.appendChild(newTr);
+  } else {
+    // Send back to players panel
+    var addTbody = document.querySelector("#add-table tbody");
+    var newTr    = document.createElement("tr");
+    newTr.dataset.item = itemVal;
+    newTr.innerHTML =
+      '<td>' + display + '</td>' +
+      '<td></td>' +
+      '<td><span class="badge role-' + badge + '">' + badge + '</span></td>' +
+      '<td><button type="button" class="btn btn-sm" onclick="addToQueue(\'' + itemVal + '\',\'' + display.replace(/'/g,"\\\'") + '\',\'' + badge + '\',this.closest(\'tr\'))">+ Add</button></td>';
+    addTbody.appendChild(newTr);
+  }
+
+  tr.remove();
+  renumber();
+}
+
+// ── Renumber rank column ────────────────────────────────────────────────────
+function renumber() {
+  var rows = document.querySelectorAll("#queue-body tr");
+  rows.forEach(function(r, i) { r.cells[0].textContent = i + 1; });
+}
+
+// ── Write hidden inputs before submit ──────────────────────────────────────
+document.getElementById("queue-form").addEventListener("submit", function() {
+  var container = document.getElementById("hidden-inputs");
+  container.innerHTML = "";
+  document.querySelectorAll("#queue-body tr").forEach(function(tr) {
+    var inp = document.createElement("input");
+    inp.type = "hidden";
+    inp.name = "queue_items";
+    inp.value = tr.dataset.item;
+    container.appendChild(inp);
+  });
+});
+
+// ── Search filter (players only) ────────────────────────────────────────────
+function filterPlayers(val) {
+  var q = val.toLowerCase();
+  document.querySelectorAll("#add-table tbody tr").forEach(function(tr) {
+    var name = tr.cells[0] ? tr.cells[0].textContent.toLowerCase() : "";
+    tr.style.display = name.includes(q) ? "" : "none";
+  });
+}
+
+// ── Drag-and-drop reordering ────────────────────────────────────────────────
+(function () {
+  var dragged = null;
+  var tbody   = document.getElementById("queue-body");
+  if (!tbody) return;
+
+  tbody.addEventListener("dragstart", function (e) {
+    dragged = e.target.closest("tr");
+    if (dragged) { dragged.style.opacity = "0.5"; dragged.draggable = true; }
+  });
+  tbody.addEventListener("dragend", function () {
+    if (dragged) { dragged.style.opacity = ""; dragged = null; renumber(); }
+  });
+  tbody.addEventListener("dragover", function (e) {
+    e.preventDefault();
+    var target = e.target.closest("tr");
+    if (target && dragged && target !== dragged) {
+      var bounding = target.getBoundingClientRect();
+      var offset   = bounding.y + bounding.height / 2;
+      if (e.clientY < offset) target.before(dragged);
+      else target.after(dragged);
+    }
+  });
+
+  // Make rows draggable
+  tbody.querySelectorAll("tr").forEach(function(r) { r.draggable = true; });
+})();
+</script>
+
+{% endblock %}

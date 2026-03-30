@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}{{ player.player_name }} — LoL Fantasy{% endblock %}
+{% block content %}
+
+<div style="display:flex;align-items:center;gap:14px;margin-bottom:20px;">
+  <h2>{{ player.player_name }}</h2>
+  <span style="color:#8bacc8;">{{ player.team_name }}</span>
+  <span class="badge role-{{ player.role }}">{{ player.role }}</span>
+  {% if form %}
+    {% if form.form_indicator == 'up' %}
+      <span class="form-up" style="font-size:1rem;">↑ Hot</span>
+    {% elif form.form_indicator == 'down' %}
+      <span class="form-down" style="font-size:1rem;">↓ Cold</span>
+    {% else %}
+      <span class="form-neutral" style="font-size:0.9rem;">— Neutral</span>
+    {% endif %}
+  {% endif %}
+</div>
+
+{# Summary stats #}
+<div style="display:flex;gap:12px;margin-bottom:16px;flex-wrap:wrap;">
+  {% set stats = [
+    ('Games', summary.games),
+    ('Avg Kills', summary.avg_kills),
+    ('Avg Deaths', summary.avg_deaths),
+    ('Avg Assists', summary.avg_assists),
+    ('Avg CS', summary.avg_cs),
+    ('Total Pts', summary.total_points),
+  ] %}
+  {% for label, val in stats %}
+  <div class="card" style="padding:12px 18px;text-align:center;flex:1;min-width:90px;">
+    <div style="font-size:0.75rem;color:#8bacc8;text-transform:uppercase;letter-spacing:1px;">{{ label }}</div>
+    <div style="font-size:1.4rem;font-weight:700;color:#c8d6e5;">{{ val }}</div>
+  </div>
+  {% endfor %}
+</div>
+
+{# Form indicators #}
+{% if form and summary.games > 0 %}
+<div style="display:flex;gap:12px;margin-bottom:24px;flex-wrap:wrap;">
+  <div class="card" style="padding:12px 18px;text-align:center;flex:1;min-width:120px;">
+    <div style="font-size:0.75rem;color:#8bacc8;text-transform:uppercase;letter-spacing:1px;">Season Avg</div>
+    <div style="font-size:1.4rem;font-weight:700;color:#c8d6e5;">{{ form.season_avg }}</div>
+    <div style="font-size:0.75rem;color:#555;">pts/game</div>
+  </div>
+  <div class="card" style="padding:12px 18px;text-align:center;flex:1;min-width:120px;">
+    <div style="font-size:0.75rem;color:#8bacc8;text-transform:uppercase;letter-spacing:1px;">Last 3 Avg</div>
+    <div style="font-size:1.4rem;font-weight:700;
+      color:{% if form.form_indicator == 'up' %}#2ecc71{% elif form.form_indicator == 'down' %}#e74c3c{% else %}#c8d6e5{% endif %};">
+      {{ form.last_3_avg }}
+    </div>
+    <div style="font-size:0.75rem;color:#555;">pts/game</div>
+  </div>
+  <div class="card" style="padding:12px 18px;text-align:center;flex:1;min-width:120px;">
+    <div style="font-size:0.75rem;color:#8bacc8;text-transform:uppercase;letter-spacing:1px;">Form</div>
+    <div style="font-size:1.6rem;">
+      {% if form.form_indicator == 'up' %}↑{% elif form.form_indicator == 'down' %}↓{% else %}—{% endif %}
+    </div>
+    <div style="font-size:0.75rem;
+      color:{% if form.form_indicator == 'up' %}#2ecc71{% elif form.form_indicator == 'down' %}#e74c3c{% else %}#555{% endif %};">
+      {{ form.form_indicator }}
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{# Game log #}
+<div class="card">
+  <h2 style="margin-bottom:14px;">Game Log</h2>
+  {% if game_log %}
+  <table>
+    <thead>
+      <tr>
+        <th>Date</th>
+        <th>K</th>
+        <th>D</th>
+        <th>A</th>
+        <th>CS</th>
+        <th>Result</th>
+        <th>Fantasy Pts</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for g in game_log %}
+      <tr>
+        <td style="color:#8bacc8;">{{ g.date }}</td>
+        <td>{{ g.kills }}</td>
+        <td>{{ g.deaths }}</td>
+        <td>{{ g.assists }}</td>
+        <td>{{ g.cs }}</td>
+        <td class="{{ 'win' if g.win else 'loss' }}">{{ 'Win' if g.win else 'Loss' }}</td>
+        <td style="color:#c89b3c;font-weight:600;">{{ g.fantasy_points }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p style="color:#555;">No games recorded yet for this player.</p>
+  {% endif %}
+</div>
+
+{% endblock %}

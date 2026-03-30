@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Login — LoL Fantasy{% endblock %}
+{% block content %}
+<div style="max-width:380px;margin:60px auto;">
+  <div class="card">
+    <h2 style="margin-bottom:20px;text-align:center;">Sign In</h2>
+    <form method="post" action="{{ url_for('login') }}">
+      <label>Username</label>
+      <input type="text" name="username" autofocus required>
+      <label>Password</label>
+      <input type="password" name="password" required>
+      <button class="btn" type="submit" style="width:100%;margin-top:4px;">Log In</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

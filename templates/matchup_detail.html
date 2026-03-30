@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}Matchup — LoL Fantasy{% endblock %}
+{% block content %}
+
+<div style="display:flex;align-items:baseline;gap:16px;margin-bottom:20px;flex-wrap:wrap;">
+  <h2>Week {{ matchup.week_number }} Matchup</h2>
+  <span style="color:#555;font-size:0.85rem;">{{ matchup.status | title }}</span>
+</div>
+
+{# Score header #}
+<div style="display:grid;grid-template-columns:1fr auto 1fr;gap:16px;margin-bottom:24px;align-items:center;">
+  <div class="card" style="text-align:center;padding:16px;">
+    <a href="{{ url_for('team_detail', team_name=matchup.home_team_name) }}" style="color:#c8d6e5;text-decoration:none;">
+      <div style="font-size:1rem;color:#8bacc8;margin-bottom:6px;">{{ matchup.home_team_name }}</div>
+      <div style="font-size:2.5rem;font-weight:700;color:
+        {% if matchup.status == 'completed' %}
+          {% if matchup.winner_team_id == matchup.home_team_id %}#2ecc71
+          {% elif matchup.winner_team_id == matchup.away_team_id %}#e74c3c
+          {% else %}#8bacc8{% endif %}
+        {% else %}#c89b3c{% endif %};">
+        {{ matchup.home_points if matchup.status == 'completed' else live_home }}
+      </div>
+    </a>
+  </div>
+  <div style="text-align:center;color:#555;font-size:1.2rem;font-weight:700;">VS</div>
+  <div class="card" style="text-align:center;padding:16px;">
+    <a href="{{ url_for('team_detail', team_name=matchup.away_team_name) }}" style="color:#c8d6e5;text-decoration:none;">
+      <div style="font-size:1rem;color:#8bacc8;margin-bottom:6px;">{{ matchup.away_team_name }}</div>
+      <div style="font-size:2.5rem;font-weight:700;color:
+        {% if matchup.status == 'completed' %}
+          {% if matchup.winner_team_id == matchup.away_team_id %}#2ecc71
+          {% elif matchup.winner_team_id == matchup.home_team_id %}#e74c3c
+          {% else %}#8bacc8{% endif %}
+        {% else %}#c89b3c{% endif %};">
+        {{ matchup.away_points if matchup.status == 'completed' else live_away }}
+      </div>
+    </a>
+  </div>
+</div>
+
+{% if matchup.status == 'completed' and matchup.winner_team_id is none %}
+<p style="text-align:center;color:#8bacc8;margin-bottom:20px;">Draw</p>
+{% endif %}
+
+{# Side-by-side breakdown #}
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+
+  <div class="card">
+    <h2 style="margin-bottom:12px;">{{ matchup.home_team_name }}</h2>
+    <table>
+      <thead><tr><th>Slot</th><th>Player</th><th style="text-align:right;">Pts</th></tr></thead>
+      <tbody>
+        {% for row in home_scores %}
+        <tr>
+          <td><span class="badge role-{{ row.slot }}">{{ row.slot }}</span></td>
+          <td>{{ row.player_name or '—' }}</td>
+          <td style="text-align:right;color:#c89b3c;font-weight:600;">{{ row.pts }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="3" style="color:#555;text-align:center;">No scores yet</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-bottom:12px;">{{ matchup.away_team_name }}</h2>
+    <table>
+      <thead><tr><th>Slot</th><th>Player</th><th style="text-align:right;">Pts</th></tr></thead>
+      <tbody>
+        {% for row in away_scores %}
+        <tr>
+          <td><span class="badge role-{{ row.slot }}">{{ row.slot }}</span></td>
+          <td>{{ row.player_name or '—' }}</td>
+          <td style="text-align:right;color:#c89b3c;font-weight:600;">{{ row.pts }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="3" style="color:#555;text-align:center;">No scores yet</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+</div>
+
+{% endblock %}

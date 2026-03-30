@@ -1,0 +1,229 @@
+{% extends "base.html" %}
+{% block title %}Waivers — LoL Fantasy{% endblock %}
+{% block content %}
+
+<h2>Waiver Wire</h2>
+
+{% if roster_locked %}
+<div style="background:#2a1a00;border:1px solid #c89b3c;border-radius:6px;padding:10px 16px;margin-bottom:16px;display:flex;align-items:center;gap:10px;">
+  <span style="font-size:1.1rem;">🔒</span>
+  <span style="color:#c89b3c;font-weight:600;">Roster Locked</span>
+  <span style="color:#8bacc8;font-size:0.88rem;">— No moves during game days (Wed–Sun). Opens again Monday morning.</span>
+</div>
+{% endif %}
+
+{# ── Waiver Priority ──────────────────────────────────────────────────────── #}
+{% if priority %}
+<div class="card" style="margin-bottom:20px;">
+  <h2 style="margin-bottom:12px;">Waiver Priority Order</h2>
+  <p style="color:#8bacc8;font-size:0.85rem;margin-bottom:10px;">
+    Rank 1 = highest priority (worst standings). Priority resets to bottom after a successful claim.
+  </p>
+  <table>
+    <thead><tr><th>#</th><th>Fantasy Team</th><th>Owner</th></tr></thead>
+    <tbody>
+      {% for row in priority %}
+      <tr {% if row.id == my_team_id %}style="background:#131929;"{% endif %}>
+        <td style="color:{% if loop.first %}#c89b3c{% else %}#555{% endif %};font-weight:{% if loop.first %}700{% else %}400{% endif %};">{{ row.priority_rank }}</td>
+        <td>{{ row.team_name }}{% if row.id == my_team_id %} <span style="color:#8bacc8;font-size:0.8rem;">(you)</span>{% endif %}</td>
+        <td style="color:#8bacc8;">{{ row.owner_name }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="card" style="margin-bottom:20px;">
+  <p style="color:#555;">Waiver priority not yet initialised. An admin must set it up from the Admin panel.</p>
+</div>
+{% endif %}
+
+{# ── Your Pending Claims ───────────────────────────────────────────────────── #}
+{% if can_edit %}
+<div class="card" style="margin-bottom:20px;">
+  <h2 style="margin-bottom:12px;">Your Pending Claims</h2>
+  {% if my_claims %}
+  <table>
+    <thead><tr><th>Player</th><th>Pro Team</th><th>Role</th><th>Target Slot</th><th>Dropping</th><th>Submitted</th><th></th></tr></thead>
+    <tbody>
+      {% for c in my_claims %}
+      <tr>
+        <td>{{ c.player_name }}</td>
+        <td style="color:#8bacc8;font-size:0.85rem;">{{ c.pro_team }}</td>
+        <td><span class="badge role-{{ c.role }}">{{ c.role }}</span></td>
+        <td><span class="badge role-{{ c.target_slot }}">{{ c.target_slot }}</span></td>
+        <td style="color:#8bacc8;">{{ c.drop_player_name or '—' }}</td>
+        <td style="color:#555;font-size:0.82rem;">{{ c.submitted_at[:16] }}</td>
+        <td>
+          <form method="post" action="{{ url_for('waiver_cancel_claim') }}" style="display:inline;">
+            <input type="hidden" name="claim_id" value="{{ c.id }}">
+            <button class="btn btn-sm" type="submit" style="background:#2a1a1a;color:#e74c3c;border:1px solid #e74c3c;">Cancel</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p style="color:#555;">No pending claims.</p>
+  {% endif %}
+</div>
+{% endif %}
+
+{# ── Players on Waivers ───────────────────────────────────────────────────── #}
+<div class="card" style="margin-bottom:20px;">
+  <h2 style="margin-bottom:12px;">On Waivers</h2>
+  {% if active_waivers %}
+  <table>
+    <thead>
+      <tr>
+        <th>Player</th><th>Pro Team</th><th>Role</th><th>Dropped By</th><th>Expires</th>
+        {% if can_edit %}<th>Claim</th>{% endif %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for w in active_waivers %}
+      <tr>
+        <td>
+          <a href="{{ url_for('player_detail', player_name=w.player_name) }}" style="color:inherit;text-decoration:none;">{{ w.player_name }}</a>
+          {% set wf = all_form.get(w.player_name) %}
+          {% if wf %}
+            {% if wf.form_indicator == 'up' %}<span class="form-up">↑</span>
+            {% elif wf.form_indicator == 'down' %}<span class="form-down">↓</span>
+            {% else %}<span class="form-neutral">—</span>{% endif %}
+          {% endif %}
+        </td>
+        <td style="color:#8bacc8;font-size:0.85rem;">{{ w.pro_team }}</td>
+        <td><span class="badge role-{{ w.role }}">{{ w.role }}</span></td>
+        <td style="color:#8bacc8;font-size:0.85rem;">{{ w.dropped_by_team_name }}</td>
+        <td style="color:#555;font-size:0.82rem;">{{ w.expires_at[:16] }} UTC</td>
+        {% if can_edit %}
+        <td>
+          {% set open_slots = compatible_slots.get(w.role, []) | selectattr('__str__') | list %}
+          {# Only show slots that are currently empty for this player's role #}
+          {% set avail_slots = [] %}
+          {% for slot in compatible_slots.get(w.role, []) %}
+            {% if my_slot_map.get(slot) is none %}{% if avail_slots.append(slot) %}{% endif %}{% endif %}
+          {% endfor %}
+          <form method="post" action="{{ url_for('waiver_claim') }}" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <input type="hidden" name="player_id" value="{{ w.player_id }}">
+            <select name="target_slot" style="width:auto;margin:0;padding:5px 8px;font-size:0.82rem;">
+              {% for slot in compatible_slots.get(w.role, []) %}
+              <option value="{{ slot }}"{% if my_slot_map.get(slot) is not none %} style="color:#e74c3c;"{% endif %}>
+                {{ slot }}{% if my_slot_map.get(slot) is not none %} (occupied){% endif %}
+              </option>
+              {% endfor %}
+            </select>
+            <select name="drop_player_id" style="width:auto;margin:0;padding:5px 8px;font-size:0.82rem;">
+              <option value="">{% if roster_full %}— must drop —{% else %}— no drop —{% endif %}</option>
+              {% for row in my_roster %}
+              {% if row.player_name and row.slot != 'Team' %}
+              <option value="{{ row.player_id }}">{{ row.player_name }} ({{ row.slot }})</option>
+              {% endif %}
+              {% endfor %}
+            </select>
+            <button class="btn btn-sm" type="submit">Claim</button>
+          </form>
+        </td>
+        {% endif %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p style="color:#555;">No players currently on waivers.</p>
+  {% endif %}
+</div>
+
+{# ── Free Agents ───────────────────────────────────────────────────────────── #}
+<div class="card">
+  <h2 style="margin-bottom:12px;">Free Agents <span style="color:#555;font-size:0.85rem;font-weight:400;">(instant pickup)</span></h2>
+  {% if free_agents %}
+  <table>
+    <thead>
+      <tr>
+        <th>Player</th><th>Pro Team</th><th>Role</th>
+        {% if can_edit %}<th>Add</th>{% endif %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for p in free_agents %}
+      <tr>
+        <td>
+          <a href="{{ url_for('player_detail', player_name=p.player_name) }}" style="color:inherit;text-decoration:none;">{{ p.player_name }}</a>
+          {% set pf = all_form.get(p.player_name) %}
+          {% if pf %}
+            {% if pf.form_indicator == 'up' %}<span class="form-up">↑</span>
+            {% elif pf.form_indicator == 'down' %}<span class="form-down">↓</span>
+            {% else %}<span class="form-neutral">—</span>{% endif %}
+          {% endif %}
+        </td>
+        <td style="color:#8bacc8;font-size:0.85rem;">{{ p.team_name }}</td>
+        <td><span class="badge role-{{ p.role }}">{{ p.role }}</span></td>
+        {% if can_edit %}
+        <td>
+          <form method="post" action="{{ url_for('waiver_pickup') }}" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <input type="hidden" name="player_id" value="{{ p.id }}">
+            <select name="target_slot" style="width:auto;margin:0;padding:5px 8px;font-size:0.82rem;">
+              {% for slot in compatible_slots.get(p.role, []) %}
+              <option value="{{ slot }}"{% if my_slot_map.get(slot) is not none %} style="color:#e74c3c;"{% endif %}>
+                {{ slot }}{% if my_slot_map.get(slot) is not none %} (occupied){% endif %}
+              </option>
+              {% endfor %}
+            </select>
+            <select name="drop_player_id" style="width:auto;margin:0;padding:5px 8px;font-size:0.82rem;">
+              <option value="">{% if roster_full %}— must drop —{% else %}— no drop —{% endif %}</option>
+              {% for row in my_roster %}
+              {% if row.player_name and row.slot != 'Team' %}
+              <option value="{{ row.player_id }}">{{ row.player_name }} ({{ row.slot }})</option>
+              {% endif %}
+              {% endfor %}
+            </select>
+            <button class="btn btn-sm" type="submit">Add</button>
+          </form>
+        </td>
+        {% endif %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p style="color:#555;">No free agents available.</p>
+  {% endif %}
+</div>
+
+{# ── Transaction History ───────────────────────────────────────────────────── #}
+<div class="card" style="margin-top:20px;">
+  <h2 style="margin-bottom:12px;">Recent Transactions</h2>
+  {% if tx_history %}
+  <table style="font-size:0.85rem;">
+    <thead>
+      <tr><th>Date</th><th>Team</th><th>Action</th><th>Player</th><th>Role</th><th>Details</th></tr>
+    </thead>
+    <tbody>
+      {% for row in tx_history %}
+      <tr>
+        <td style="color:#555;white-space:nowrap;font-size:0.8rem;">{{ row.event_date[:10] }}</td>
+        <td style="color:#c8d6e5;">{{ row.team_name }}<br><span style="color:#8bacc8;font-size:0.78rem;">{{ row.owner_name }}</span></td>
+        <td>
+          {% if row.event_type == 'pickup' %}
+          <span style="color:#2ecc71;font-weight:600;">+ Claimed</span>
+          {% else %}
+          <span style="color:#e74c3c;font-weight:600;">− Dropped</span>
+          {% endif %}
+        </td>
+        <td>{{ row.player_name }}</td>
+        <td><span class="badge role-{{ row.role }}">{{ row.role }}</span></td>
+        <td style="color:#8bacc8;font-size:0.8rem;">
+          {% if row.related_player_name %}dropped {{ row.related_player_name }}{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p style="color:#555;">No transactions yet.</p>
+  {% endif %}
+</div>
+
+{% endblock %}

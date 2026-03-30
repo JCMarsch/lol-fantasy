@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}Draft Recap — LoL Fantasy{% endblock %}
+{% block content %}
+
+<h2>Draft Recap</h2>
+
+{# Summary bar #}
+<div style="display:flex;gap:12px;margin-bottom:24px;flex-wrap:wrap;">
+  {% if best_pick %}
+  <div class="card" style="padding:14px 20px;flex:1;min-width:180px;">
+    <div style="font-size:0.75rem;color:#2ecc71;text-transform:uppercase;letter-spacing:1px;margin-bottom:4px;">Best Value Pick</div>
+    <div style="font-size:1.1rem;font-weight:700;color:#c8d6e5;">{{ best_pick.player }}</div>
+    <div style="font-size:0.82rem;color:#8bacc8;">Pick #{{ best_pick.pick_num }} · {{ best_pick.season_pts }} pts · {{ best_pick.team.team_name if best_pick.team else '—' }}</div>
+  </div>
+  {% endif %}
+  {% if biggest_reach %}
+  <div class="card" style="padding:14px 20px;flex:1;min-width:180px;">
+    <div style="font-size:0.75rem;color:#e74c3c;text-transform:uppercase;letter-spacing:1px;margin-bottom:4px;">Biggest Reach</div>
+    <div style="font-size:1.1rem;font-weight:700;color:#c8d6e5;">{{ biggest_reach.player }}</div>
+    <div style="font-size:0.82rem;color:#8bacc8;">Pick #{{ biggest_reach.pick_num }} · {{ biggest_reach.season_pts }} pts · {{ biggest_reach.team.team_name if biggest_reach.team else '—' }}</div>
+  </div>
+  {% endif %}
+</div>
+
+{# Per-team grades #}
+{% if team_grades %}
+<div class="card" style="margin-bottom:24px;">
+  <h2 style="margin-bottom:12px;font-size:1rem;">Draft Grades</h2>
+  <div style="display:flex;gap:12px;flex-wrap:wrap;">
+    {% for team in fantasy_teams.values() %}
+    {% set g = team_grades.get(team.id) %}
+    {% if g %}
+    <div style="background:#0d1117;border:1px solid #1e2736;border-radius:8px;padding:12px 16px;text-align:center;min-width:140px;">
+      <div style="font-size:0.8rem;color:#8bacc8;margin-bottom:4px;">{{ team.team_name }}</div>
+      <div style="font-size:1.4rem;font-weight:700;color:
+        {% if g.grade >= 110 %}#2ecc71
+        {% elif g.grade >= 90 %}#c89b3c
+        {% else %}#e74c3c{% endif %};">
+        {{ g.total }} pts
+      </div>
+      <div style="font-size:0.78rem;color:#555;">{{ g.grade }}% of avg</div>
+    </div>
+    {% endif %}
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+{# Full pick table #}
+<div class="card">
+  <h2 style="margin-bottom:14px;font-size:1rem;">All Picks</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Rnd</th>
+        <th>Team</th>
+        <th>Slot</th>
+        <th>Player / Pro Team</th>
+        <th>Season Pts</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for p in picks %}
+      <tr {% if p.season_pts == max_pts and p.slot != 'Team' %}style="background:#0a2a0a;"
+          {% elif p.season_pts == min_pts and p.slot != 'Team' %}style="background:#2a0a0a;"{% endif %}>
+        <td style="color:#555;">{{ p.pick_num }}</td>
+        <td style="color:#555;">{{ p.round }}</td>
+        <td>{{ p.team.team_name if p.team else '—' }}</td>
+        <td><span class="badge role-{{ p.slot }}">{{ p.slot }}</span></td>
+        <td>
+          {% if p.slot != 'Team' %}
+          <a href="{{ url_for('player_detail', player_name=p.player) }}" style="color:inherit;text-decoration:none;">{{ p.player }}</a>
+          {% else %}
+          {{ p.player }}
+          {% endif %}
+          {% if best_pick and p.player == best_pick.player and p.pick_num == best_pick.pick_num %}
+            <span style="color:#2ecc71;font-size:0.75rem;margin-left:4px;">★ best</span>
+          {% elif biggest_reach and p.player == biggest_reach.player and p.pick_num == biggest_reach.pick_num %}
+            <span style="color:#e74c3c;font-size:0.75rem;margin-left:4px;">↓ reach</span>
+          {% endif %}
+        </td>
+        <td style="color:
+          {% if p.season_pts == max_pts and p.slot != 'Team' %}#2ecc71;font-weight:700;
+          {% elif p.season_pts == min_pts and p.slot != 'Team' %}#e74c3c;
+          {% else %}#c89b3c;{% endif %}">
+          {{ p.season_pts }}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <div style="margin-top:12px;font-size:0.8rem;color:#555;">
+    <span style="display:inline-block;width:10px;height:10px;background:#0a2a0a;margin-right:4px;border-radius:2px;"></span> Best scored
+    <span style="display:inline-block;width:10px;height:10px;background:#2a0a0a;margin-right:4px;margin-left:12px;border-radius:2px;"></span> Lowest scored
+  </div>
+</div>
+
+<style>
+  @media print { header, nav, .btn { display: none !important; } }
+</style>
+
+{% endblock %}

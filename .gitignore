@@ -1,0 +1,21 @@
+# Secrets
+.env
+
+# Database and runtime state
+*.db
+draft_state.json
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+env/
+
+# IDE
+.vscode/
+.idea/

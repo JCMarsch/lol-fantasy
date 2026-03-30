@@ -1,0 +1,137 @@
+"""
+scheduler.py — Daily auto-update job.
+
+Flow:
+  1. Fetch new game results for today (fetcher.run_daily_fetch)
+  2. If any new results exist, recalculate fantasy scores for today
+  3. Skip silently if no games were played
+
+The scheduler runs inside the Flask process using APScheduler.
+It is started once in app.py via start_scheduler(app).
+"""
+import logging
+from datetime import date
+
+from apscheduler.schedulers.background import BackgroundScheduler
+
+import database as db
+import fetcher
+from scoring import calculate_scores, calculate_form
+import waivers as waiver_wire
+import matchups as matchup_engine
+import trades as trade_engine
+
+logger = logging.getLogger(__name__)
+
+_scheduler = None
+
+
+def recalculate_scores_for_date(target_date: date):
+    """Wrapper kept for app.py compatibility."""
+    return calculate_scores(str(target_date))
+
+
+def daily_job(app):
+    """Top-level job function run by APScheduler each day."""
+    with app.app_context():
+        today = date.today()
+        logger.info("=== Daily job triggered for %s ===", today)
+
+        new_results = fetcher.run_daily_fetch(today)
+
+        if new_results == 0 and not db.has_results_for_date(str(today)):
+            logger.info("No games today (%s) — nothing to score.", today)
+
+        # Process trades whose veto window has passed
+        completed = trade_engine.process_accepted_trades()
+        if completed:
+            logger.info("Completed %d trade(s).", completed)
+
+        # Recalculate player form indicators
+        try:
+            calculate_form()
+            logger.info("Player form indicators updated.")
+        except Exception as exc:
+            logger.warning("calculate_form failed: %s", exc)
+
+
+def midnight_waiver_job(app):
+    """Process expired waiver claims at midnight UTC."""
+    with app.app_context():
+        claimed = waiver_wire.process_waivers()
+        if claimed:
+            logger.info("Waiver processing: %d player(s) claimed.", claimed)
+        else:
+            logger.info("Waiver processing: no claims to process.")
+
+
+def finalize_week_job(app):
+    """Finalise the completed week's matchups — runs Sunday 23:59 UTC."""
+    with app.app_context():
+        week_num = matchup_engine.get_current_week_number()
+        count = matchup_engine.finalize_week(week_num)
+        if count:
+            logger.info("Finalised %d matchup(s) for week %d.", count, week_num)
+        else:
+            logger.info("No matchups to finalise for week %d.", week_num)
+
+
+def power_rankings_job(app):
+    """Calculate power rankings — runs Monday 01:00 UTC."""
+    with app.app_context():
+        week_num = matchup_engine.get_current_week_number() - 1  # just-completed week
+        if week_num < 1:
+            return
+        count = matchup_engine.calculate_power_rankings(week_num)
+        logger.info("Power rankings calculated for week %d (%d teams).", week_num, count)
+
+
+def start_scheduler(app):
+    global _scheduler
+    _scheduler = BackgroundScheduler(timezone="UTC")
+    # Fetch results at multiple times on game days (Wed–Sun) and once nightly
+    for job_hour, job_id in [(14, "fetch_14h"), (20, "fetch_20h"), (23, "fetch_23h")]:
+        _scheduler.add_job(
+            daily_job,
+            trigger="cron",
+            hour=job_hour,
+            minute=0,
+            args=[app],
+            id=job_id,
+            replace_existing=True,
+        )
+    _scheduler.add_job(
+        midnight_waiver_job,
+        trigger="cron",
+        hour=0,
+        minute=0,
+        args=[app],
+        id="waiver_processing",
+        replace_existing=True,
+    )
+    _scheduler.add_job(
+        finalize_week_job,
+        trigger="cron",
+        day_of_week="sun",
+        hour=23,
+        minute=59,
+        args=[app],
+        id="finalize_week",
+        replace_existing=True,
+    )
+    _scheduler.add_job(
+        power_rankings_job,
+        trigger="cron",
+        day_of_week="mon",
+        hour=1,
+        minute=0,
+        args=[app],
+        id="power_rankings",
+        replace_existing=True,
+    )
+    _scheduler.start()
+    logger.info(
+        "Scheduler started — fetch 14:00/20:00/23:00, waivers 00:00, "
+        "finalise Sun 23:59, power rankings Mon 01:00 (all UTC)."
+    )
+    return _scheduler

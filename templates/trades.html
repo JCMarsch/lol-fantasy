@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% block title %}Trades — LoL Fantasy{% endblock %}
+{% block content %}
+
+<div style="display:flex;align-items:center;gap:16px;margin-bottom:20px;">
+  <h2>Trades</h2>
+  <a href="{{ url_for('trade_offer') }}" class="btn btn-sm">+ New Trade Offer</a>
+</div>
+
+{% if not trade_list %}
+<div class="card">
+  <p style="color:#555;">No trades have been made yet.</p>
+</div>
+{% else %}
+
+{# ── Active Trades ─────────────────────────────────────────────────────────── #}
+{% set ns = namespace(has_active=false) %}
+{% for item in trade_list %}{% if item.trade.status in ('pending', 'accepted') %}{% set ns.has_active = true %}{% endif %}{% endfor %}
+
+{% if ns.has_active %}
+<div class="card" style="margin-bottom:20px;">
+  <h2 style="margin-bottom:14px;">Active Trades</h2>
+  <table>
+    <thead>
+      <tr><th>From</th><th>To</th><th>Sending</th><th>Receiving</th><th>Status</th><th>Date</th><th></th></tr>
+    </thead>
+    <tbody>
+      {% for item in trade_list %}
+      {% set t = item.trade %}
+      {% if t.status in ('pending', 'accepted') %}
+      {% set offered   = item.players | selectattr('direction', 'equalto', 'offered')   | list %}
+      {% set requested = item.players | selectattr('direction', 'equalto', 'requested') | list %}
+      <tr>
+        <td>{{ t.offering_team_name }}</td>
+        <td>{{ t.receiving_team_name }}</td>
+        <td style="font-size:0.85rem;">{{ offered | map(attribute='player_name') | join(', ') }}</td>
+        <td style="font-size:0.85rem;">{{ requested | map(attribute='player_name') | join(', ') }}</td>
+        <td>
+          {% if t.status == 'pending' %}
+            <span class="badge" style="background:#2a2a0a;color:#f0a500;">pending</span>
+          {% elif t.status == 'accepted' %}
+            <span class="badge" style="background:#0a2a1a;color:#2ecc71;">veto window</span>
+          {% endif %}
+        </td>
+        <td style="color:#555;font-size:0.82rem;">{{ t.offered_at[:10] }}</td>
+        <td><a href="{{ url_for('trade_detail', trade_id=t.id) }}" class="btn btn-sm" style="background:#1e2736;color:#c8d6e5;">View</a></td>
+      </tr>
+      {% endif %}
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+{# ── Trade History ─────────────────────────────────────────────────────────── #}
+{% set ns2 = namespace(has_history=false) %}
+{% for item in trade_list %}{% if item.trade.status not in ('pending', 'accepted') %}{% set ns2.has_history = true %}{% endif %}{% endfor %}
+
+{% if ns2.has_history %}
+<div class="card">
+  <h2 style="margin-bottom:14px;">Trade History</h2>
+  <table>
+    <thead>
+      <tr><th>From</th><th>To</th><th>Sending</th><th>Receiving</th><th>Status</th><th>Date</th><th></th></tr>
+    </thead>
+    <tbody>
+      {% for item in trade_list %}
+      {% set t = item.trade %}
+      {% if t.status not in ('pending', 'accepted') %}
+      {% set offered   = item.players | selectattr('direction', 'equalto', 'offered')   | list %}
+      {% set requested = item.players | selectattr('direction', 'equalto', 'requested') | list %}
+      <tr>
+        <td style="color:#8bacc8;">{{ t.offering_team_name }}</td>
+        <td style="color:#8bacc8;">{{ t.receiving_team_name }}</td>
+        <td style="font-size:0.85rem;color:#8bacc8;">{{ offered | map(attribute='player_name') | join(', ') }}</td>
+        <td style="font-size:0.85rem;color:#8bacc8;">{{ requested | map(attribute='player_name') | join(', ') }}</td>
+        <td>
+          {% if t.status == 'completed' %}
+            <span class="badge" style="background:#0a1a3a;color:#5b9df0;">completed</span>
+          {% elif t.status == 'rejected' %}
+            <span class="badge" style="background:#2a1a1a;color:#e74c3c;">rejected</span>
+          {% elif t.status == 'vetoed' %}
+            <span class="badge" style="background:#2a0a2a;color:#9b59b6;">vetoed</span>
+          {% endif %}
+        </td>
+        <td style="color:#555;font-size:0.82rem;">{{ t.offered_at[:10] }}</td>
+        <td><a href="{{ url_for('trade_detail', trade_id=t.id) }}" class="btn btn-sm" style="background:#161b27;color:#8bacc8;">View</a></td>
+      </tr>
+      {% endif %}
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+{% endif %}
+
+{# ── Waiver Transaction History ────────────────────────────────────────────── #}
+<div class="card" style="margin-top:20px;">
+  <h2 style="margin-bottom:12px;">Recent Waiver Activity</h2>
+  {% if tx_history %}
+  <table style="font-size:0.85rem;">
+    <thead>
+      <tr><th>Date</th><th>Team</th><th>Action</th><th>Player</th><th>Role</th><th>Details</th></tr>
+    </thead>
+    <tbody>
+      {% for row in tx_history %}
+      <tr>
+        <td style="color:#555;white-space:nowrap;font-size:0.8rem;">{{ row.event_date[:10] }}</td>
+        <td style="color:#c8d6e5;">{{ row.team_name }}<br><span style="color:#8bacc8;font-size:0.78rem;">{{ row.owner_name }}</span></td>
+        <td>
+          {% if row.event_type == 'pickup' %}
+          <span style="color:#2ecc71;font-weight:600;">+ Claimed</span>
+          {% else %}
+          <span style="color:#e74c3c;font-weight:600;">− Dropped</span>
+          {% endif %}
+        </td>
+        <td>{{ row.player_name }}</td>
+        <td><span class="badge role-{{ row.role }}">{{ row.role }}</span></td>
+        <td style="color:#8bacc8;font-size:0.8rem;">
+          {% if row.related_player_name %}dropped {{ row.related_player_name }}{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p style="color:#555;">No transactions yet.</p>
+  {% endif %}
+</div>
+
+{% endblock %}
