@@ -2,7 +2,7 @@
 fetcher.py — Downloads 2026 Oracle's Elixir LCK match data and ingests it.
 
 Oracle's Elixir CSV column reference (relevant columns):
-  gameid, date, league, position, playername, teamname,
+  gameid, date, league, position, playername, teamname, opp_team,
   result, kills, deaths, assists, total cs,
   firstbloodkill, barons, dragons
 
@@ -124,6 +124,22 @@ def ingest_dataframe(df: pd.DataFrame) -> tuple[int, int, set[str]]:
     player_df = df[df["position"].str.lower() != "team"].copy()
     team_df   = df[df["position"].str.lower() == "team"].copy()
 
+    # ── Build series tracker (shared by both loops) ───────────────────────────
+    # Maps (date, frozenset({team, opponent})) → sorted list of base gameids.
+    # OE gameids are sequential strings within a series, so sorting gives order.
+    series_tracker: dict = {}
+
+    def _series_game_num(game_date: str, team: str, opp: str, base_gid: str) -> int:
+        """Return the 1-based game number within this series (date + two teams)."""
+        if not opp:
+            return 1
+        key = (game_date, frozenset({team, opp}))
+        bucket = series_tracker.setdefault(key, [])
+        if base_gid not in bucket:
+            bucket.append(base_gid)
+            bucket.sort()
+        return bucket.index(base_gid) + 1
+
     # ── Player rows ───────────────────────────────────────────────────────────
     for _, row in player_df.iterrows():
         game_id = str(row.get("gameid", "")).strip()
@@ -140,6 +156,9 @@ def ingest_dataframe(df: pd.DataFrame) -> tuple[int, int, set[str]]:
         team_name = str(row.get("teamname", "")).strip()
         position  = str(row.get("position", "")).strip().lower()
         role      = POSITION_TO_ROLE.get(position)
+        opp_name  = str(row.get("opp_team", "")).strip()
+        if opp_name.lower() in ("", "nan"):
+            opp_name = ""
 
         # Auto-populate the players table from OE data
         if role and team_name and team_name.lower() != "nan":
@@ -154,6 +173,8 @@ def ingest_dataframe(df: pd.DataFrame) -> tuple[int, int, set[str]]:
             row.get("firstbloodkill", row.get("firstblood", 0))
         )
 
+        game_num = _series_game_num(game_date, team_name, opp_name, game_id)
+
         inserted = db.insert_game_result(
             date=game_date,
             player_name=player_name,
@@ -167,6 +188,8 @@ def ingest_dataframe(df: pd.DataFrame) -> tuple[int, int, set[str]]:
             barons=0,    # team-level stat; stored on team row only
             dragons=0,   # team-level stat; stored on team row only
             game_id=unique_id,
+            opponent_name=opp_name,
+            series_game_number=game_num,
         )
         if inserted:
             player_inserted += 1
@@ -189,6 +212,11 @@ def ingest_dataframe(df: pd.DataFrame) -> tuple[int, int, set[str]]:
             continue
 
         game_date = _parse_date(row.get("date"))
+        opp_name  = str(row.get("opp_team", "")).strip()
+        if opp_name.lower() in ("", "nan"):
+            opp_name = ""
+
+        game_num = _series_game_num(game_date, team_name, opp_name, game_id)
 
         inserted = db.insert_game_result(
             date=game_date,
@@ -203,6 +231,8 @@ def ingest_dataframe(df: pd.DataFrame) -> tuple[int, int, set[str]]:
             barons=_safe_int(row.get("barons")),
             dragons=_safe_int(row.get("dragons")),
             game_id=unique_id,
+            opponent_name=opp_name,
+            series_game_number=game_num,
         )
         if inserted:
             team_inserted += 1

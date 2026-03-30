@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}{{ team_name }} — LoL Fantasy{% endblock %}
+{% block content %}
+
+{# ── Hero ────────────────────────────────────────────────────── #}
+<div class="page-header" style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;">
+  {% if logo %}
+  <img src="{{ logo }}" alt="{{ team_name }}" width="56" height="56"
+       style="object-fit:contain;flex-shrink:0;" onerror="this.style.display='none'">
+  {% endif %}
+  <div>
+    <h2>{{ team_name }}</h2>
+    <div class="subtitle">
+      {% if series %}
+        {% set total_wins = series | sum(attribute='team_wins') %}
+        {% set total_losses = series | sum(attribute='opp_wins') %}
+        {{ series | length }} series — {{ total_wins }}W {{ total_losses }}L
+      {% else %}
+        No series data yet
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+{# ── Series list ─────────────────────────────────────────────── #}
+{% if series %}
+{% for s in series %}
+{% set series_total = s.team_wins + s.opp_wins %}
+<div class="card" style="padding:16px 20px;margin-bottom:12px;">
+  <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;">
+
+    {# Date #}
+    <span style="color:var(--muted);font-size:0.82rem;white-space:nowrap;min-width:80px;">{{ s.date }}</span>
+
+    {# vs Opponent #}
+    <div style="display:flex;align-items:center;gap:8px;flex:1;min-width:120px;">
+      {% set opp_logo = team_logos.get(s.opponent, '') %}
+      {% if opp_logo %}
+      <img src="{{ opp_logo }}" alt="{{ s.opponent }}" width="22" height="22"
+           style="object-fit:contain;" onerror="this.style.display='none'">
+      {% endif %}
+      <span style="font-weight:500;">vs {{ s.opponent }}</span>
+    </div>
+
+    {# Game badges #}
+    <div style="display:flex;align-items:center;gap:6px;">
+      {% for g in s.games %}
+      <span style="
+        display:inline-flex;align-items:center;justify-content:center;
+        width:28px;height:28px;border-radius:4px;font-size:0.75rem;font-weight:700;
+        background:{{ 'rgba(46,204,113,0.15)' if g.win else 'rgba(231,76,60,0.15)' }};
+        color:{{ 'var(--green)' if g.win else 'var(--red)' }};
+        border:1px solid {{ 'var(--green)' if g.win else 'var(--red)' }};"
+        title="Game {{ g.game_number }}{% if g.barons or g.dragons %} — {{ g.barons }}B {{ g.dragons }}D{% endif %}">
+        {{ 'W' if g.win else 'L' }}
+      </span>
+      {% endfor %}
+    </div>
+
+    {# Series score badge #}
+    {% if series_total >= 2 %}
+    <span style="
+      padding:3px 12px;border-radius:4px;font-weight:700;font-size:0.85rem;
+      {% if s.team_wins > s.opp_wins %}
+        background:#1a2a1a;color:var(--green);border:1px solid var(--green);
+      {% elif s.opp_wins > s.team_wins %}
+        background:#2a1a1a;color:var(--red);border:1px solid var(--red);
+      {% else %}
+        background:var(--surface2);color:var(--muted);border:1px solid var(--border);
+      {% endif %}">
+      {{ s.team_wins }}–{{ s.opp_wins }}
+    </span>
+    {% endif %}
+
+  </div>
+</div>
+{% endfor %}
+{% else %}
+<div class="empty-state">
+  <span class="empty-icon">🎮</span>
+  <p>No series data yet — fetch stats from the admin panel to populate.</p>
+</div>
+{% endif %}
+
+{% endblock %}

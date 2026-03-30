@@ -243,14 +243,30 @@ def player_detail(player_name):
     for g in raw_log:
         pts = calc_player_points(g["kills"], g["deaths"], g["assists"], g["cs"], g["win"])
         game_log.append({
-            "date":          g["date"],
-            "kills":         g["kills"],
-            "deaths":        g["deaths"],
-            "assists":       g["assists"],
-            "cs":            g["cs"],
-            "win":           g["win"],
-            "fantasy_points": pts,
+            "date":               g["date"],
+            "kills":              g["kills"],
+            "deaths":             g["deaths"],
+            "assists":            g["assists"],
+            "cs":                 g["cs"],
+            "win":                g["win"],
+            "fantasy_points":     pts,
+            "opponent_name":      g["opponent_name"] or "",
+            "series_game_number": g["series_game_number"] or 1,
         })
+
+    # Compute running series score (e.g. "1–1") for each game
+    series_groups: dict = {}
+    for g in game_log:
+        key = (g["date"], g["opponent_name"])
+        series_groups.setdefault(key, []).append(g)
+
+    for g in game_log:
+        key = (g["date"], g["opponent_name"])
+        group = sorted(series_groups[key], key=lambda x: x["series_game_number"])
+        idx = next(i for i, x in enumerate(group) if x is g)
+        wins   = sum(1 for x in group[:idx + 1] if x["win"])
+        losses = sum(1 for x in group[:idx + 1] if not x["win"])
+        g["series_score"] = f"{wins}–{losses}"
 
     games = len(game_log)
     summary = {
@@ -265,6 +281,16 @@ def player_detail(player_name):
     form = db.get_player_form(player_name)
     return render_template("player_detail.html", player=player,
                            game_log=game_log, summary=summary, form=form)
+
+
+@app.route("/pro-team/<team_name>")
+@login_required
+def pro_team_detail(team_name):
+    series = db.get_pro_team_series(team_name)
+    logos  = db.get_all_team_logos()
+    logo   = logos.get(team_name, "")
+    return render_template("pro_team_detail.html",
+                           team_name=team_name, series=series, logo=logo, team_logos=logos)
 
 
 @app.route("/scores")

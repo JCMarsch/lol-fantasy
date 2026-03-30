@@ -65,7 +65,9 @@
               {% endif %}
             </div>
             {% else %}
-            <div style="font-weight:600;">{{ pick }}</div>
+            <div style="font-weight:600;">
+              <a href="{{ url_for('pro_team_detail', team_name=pick) }}" style="color:var(--text);text-decoration:none;">{{ pick }}</a>
+            </div>
             {% endif %}
           {% else %}
             <div style="color:var(--muted);font-style:italic;">Empty slot</div>

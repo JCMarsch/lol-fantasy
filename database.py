@@ -54,19 +54,21 @@ def init_db():
 
     c.execute("""
         CREATE TABLE IF NOT EXISTS game_results (
-            id           INTEGER PRIMARY KEY AUTOINCREMENT,
-            date         TEXT NOT NULL,
-            player_name  TEXT NOT NULL,
-            team_name    TEXT NOT NULL,
-            kills        INTEGER DEFAULT 0,
-            deaths       INTEGER DEFAULT 0,
-            assists      INTEGER DEFAULT 0,
-            cs           INTEGER DEFAULT 0,
-            win          INTEGER DEFAULT 0,
-            first_blood  INTEGER DEFAULT 0,
-            barons       INTEGER DEFAULT 0,
-            dragons      INTEGER DEFAULT 0,
-            game_id      TEXT UNIQUE
+            id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+            date               TEXT NOT NULL,
+            player_name        TEXT NOT NULL,
+            team_name          TEXT NOT NULL,
+            kills              INTEGER DEFAULT 0,
+            deaths             INTEGER DEFAULT 0,
+            assists            INTEGER DEFAULT 0,
+            cs                 INTEGER DEFAULT 0,
+            win                INTEGER DEFAULT 0,
+            first_blood        INTEGER DEFAULT 0,
+            barons             INTEGER DEFAULT 0,
+            dragons            INTEGER DEFAULT 0,
+            game_id            TEXT UNIQUE,
+            opponent_name      TEXT DEFAULT '',
+            series_game_number INTEGER DEFAULT 1
         )
     """)
 
@@ -584,18 +586,21 @@ def clear_draft_picks():
 # ── Game Results ──────────────────────────────────────────────────────────────
 
 def insert_game_result(date, player_name, team_name, kills, deaths, assists,
-                        cs, win, first_blood, barons, dragons, game_id):
+                        cs, win, first_blood, barons, dragons, game_id,
+                        opponent_name="", series_game_number=1):
     conn = get_db()
     try:
         conn.execute(
             """
             INSERT OR IGNORE INTO game_results
                 (date, player_name, team_name, kills, deaths, assists,
-                 cs, win, first_blood, barons, dragons, game_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 cs, win, first_blood, barons, dragons, game_id,
+                 opponent_name, series_game_number)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (date, player_name, team_name, kills, deaths, assists,
-             cs, win, first_blood, barons, dragons, game_id),
+             cs, win, first_blood, barons, dragons, game_id,
+             opponent_name, series_game_number),
         )
         inserted = conn.execute("SELECT changes()").fetchone()[0]
         conn.commit()
@@ -731,12 +736,60 @@ def get_player_game_log(player_name):
         """
         SELECT * FROM game_results
         WHERE player_name = ? AND player_name != team_name
-        ORDER BY date DESC
+        ORDER BY date DESC, series_game_number ASC
         """,
         (player_name,),
     ).fetchall()
     conn.close()
     return rows
+
+
+def get_pro_team_series(team_name):
+    """
+    Returns series history for a pro team grouped by (date, opponent_name),
+    ordered most-recent first.
+
+    Each entry: {date, opponent, games: [{game_number, win, barons, dragons}],
+                 team_wins, opp_wins}
+    """
+    conn = get_db()
+    rows = conn.execute(
+        """
+        SELECT date, opponent_name, series_game_number, win, barons, dragons
+        FROM game_results
+        WHERE team_name = ? AND player_name = team_name
+          AND opponent_name IS NOT NULL AND opponent_name != ''
+        ORDER BY date DESC, series_game_number ASC
+        """,
+        (team_name,),
+    ).fetchall()
+    conn.close()
+
+    series = []
+    idx_map = {}  # (date, opponent) → index in series list
+    for r in rows:
+        key = (r["date"], r["opponent_name"])
+        if key not in idx_map:
+            idx_map[key] = len(series)
+            series.append({
+                "date":      r["date"],
+                "opponent":  r["opponent_name"],
+                "games":     [],
+                "team_wins": 0,
+                "opp_wins":  0,
+            })
+        s = series[idx_map[key]]
+        s["games"].append({
+            "game_number": r["series_game_number"],
+            "win":         bool(r["win"]),
+            "barons":      r["barons"],
+            "dragons":     r["dragons"],
+        })
+        if r["win"]:
+            s["team_wins"] += 1
+        else:
+            s["opp_wins"] += 1
+    return series
 
 
 # ── Users ─────────────────────────────────────────────────────────────────────

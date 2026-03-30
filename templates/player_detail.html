@@ -56,6 +56,8 @@
     <thead>
       <tr>
         <th>Date</th>
+        <th>Opponent</th>
+        <th>Series</th>
         <th>K</th>
         <th>D</th>
         <th>A</th>
@@ -67,12 +69,16 @@
     <tbody>
       {% for g in game_log %}
       <tr>
-        <td style="color:var(--muted);">{{ g.date }}</td>
+        <td style="color:var(--muted);white-space:nowrap;">{{ g.date }}</td>
+        <td style="color:var(--text);">{{ g.opponent_name or '—' }}</td>
+        <td style="color:var(--muted);font-size:0.82rem;white-space:nowrap;">
+          {% if g.opponent_name %}G{{ g.series_game_number }} {{ g.series_score }}{% else %}—{% endif %}
+        </td>
         <td>{{ g.kills }}</td>
         <td>{{ g.deaths }}</td>
         <td>{{ g.assists }}</td>
         <td>{{ g.cs }}</td>
-        <td class="{{ 'win' if g.win else 'loss' }}">{{ 'Win' if g.win else 'Loss' }}</td>
+        <td class="{{ 'win' if g.win else 'loss' }}">{{ 'W' if g.win else 'L' }}</td>
         <td style="color:var(--gold);font-weight:600;">{{ g.fantasy_points }}</td>
       </tr>
       {% endfor %}
