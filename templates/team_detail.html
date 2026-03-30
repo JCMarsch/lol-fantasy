@@ -2,19 +2,23 @@
 {% block title %}{{ team.team_name }} — LoL Fantasy{% endblock %}
 {% block content %}
 
-<div style="display:flex;align-items:baseline;gap:16px;margin-bottom:6px;flex-wrap:wrap;">
-  <h2>{{ team.team_name }}</h2>
-  <span style="color:#8bacc8;">{{ team.owner_name }}</span>
-  <form method="get" style="margin-left:auto;display:flex;gap:8px;align-items:center;">
-    <select name="week" style="width:auto;margin:0;font-size:0.85rem;padding:5px 10px;" onchange="this.form.submit()">
-      <option value="all" {% if selected_week_key == 'all' %}selected{% endif %}>All Season</option>
-      {% for w in week_options %}
-      {% set wkey = w.iso_year|string ~ '-' ~ w.iso_week|string %}
-      <option value="{{ wkey }}" {% if selected_week_key == wkey %}selected{% endif %}>{{ w.label }}</option>
-      {% endfor %}
-    </select>
-  </form>
-  <a href="{{ url_for('draft') }}" class="btn btn-sm">Draft Board</a>
+<div class="page-header" style="display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+  <div>
+    <h2>{{ team.team_name }}</h2>
+    <div class="subtitle">{{ team.owner_name }}</div>
+  </div>
+  <div style="display:flex;gap:8px;align-items:center;">
+    <form method="get" style="margin:0;display:flex;gap:8px;align-items:center;">
+      <select name="week" style="width:auto;margin:0;font-size:0.85rem;padding:5px 10px;" onchange="this.form.submit()">
+        <option value="all" {% if selected_week_key == 'all' %}selected{% endif %}>All Season</option>
+        {% for w in week_options %}
+        {% set wkey = w.iso_year|string ~ '-' ~ w.iso_week|string %}
+        <option value="{{ wkey }}" {% if selected_week_key == wkey %}selected{% endif %}>{{ w.label }}</option>
+        {% endfor %}
+      </select>
+    </form>
+    <a href="{{ url_for('draft') }}" class="btn btn-sm">Draft Board</a>
+  </div>
 </div>
 
 <div style="display:flex;gap:12px;margin-bottom:24px;">
@@ -32,91 +36,81 @@
   </div>
 </div>
 
-{# Roster with per-player stats #}
-<div class="card" style="margin-bottom:24px;overflow-x:auto;">
-  <h2 style="margin-bottom:14px;">Roster</h2>
-  <table style="font-size:0.85rem;min-width:680px;">
-    <thead>
-      <tr>
-        <th>Slot</th>
-        <th>Player / Team</th>
-        <th style="text-align:right;">G</th>
-        <th style="text-align:right;" title="Avg kills (players) / Wins (team)">K / W</th>
-        <th style="text-align:right;" title="Avg deaths (players) / Losses (team)">D / L</th>
-        <th style="text-align:right;" title="Avg assists (players) / Barons (team)">A / Bar</th>
-        <th style="text-align:right;" title="Avg CS (players) / Dragons (team)">CS / Drg</th>
-        <th style="text-align:right;">W%</th>
-        <th style="text-align:right;" title="Points per game (players) / Approx pts (team)">Pts/G</th>
-        <th style="text-align:right;">{% if selected_week_key != 'all' %}Week{% else %}Season{% endif %} Pts</th>
-        {% if can_edit %}<th></th>{% endif %}
-      </tr>
-    </thead>
-    <tbody>
-      {% for row in roster %}
-      {% set pick = row.team_pick if row.slot == 'Team' else row.player_name %}
-      {% set gs = player_game_stats.get(pick) if pick else none %}
-      <tr>
-        <td><span class="badge role-{{ row.slot }}">{{ row.slot }}</span></td>
-        <td>
+{# Roster slot cards #}
+<div class="card" style="margin-bottom:24px;">
+  <h2 style="margin-bottom:16px;">Roster</h2>
+  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;">
+    {% for row in roster %}
+    {% set pick = row.team_pick if row.slot == 'Team' else row.player_name %}
+    {% set gs = player_game_stats.get(pick) if pick else none %}
+    <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:14px;">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
+        {% if pick and row.slot != 'Team' %}
+          <img src="{{ row.image_url or '' }}" alt="{{ pick[0] }}"
+               width="44" height="44"
+               style="border-radius:50%;object-fit:cover;background:var(--surface);flex-shrink:0;"
+               onerror="this.style.display='none'">
+        {% else %}
+          <div style="width:44px;height:44px;border-radius:50%;background:var(--surface);display:flex;align-items:center;justify-content:center;font-size:1.2rem;flex-shrink:0;">🛡</div>
+        {% endif %}
+        <div style="min-width:0;">
           {% if pick %}
             {% if row.slot != 'Team' %}
-            <a href="{{ url_for('player_detail', player_name=pick) }}" style="color:#c8d6e5;text-decoration:none;">{{ pick }}</a>
-            {% set rf = all_form.get(pick) %}
-            {% if rf %}
-              {% if rf.form_indicator == 'up' %}<span class="form-up">↑</span>
-              {% elif rf.form_indicator == 'down' %}<span class="form-down">↓</span>
-              {% else %}<span class="form-neutral">—</span>{% endif %}
-            {% endif %}
+            <div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+              <a href="{{ url_for('player_detail', player_name=pick) }}" style="color:var(--text);text-decoration:none;">{{ pick }}</a>
+              {% set rf = all_form.get(pick) %}
+              {% if rf %}
+                {% if rf.form_indicator == 'up' %}<span class="form-up">↑</span>
+                {% elif rf.form_indicator == 'down' %}<span class="form-down">↓</span>{% endif %}
+              {% endif %}
+            </div>
             {% else %}
-            {% set logo = team_logos.get(pick, '') %}
-            {% if logo %}<img src="{{ logo }}" alt="{{ pick }}" width="16" height="16" style="vertical-align:middle;margin-right:4px;object-fit:contain;" onerror="this.style.display='none'">{% endif %}
-            {{ pick }}
+            <div style="font-weight:600;">{{ pick }}</div>
             {% endif %}
-          {% else %}<span style="color:#555;">—</span>{% endif %}
-        </td>
-        {% if gs and gs.games %}
-          {% if row.slot == 'Team' %}
-            {# Team slot stats: G / W / L / Barons / Dragons / W% / ~Pts #}
-            <td style="text-align:right;color:#8bacc8;">{{ gs.games }}</td>
-            <td style="text-align:right;color:#2ecc71;">{{ gs.wins }}</td>
-            <td style="text-align:right;color:#e74c3c;">{{ gs.losses }}</td>
-            <td style="text-align:right;color:#c8d6e5;">{{ gs.barons }}</td>
-            <td style="text-align:right;color:#5b9df0;">{{ gs.dragons }}</td>
-            <td style="text-align:right;color:#8bacc8;">{{ gs.win_pct|int }}%</td>
-            <td style="text-align:right;color:#c89b3c;font-weight:600;">{{ gs.approx_pts }}</td>
           {% else %}
-            {# Player stats: G / K / D / A / CS / W% / Pts/G #}
-            <td style="text-align:right;color:#8bacc8;">{{ gs.games }}</td>
-            <td style="text-align:right;color:#2ecc71;">{{ '%.1f'|format(gs.avg_kills) }}</td>
-            <td style="text-align:right;color:#e74c3c;">{{ '%.1f'|format(gs.avg_deaths) }}</td>
-            <td style="text-align:right;color:#5b9df0;">{{ '%.1f'|format(gs.avg_assists) }}</td>
-            <td style="text-align:right;color:#8bacc8;">{{ gs.avg_cs|int }}</td>
-            <td style="text-align:right;color:#8bacc8;">{{ gs.win_pct|int }}%</td>
-            <td style="text-align:right;color:#c89b3c;font-weight:600;">{{ '%.1f'|format(gs.avg_pts) if gs.avg_pts else '—' }}</td>
+            <div style="color:var(--muted);font-style:italic;">Empty slot</div>
           {% endif %}
+          <span class="badge role-{{ row.slot }}">{{ row.slot }}</span>
+        </div>
+      </div>
+      {% if gs and gs.games %}
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+        <span class="stat-pill"><span class="sp-val">{{ gs.games }}</span><span class="sp-lbl">G</span></span>
+        {% if row.slot != 'Team' %}
+        <span class="stat-pill"><span class="sp-val" style="color:var(--green);">{{ '%.1f'|format(gs.avg_kills) }}</span><span class="sp-lbl">K</span></span>
+        <span class="stat-pill"><span class="sp-val" style="color:var(--red);">{{ '%.1f'|format(gs.avg_deaths) }}</span><span class="sp-lbl">D</span></span>
+        <span class="stat-pill"><span class="sp-val" style="color:var(--blue);">{{ '%.1f'|format(gs.avg_assists) }}</span><span class="sp-lbl">A</span></span>
+        <span class="stat-pill"><span class="sp-val" style="color:var(--gold);">{{ '%.1f'|format(gs.avg_pts) if gs.avg_pts else '—' }}</span><span class="sp-lbl">Pts/G</span></span>
         {% else %}
-          <td colspan="7" style="text-align:center;color:#555;font-size:0.8rem;">no data</td>
+        <span class="stat-pill"><span class="sp-val" style="color:var(--green);">{{ gs.wins }}</span><span class="sp-lbl">W</span></span>
+        <span class="stat-pill"><span class="sp-val" style="color:var(--red);">{{ gs.losses }}</span><span class="sp-lbl">L</span></span>
+        <span class="stat-pill"><span class="sp-val" style="color:var(--gold);">{{ gs.approx_pts }}</span><span class="sp-lbl">Pts</span></span>
         {% endif %}
-        <td style="text-align:right;font-weight:700;">{{ player_totals.get(pick, 0) }}</td>
-        {% if can_edit %}
-        <td>
-          {% if pick and row.slot != 'Team' %}
-          <form method="post" action="{{ url_for('waiver_drop') }}" style="display:inline;">
-            <input type="hidden" name="player_id" value="{{ row.player_id if row.player_id else '' }}">
-            <input type="hidden" name="team_id" value="{{ team.id }}">
-            <button class="btn btn-sm" type="submit"
-                    style="background:#2a1a1a;color:#e74c3c;border:1px solid #e74c3c;"
-                    onclick="return confirm('Drop {{ pick }}? They will enter a 24-hour waiver period.')">
-              Drop
-            </button>
-          </form>
-          {% endif %}
-        </td>
+      </div>
+      {% endif %}
+      <div style="display:flex;align-items:center;justify-content:space-between;">
+        <span style="font-size:0.8rem;color:var(--muted);">
+          {% if selected_week_key != 'all' %}Week{% else %}Season{% endif %} pts:
+          <strong style="color:var(--text);">{{ player_totals.get(pick, 0) }}</strong>
+        </span>
+        {% if can_edit and pick and row.slot != 'Team' %}
+        <form method="post" action="{{ url_for('waiver_drop') }}" style="margin:0;">
+          <input type="hidden" name="player_id" value="{{ row.player_id or '' }}">
+          <input type="hidden" name="team_id" value="{{ team.id }}">
+          <button class="btn btn-sm" type="submit"
+                  style="background:#2a1a1a;color:var(--red);border:1px solid var(--red);"
+                  onclick="return confirm('Drop {{ pick }}?')">Drop</button>
+        </form>
         {% endif %}
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
+      </div>
+    </div>
+    {% else %}
+    <div class="empty-state" style="padding:32px;">
+      <span class="empty-icon">👤</span>
+      <p>No players drafted yet.</p>
+    </div>
+    {% endfor %}
+  </div>
 </div>
 
 {# Score history by date #}
@@ -143,7 +137,10 @@
     </tbody>
   </table>
   {% else %}
-  <p style="color:#555;">No scores yet — games haven't been processed for this team.</p>
+  <div class="empty-state" style="padding:32px;">
+    <span class="empty-icon">📊</span>
+    <p>No scores yet — check back after the first game day.</p>
+  </div>
   {% endif %}
 </div>
 

@@ -425,7 +425,7 @@ def get_roster(fantasy_team_id):
     conn = get_db()
     rows = conn.execute(
         """
-        SELECT dp.slot, dp.player_id, dp.team_pick, p.player_name, p.team_name, p.role
+        SELECT dp.slot, dp.player_id, dp.team_pick, p.player_name, p.team_name, p.role, p.image_url
         FROM draft_picks dp
         LEFT JOIN players p ON dp.player_id = p.id
         WHERE dp.fantasy_team_id = ?

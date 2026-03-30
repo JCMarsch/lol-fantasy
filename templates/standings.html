@@ -1,40 +1,64 @@
 {% extends "base.html" %}
 {% block title %}Standings — LoL Fantasy{% endblock %}
 {% block content %}
-<div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:8px;">
-  <h2>Standings</h2>
+
+<div class="page-header" style="display:flex;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+  <div>
+    <h2>Standings</h2>
+    <div class="subtitle">Season 2026 — Regular Season</div>
+  </div>
   {% if last_updated %}
-  <span style="color:#555;font-size:0.82rem;">Last updated: {{ last_updated }}</span>
+  <span style="color:var(--muted);font-size:0.82rem;">Updated {{ last_updated }}</span>
   {% endif %}
 </div>
 
-<table>
-  <thead>
-    <tr>
-      <th>#</th>
-      <th>Fantasy Team</th>
-      <th>Owner</th>
-      <th>Record</th>
-      <th>This Week</th>
-      <th>Season Total</th>
-    </tr>
-  </thead>
-  <tbody>
-    {% for i, row in standings %}
-    <tr {% if i == 1 %}class="rank-1"{% endif %}>
-      <td>{{ i }}</td>
-      <td><a href="{{ url_for('team_detail', team_name=row.team_name) }}" style="color:inherit;text-decoration:none;">{{ row.team_name }}</a></td>
-      <td>{{ row.owner_name }}</td>
+{% if standings %}
+<div class="card" style="padding:0;overflow:hidden;">
+  <table>
+    <thead>
+      <tr>
+        <th style="width:44px;">#</th>
+        <th>Fantasy Team</th>
+        <th>Owner</th>
+        <th style="text-align:center;">W</th>
+        <th style="text-align:center;">L</th>
+        <th style="text-align:center;">D</th>
+        <th style="text-align:right;">This Week</th>
+        <th style="text-align:right;">Season Pts</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for i, row in standings %}
       {% set rec = records.get(row.id, {}) %}
-      <td style="color:#8bacc8;font-size:0.88rem;">
-        {{ rec.get('wins',0) }}W–{{ rec.get('losses',0) }}L–{{ rec.get('draws',0) }}D
-      </td>
-      <td style="color:#8bacc8;">{{ row.week_points }}</td>
-      <td>{{ row.total_points }}</td>
-    </tr>
-    {% else %}
-    <tr><td colspan="6" style="text-align:center;color:#555;">No fantasy teams yet. Go to Admin → add teams to get started.</td></tr>
-    {% endfor %}
-  </tbody>
-</table>
+      <tr class="rank-{{ i if i <= 3 else 0 }}">
+        <td><span class="rank-badge">{{ i }}</span></td>
+        <td>
+          <div style="display:flex;align-items:center;gap:10px;">
+            <span class="team-init" style="background:hsl({{ (row.id * 47) % 360 }},30%,22%);">
+              {{ row.team_name[0]|upper }}
+            </span>
+            <a href="{{ url_for('team_detail', team_name=row.team_name) }}" style="color:inherit;text-decoration:none;font-weight:500;">{{ row.team_name }}</a>
+          </div>
+        </td>
+        <td style="color:var(--muted);">{{ row.owner_name }}</td>
+        <td style="text-align:center;color:var(--green);font-weight:600;">{{ rec.get('wins',0) }}</td>
+        <td style="text-align:center;color:var(--red);">{{ rec.get('losses',0) }}</td>
+        <td style="text-align:center;color:var(--muted);">{{ rec.get('draws',0) }}</td>
+        <td style="text-align:right;color:var(--blue);">{{ row.week_points }}</td>
+        <td style="text-align:right;font-weight:700;color:var(--gold);">{{ row.total_points }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="empty-state">
+  <span class="empty-icon">🏆</span>
+  <p>No fantasy teams yet.</p>
+  {% if session.get('is_admin') %}
+  <a href="{{ url_for('admin') }}" class="btn btn-sm">Go to Admin</a>
+  {% endif %}
+</div>
+{% endif %}
+
 {% endblock %}
