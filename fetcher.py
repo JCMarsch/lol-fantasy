@@ -329,6 +329,11 @@ _TEAM_ALIASES = {
 }
 
 
+def _norm(name: str) -> str:
+    """Normalise a team name for fuzzy comparison: lowercase, strip spaces/dots/dashes."""
+    return name.lower().replace(" ", "").replace(".", "").replace("-", "").replace("_", "")
+
+
 def fetch_images() -> dict:
     """
     Fetches player headshots and team logos from the Riot Esports API and
@@ -340,6 +345,7 @@ def fetch_images() -> dict:
 
     headers = {"x-api-key": _RIOT_API_KEY}
     summary = {"players_updated": 0, "teams_updated": 0, "errors": []}
+    api_logos: dict = {}  # normalised_name → (original_name, logo_url)
 
     try:
         resp = requests.get(_RIOT_TEAMS_URL, headers=headers, timeout=15)
@@ -376,6 +382,10 @@ def fetch_images() -> dict:
             alias = _TEAM_ALIASES.get(team_name)
             if alias:
                 db.upsert_team_logo(alias, logo_url)
+            # Build lookup for fuzzy pass below
+            api_logos[_norm(team_name)] = (team_name, logo_url)
+            if alias:
+                api_logos[_norm(alias)] = (alias, logo_url)
 
         for player in team.get("players", []):
             summoner  = (player.get("summonerName") or "").strip()
@@ -396,6 +406,32 @@ def fetch_images() -> dict:
                 finally:
                     conn2.close()
                 summary["players_updated"] += 1
+
+    # ── Fuzzy pass: match any player team_name not yet in team_logos ──────────
+    # This handles spelling differences between Riot API and Oracle's Elixir
+    # (e.g. "Gen.G" vs "Gen G", "Dplus KIA" vs "DK") without a manual alias list.
+    if api_logos:
+        conn3 = db.get_db()
+        try:
+            player_teams = conn3.execute(
+                "SELECT DISTINCT team_name FROM players WHERE team_name IS NOT NULL AND team_name != ''"
+            ).fetchall()
+            existing = {r["team_name"] for r in conn3.execute("SELECT team_name FROM team_logos").fetchall()}
+        finally:
+            conn3.close()
+
+        for row in player_teams:
+            db_name = row["team_name"]
+            if db_name in existing:
+                continue
+            key = _norm(db_name)
+            match = api_logos.get(key)
+            if match:
+                _, logo_url = match
+                db.upsert_team_logo(db_name, logo_url)
+                existing.add(db_name)
+                summary["teams_updated"] += 1
+                logger.info("fetch_images: fuzzy-matched '%s' → logo stored", db_name)
 
     logger.info(
         "fetch_images: updated %d player images, %d team logos.",
