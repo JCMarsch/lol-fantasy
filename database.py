@@ -258,6 +258,13 @@ def init_db():
     if "region" not in p_cols:
         c.execute("ALTER TABLE players ADD COLUMN region TEXT NOT NULL DEFAULT 'LCK'")
 
+    # Migration: add opponent_name and series_game_number to game_results
+    gr_cols = [r[1] for r in c.execute("PRAGMA table_info(game_results)").fetchall()]
+    if "opponent_name" not in gr_cols:
+        c.execute("ALTER TABLE game_results ADD COLUMN opponent_name TEXT DEFAULT ''")
+    if "series_game_number" not in gr_cols:
+        c.execute("ALTER TABLE game_results ADD COLUMN series_game_number INTEGER DEFAULT 1")
+
     conn.commit()
     conn.close()
 
