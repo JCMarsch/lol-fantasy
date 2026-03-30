@@ -252,6 +252,7 @@ def player_detail(player_name):
             "fantasy_points":     pts,
             "opponent_name":      g["opponent_name"] or "",
             "series_game_number": g["series_game_number"] or 1,
+            "champion":           g["champion"] or "",
         })
 
     # Compute running series score (e.g. "1–1") for each game

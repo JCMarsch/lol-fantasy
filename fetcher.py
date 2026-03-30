@@ -187,6 +187,9 @@ def ingest_dataframe(df: pd.DataFrame) -> tuple[int, int, set[str]]:
         position  = str(row.get("position", "")).strip().lower()
         role      = POSITION_TO_ROLE.get(position)
         opp_name  = _get_opponent(game_id, team_name)
+        champion  = str(row.get("champion", "")).strip()
+        if champion.lower() == "nan":
+            champion = ""
 
         # Auto-populate the players table from OE data
         if role and team_name and team_name.lower() != "nan":
@@ -218,6 +221,7 @@ def ingest_dataframe(df: pd.DataFrame) -> tuple[int, int, set[str]]:
             game_id=unique_id,
             opponent_name=opp_name,
             series_game_number=game_num,
+            champion=champion,
         )
         if inserted:
             player_inserted += 1

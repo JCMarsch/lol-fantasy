@@ -55,6 +55,7 @@
   <table>
     <thead>
       <tr>
+        <th style="width:36px;"></th>
         <th>Date</th>
         <th>Opponent</th>
         <th>Series</th>
@@ -69,6 +70,16 @@
     <tbody>
       {% for g in game_log %}
       <tr>
+        <td style="padding:6px 8px;">
+          {% if g.champion %}
+          {% set champ_key = g.champion | replace("'", "") | replace(" ", "") | replace(".", "") | replace("&", "") %}
+          <img src="https://ddragon.leagueoflegends.com/cdn/15.7.1/img/champion/{{ champ_key }}.png"
+               alt="{{ g.champion }}" width="28" height="28"
+               style="border-radius:4px;display:block;"
+               onerror="this.style.display='none'"
+               title="{{ g.champion }}">
+          {% endif %}
+        </td>
         <td style="color:var(--muted);white-space:nowrap;">{{ g.date }}</td>
         <td style="color:var(--text);">{{ g.opponent_name or '—' }}</td>
         <td style="color:var(--muted);font-size:0.82rem;white-space:nowrap;">

@@ -68,7 +68,8 @@ def init_db():
             dragons            INTEGER DEFAULT 0,
             game_id            TEXT UNIQUE,
             opponent_name      TEXT DEFAULT '',
-            series_game_number INTEGER DEFAULT 1
+            series_game_number INTEGER DEFAULT 1,
+            champion           TEXT DEFAULT ''
         )
     """)
 
@@ -258,12 +259,14 @@ def init_db():
     if "region" not in p_cols:
         c.execute("ALTER TABLE players ADD COLUMN region TEXT NOT NULL DEFAULT 'LCK'")
 
-    # Migration: add opponent_name and series_game_number to game_results
+    # Migration: add opponent_name, series_game_number, champion to game_results
     gr_cols = [r[1] for r in c.execute("PRAGMA table_info(game_results)").fetchall()]
     if "opponent_name" not in gr_cols:
         c.execute("ALTER TABLE game_results ADD COLUMN opponent_name TEXT DEFAULT ''")
     if "series_game_number" not in gr_cols:
         c.execute("ALTER TABLE game_results ADD COLUMN series_game_number INTEGER DEFAULT 1")
+    if "champion" not in gr_cols:
+        c.execute("ALTER TABLE game_results ADD COLUMN champion TEXT DEFAULT ''")
 
     conn.commit()
     conn.close()
@@ -594,7 +597,7 @@ def clear_draft_picks():
 
 def insert_game_result(date, player_name, team_name, kills, deaths, assists,
                         cs, win, first_blood, barons, dragons, game_id,
-                        opponent_name="", series_game_number=1):
+                        opponent_name="", series_game_number=1, champion=""):
     conn = get_db()
     try:
         conn.execute(
@@ -602,12 +605,12 @@ def insert_game_result(date, player_name, team_name, kills, deaths, assists,
             INSERT OR IGNORE INTO game_results
                 (date, player_name, team_name, kills, deaths, assists,
                  cs, win, first_blood, barons, dragons, game_id,
-                 opponent_name, series_game_number)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 opponent_name, series_game_number, champion)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (date, player_name, team_name, kills, deaths, assists,
              cs, win, first_blood, barons, dragons, game_id,
-             opponent_name, series_game_number),
+             opponent_name, series_game_number, champion),
         )
         inserted = conn.execute("SELECT changes()").fetchone()[0]
         conn.commit()
