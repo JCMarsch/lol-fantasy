@@ -4,45 +4,243 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{% block title %}LoL Fantasy{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
   <style>
+    :root {
+      --bg:        #09090f;
+      --surface:   #11131b;
+      --surface2:  #181b26;
+      --border:    #1e2233;
+      --gold:      #c8aa6e;
+      --gold-dim:  #7a6235;
+      --gold-hover:#dfc189;
+      --blue:      #5b9df0;
+      --text:      #c8d6e5;
+      --muted:     #607080;
+      --green:     #2ecc71;
+      --red:       #e74c3c;
+    }
+
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: 'Segoe UI', sans-serif; background: #0a0e1a; color: #c8d6e5; min-height: 100vh; }
-    header { background: #0d1117; border-bottom: 2px solid #c89b3c; padding: 12px 24px; display: flex; align-items: center; gap: 24px; }
-    header h1 { color: #c89b3c; font-size: 1.4rem; letter-spacing: 1px; }
-    nav a { color: #8bacc8; text-decoration: none; margin-right: 18px; font-size: 0.95rem; }
-    nav a:hover { color: #c89b3c; }
-    .nav-user { margin-left: auto; color: #555; font-size: 0.85rem; display:flex; align-items:center; gap:12px; }
-    main { max-width: 1100px; margin: 32px auto; padding: 0 16px; }
-    h2 { color: #c89b3c; margin-bottom: 16px; font-size: 1.2rem; letter-spacing: 0.5px; }
-    table { width: 100%; border-collapse: collapse; background: #0d1117; border-radius: 8px; overflow: hidden; }
-    th { background: #161b27; color: #c89b3c; padding: 10px 14px; text-align: left; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.5px; }
-    td { padding: 10px 14px; border-bottom: 1px solid #1e2736; font-size: 0.92rem; }
+
+    body {
+      font-family: 'Inter', 'Segoe UI', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      font-size: 15px;
+      line-height: 1.5;
+    }
+
+    /* ── Header ───────────────────────────────────────────────── */
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0 24px;
+      display: flex;
+      align-items: stretch;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+
+    header h1 {
+      color: var(--gold);
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 1.25rem;
+      letter-spacing: 2.5px;
+      text-transform: uppercase;
+      padding: 14px 20px 14px 0;
+      margin-right: 8px;
+      border-right: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    /* ── Nav ──────────────────────────────────────────────────── */
+    nav {
+      display: flex;
+      align-items: stretch;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    nav::-webkit-scrollbar { display: none; }
+
+    nav a {
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 0.82rem;
+      font-weight: 500;
+      padding: 0 13px;
+      display: flex;
+      align-items: center;
+      border-bottom: 2px solid transparent;
+      transition: color 0.15s, border-color 0.15s;
+      white-space: nowrap;
+    }
+    nav a:hover { color: var(--text); border-bottom-color: var(--gold-dim); }
+    nav a.nav-highlight { color: var(--gold); }
+    nav a.nav-highlight:hover { border-bottom-color: var(--gold); }
+
+    .nav-user {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding-left: 16px;
+      border-left: 1px solid var(--border);
+      font-size: 0.82rem;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    /* ── Main ─────────────────────────────────────────────────── */
+    main { max-width: 1100px; margin: 28px auto; padding: 0 16px; }
+
+    /* ── Typography ───────────────────────────────────────────── */
+    h1, h2, h3 {
+      font-family: 'Barlow Condensed', sans-serif;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+    h2 {
+      color: var(--gold);
+      margin-bottom: 16px;
+      font-size: 1.1rem;
+      font-weight: 700;
+    }
+
+    /* ── Tables ───────────────────────────────────────────────── */
+    table { width: 100%; border-collapse: collapse; }
+    th {
+      background: var(--surface2);
+      color: var(--muted);
+      padding: 9px 14px;
+      text-align: left;
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      font-weight: 600;
+      border-bottom: 1px solid var(--border);
+      font-family: 'Inter', sans-serif;
+    }
+    td {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.88rem;
+    }
     tr:last-child td { border-bottom: none; }
-    tr:hover td { background: #131929; }
-    .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 0.78rem; font-weight: 600; }
-    .role-Top    { background: #3a2a0a; color: #f0a500; }
-    .role-Jungle { background: #0a2a0f; color: #2ecc71; }
-    .role-Mid    { background: #0a1a3a; color: #5b9df0; }
-    .role-ADC    { background: #2a0a0a; color: #e74c3c; }
-    .role-Support{ background: #1a0a2a; color: #9b59b6; }
-    .role-Flex   { background: #1a1a1a; color: #aaa; }
-    .role-Team   { background: #0a2a2a; color: #1abc9c; }
-    .win  { color: #2ecc71; }
-    .loss { color: #e74c3c; }
-    .flash { background: #1c2a1a; border: 1px solid #2ecc71; padding: 10px 16px; border-radius: 6px; margin-bottom: 16px; color: #2ecc71; }
-    .error { background: #2a1a1a; border: 1px solid #e74c3c; padding: 10px 16px; border-radius: 6px; margin-bottom: 16px; color: #e74c3c; }
-    form label { display: block; margin-bottom: 4px; font-size: 0.85rem; color: #8bacc8; }
-    form input, form select { background: #0d1117; border: 1px solid #1e2736; color: #c8d6e5; padding: 8px 10px; border-radius: 4px; width: 100%; margin-bottom: 12px; font-size: 0.92rem; }
-    form input:focus, form select:focus { outline: none; border-color: #c89b3c; }
-    .btn { background: #c89b3c; color: #0a0e1a; border: none; padding: 9px 20px; border-radius: 4px; cursor: pointer; font-weight: 700; font-size: 0.92rem; }
-    .btn:hover { background: #e0b44a; }
-    .btn-sm { padding: 5px 12px; font-size: 0.82rem; }
-    .card { background: #0d1117; border: 1px solid #1e2736; border-radius: 8px; padding: 20px; margin-bottom: 20px; }
-    .rank-1 td:first-child { color: #c89b3c; font-weight: 700; }
-    .form-up      { color: #2ecc71; font-size: 0.8rem; margin-left: 4px; font-weight: 700; }
-    .form-down    { color: #e74c3c; font-size: 0.8rem; margin-left: 4px; font-weight: 700; }
-    .form-neutral { color: #555;    font-size: 0.8rem; margin-left: 4px; }
-    .notif-badge  { display:inline-block;background:#c89b3c;color:#0a0e1a;border-radius:10px;padding:1px 6px;font-size:0.7rem;font-weight:700;vertical-align:middle;margin-left:2px; }
+    tr:hover td { background: var(--surface2); }
+
+    /* ── Cards ────────────────────────────────────────────────── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-top: 2px solid var(--gold-dim);
+      border-radius: 6px;
+      padding: 20px;
+      margin-bottom: 20px;
+    }
+
+    /* ── Role badges ──────────────────────────────────────────── */
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 3px; font-size: 0.73rem; font-weight: 600; letter-spacing: 0.3px; }
+    .role-Top    { background: #201500; color: #f0a500; }
+    .role-Jungle { background: #001508; color: #2ecc71; }
+    .role-Mid    { background: #000e20; color: #5b9df0; }
+    .role-ADC    { background: #1a0000; color: #e74c3c; }
+    .role-Support{ background: #0e0018; color: #9b59b6; }
+    .role-Flex   { background: #141414; color: #888; }
+    .role-Team   { background: #001512; color: #1abc9c; }
+
+    .win  { color: var(--green); }
+    .loss { color: var(--red); }
+
+    /* ── Flash messages ───────────────────────────────────────── */
+    .flash, .alert {
+      background: #0a1a0d;
+      border: 1px solid #1a4a24;
+      border-left: 3px solid var(--green);
+      padding: 10px 16px;
+      border-radius: 4px;
+      margin-bottom: 14px;
+      color: var(--green);
+      font-size: 0.88rem;
+    }
+    .error {
+      background: #1a0a0a;
+      border: 1px solid #4a1a1a;
+      border-left: 3px solid var(--red);
+      padding: 10px 16px;
+      border-radius: 4px;
+      margin-bottom: 14px;
+      color: var(--red);
+      font-size: 0.88rem;
+    }
+
+    /* ── Forms ────────────────────────────────────────────────── */
+    form label {
+      display: block;
+      margin-bottom: 4px;
+      font-size: 0.75rem;
+      color: var(--muted);
+      font-weight: 600;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+    }
+    form input, form select, form textarea {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 8px 10px;
+      border-radius: 4px;
+      width: 100%;
+      margin-bottom: 12px;
+      font-size: 0.88rem;
+      font-family: inherit;
+      transition: border-color 0.15s;
+    }
+    form input:focus, form select:focus, form textarea:focus {
+      outline: none;
+      border-color: var(--gold);
+    }
+
+    /* ── Buttons ──────────────────────────────────────────────── */
+    .btn {
+      background: var(--gold);
+      color: #09090f;
+      border: none;
+      padding: 9px 20px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-weight: 700;
+      font-size: 0.85rem;
+      font-family: inherit;
+      letter-spacing: 0.3px;
+      transition: background 0.15s;
+    }
+    .btn:hover { background: var(--gold-hover); }
+    .btn-sm { padding: 5px 12px; font-size: 0.78rem; }
+
+    /* ── Misc ─────────────────────────────────────────────────── */
+    .rank-1 td:first-child { color: var(--gold); font-weight: 700; }
+    .form-up      { color: var(--green); font-size: 0.78rem; margin-left: 4px; font-weight: 700; }
+    .form-down    { color: var(--red);   font-size: 0.78rem; margin-left: 4px; font-weight: 700; }
+    .form-neutral { color: var(--muted); font-size: 0.78rem; margin-left: 4px; }
+    .notif-badge  {
+      display: inline-block;
+      background: var(--gold);
+      color: #09090f;
+      border-radius: 10px;
+      padding: 1px 6px;
+      font-size: 0.68rem;
+      font-weight: 700;
+      vertical-align: middle;
+      margin-left: 2px;
+    }
   </style>
 </head>
 <body>
@@ -51,7 +249,7 @@
     <nav>
       <a href="{{ url_for('standings') }}">Standings</a>
       {% if session.get('fantasy_team_id') %}
-      <a href="{{ url_for('my_team') }}" style="color:#c89b3c;">My Team</a>
+      <a href="{{ url_for('my_team') }}" class="nav-highlight">My Team</a>
       {% endif %}
       <a href="{{ url_for('players') }}">Players</a>
       <a href="{{ url_for('waiver_wire_page') }}">Waivers</a>
@@ -75,15 +273,15 @@
     </nav>
     <div class="nav-user">
       {% if session.get('username') %}
-        <a href="{{ url_for('notifications_page') }}" style="color:#8bacc8;text-decoration:none;font-size:0.9rem;">
+        <a href="{{ url_for('notifications_page') }}" style="color:var(--muted);text-decoration:none;font-size:0.9rem;">
           🔔{% if unread_notifications > 0 %}<span class="notif-badge">{{ unread_notifications }}</span>{% endif %}
         </a>
-        <a href="{{ url_for('account') }}" style="color:#8bacc8;text-decoration:none;">{{ session['username'] }}</a>
+        <a href="{{ url_for('account') }}" style="color:var(--muted);text-decoration:none;">{{ session['username'] }}</a>
         <form method="post" action="{{ url_for('logout') }}" style="margin:0;">
-          <button type="submit" style="background:none;border:none;color:#555;cursor:pointer;font-size:0.85rem;padding:0;">Log out</button>
+          <button type="submit" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:0.82rem;padding:0;font-family:inherit;">Log out</button>
         </form>
       {% else %}
-        <a href="{{ url_for('login') }}" style="color:#c89b3c;">Log in</a>
+        <a href="{{ url_for('login') }}" style="color:var(--gold);text-decoration:none;">Log in</a>
       {% endif %}
     </div>
   </header>
