@@ -1085,7 +1085,11 @@ def admin():
 @app.route("/admin/refresh", methods=["POST"])
 @admin_required
 def admin_refresh():
-    total = fetcher.run_daily_fetch()
+    try:
+        total = fetcher.run_daily_fetch()
+    except Exception as exc:
+        flash(f"Fetch failed: {exc}", "error")
+        return redirect(url_for("admin"))
     if total:
         flash(f"Fetched {total} new rows. Scores recalculated.")
     else:

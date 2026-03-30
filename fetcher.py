@@ -48,7 +48,16 @@ def download_csv(url: str = CSV_URL) -> pd.DataFrame:
     """Download the OE CSV and return it as a DataFrame."""
     logger.info("Downloading OE data from %s", url)
     df = pd.read_csv(url, low_memory=False)
-    logger.info("Downloaded %d rows.", len(df))
+    logger.info("Downloaded %d rows, columns: %s", len(df), list(df.columns[:10]))
+    # Validate that this looks like OE data
+    required = {"gameid", "date", "position"}
+    missing = required - set(df.columns)
+    if missing:
+        raise ValueError(
+            f"Downloaded file does not look like an OE CSV. "
+            f"Missing columns: {missing}. "
+            f"Got columns: {list(df.columns)}"
+        )
     return df
 
 
@@ -104,9 +113,14 @@ def ingest_dataframe(df: pd.DataFrame) -> tuple[int, int, set[str]]:
     Returns (player_rows_inserted, team_rows_inserted, new_dates).
     """
     # ── Filter to LCK only ────────────────────────────────────────────────────
-    df = df[df["league"].str.upper() == "LCK"].copy()
+    league_col = next((c for c in ("league", "tournament", "split") if c in df.columns), None)
+    if league_col is None:
+        raise ValueError(
+            f"Cannot find a league/tournament column. Available: {list(df.columns)}"
+        )
+    df = df[df[league_col].str.upper() == "LCK"].copy()
     if df.empty:
-        logger.warning("No LCK rows found in the CSV.")
+        logger.warning("No LCK rows found in the CSV (league_col=%s).", league_col)
         return 0, 0, set()
 
     logger.info("LCK rows in CSV: %d", len(df))
