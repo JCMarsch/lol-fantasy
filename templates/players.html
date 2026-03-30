@@ -37,6 +37,8 @@
     border-radius: 50%; margin-right: 5px; vertical-align: middle;
   }
   .stat-val { font-variant-numeric: tabular-nums; }
+  #view-players td { font-size: 1rem; }
+  #view-players th { font-size: 0.8rem; }
   .filters { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 20px; }
   .filters select { width: auto; margin: 0; padding: 6px 10px; font-size: 0.88rem; }
   .filters a { font-size: 0.85rem; color: var(--muted); }
@@ -143,17 +145,16 @@
         {% endif %}
       </td>
 
-      {# Pro team #}
-      <td>
+      {# Pro team — logo only, name on hover #}
+      <td title="{{ p.team_name }}" style="text-align:center;">
         {% set logo = team_logos.get(p.team_name, '') %}
         {% if logo %}
-        <img src="{{ logo }}" alt="{{ p.team_name }}" width="26" height="26"
-             style="vertical-align:middle;margin-right:6px;object-fit:contain;"
+        <img src="{{ logo }}" alt="{{ p.team_name }}" width="36" height="36"
+             style="vertical-align:middle;object-fit:contain;"
              onerror="this.style.display='none'">
         {% else %}
-        <span class="team-dot" style="background:{{ dot_color }};"></span>
+        <span class="team-dot" style="background:{{ dot_color }};width:12px;height:12px;" title="{{ p.team_name }}"></span>
         {% endif %}
-        {{ p.team_name }}
       </td>
 
       {# Role #}
