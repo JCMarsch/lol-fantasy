@@ -2,9 +2,11 @@
 fetcher.py — Downloads 2026 Oracle's Elixir LCK match data and ingests it.
 
 Oracle's Elixir CSV column reference (relevant columns):
-  gameid, date, league, position, playername, teamname, opp_team,
+  gameid, date, league, position, playername, teamname,
   result, kills, deaths, assists, total cs,
   firstbloodkill, barons, dragons
+
+Opponent is derived (not a CSV column): the other team row sharing the same gameid.
 
 Position values in OE:  top / jng / mid / bot / sup / team
 
@@ -138,6 +140,20 @@ def ingest_dataframe(df: pd.DataFrame) -> tuple[int, int, set[str]]:
     player_df = df[df["position"].str.lower() != "team"].copy()
     team_df   = df[df["position"].str.lower() == "team"].copy()
 
+    # ── Pre-build gameid → {team1, team2} from team rows ─────────────────────
+    # OE has no opp_team column; derive opponent from the other team row sharing
+    # the same gameid.
+    gameid_to_teams: dict = {}
+    for _, row in team_df.iterrows():
+        gid   = str(row.get("gameid", "")).strip()
+        tname = str(row.get("teamname", "")).strip()
+        if gid and tname and tname.lower() != "nan":
+            gameid_to_teams.setdefault(gid, set()).add(tname)
+
+    def _get_opponent(base_gid: str, own_team: str) -> str:
+        others = gameid_to_teams.get(base_gid, set()) - {own_team}
+        return next(iter(others), "")
+
     # ── Build series tracker (shared by both loops) ───────────────────────────
     # Maps (date, frozenset({team, opponent})) → sorted list of base gameids.
     # OE gameids are sequential strings within a series, so sorting gives order.
@@ -170,9 +186,7 @@ def ingest_dataframe(df: pd.DataFrame) -> tuple[int, int, set[str]]:
         team_name = str(row.get("teamname", "")).strip()
         position  = str(row.get("position", "")).strip().lower()
         role      = POSITION_TO_ROLE.get(position)
-        opp_name  = str(row.get("opp_team", "")).strip()
-        if opp_name.lower() in ("", "nan"):
-            opp_name = ""
+        opp_name  = _get_opponent(game_id, team_name)
 
         # Auto-populate the players table from OE data
         if role and team_name and team_name.lower() != "nan":
@@ -226,9 +240,7 @@ def ingest_dataframe(df: pd.DataFrame) -> tuple[int, int, set[str]]:
             continue
 
         game_date = _parse_date(row.get("date"))
-        opp_name  = str(row.get("opp_team", "")).strip()
-        if opp_name.lower() in ("", "nan"):
-            opp_name = ""
+        opp_name  = _get_opponent(game_id, team_name)
 
         game_num = _series_game_num(game_date, team_name, opp_name, game_id)
 
