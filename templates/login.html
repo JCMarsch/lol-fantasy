@@ -1,15 +1,23 @@
 {% extends "base.html" %}
-{% block title %}Login — LoL Fantasy{% endblock %}
+{% block title %}Sign In — LoL Fantasy{% endblock %}
 {% block content %}
-<div style="max-width:380px;margin:60px auto;">
+<div style="max-width:380px;margin:72px auto;">
+  <div style="text-align:center;margin-bottom:28px;">
+    <div style="font-family:'Barlow Condensed',sans-serif;font-size:2rem;font-weight:700;letter-spacing:3px;color:var(--gold);text-transform:uppercase;">⚔ LoL Fantasy</div>
+    <div style="color:var(--muted);font-size:0.85rem;margin-top:6px;letter-spacing:0.5px;">Sign in to your league</div>
+  </div>
   <div class="card">
-    <h2 style="margin-bottom:20px;text-align:center;">Sign In</h2>
+    {% with messages = get_flashed_messages() %}
+      {% if messages %}
+        {% for m in messages %}<div class="error" style="margin-bottom:16px;">{{ m }}</div>{% endfor %}
+      {% endif %}
+    {% endwith %}
     <form method="post" action="{{ url_for('login') }}">
       <label>Username</label>
       <input type="text" name="username" autofocus required>
       <label>Password</label>
       <input type="password" name="password" required>
-      <button class="btn" type="submit" style="width:100%;margin-top:4px;">Log In</button>
+      <button class="btn" type="submit" style="width:100%;margin-top:4px;">Sign In</button>
     </form>
   </div>
 </div>

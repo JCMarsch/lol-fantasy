@@ -27,10 +27,10 @@
 
 <style>
   .player-avatar {
-    width: 36px; height: 36px; border-radius: 50%;
+    width: 48px; height: 48px; border-radius: 50%;
     display: inline-flex; align-items: center; justify-content: center;
-    font-size: 0.8rem; font-weight: 700; color: #fff; flex-shrink: 0;
-    border: 2px solid #1e2736; object-fit: cover; vertical-align: middle;
+    font-size: 0.95rem; font-weight: 700; color: #fff; flex-shrink: 0;
+    border: 2px solid var(--border); object-fit: cover; vertical-align: middle;
   }
   .team-dot {
     display: inline-block; width: 8px; height: 8px;
@@ -39,12 +39,12 @@
   .stat-val { font-variant-numeric: tabular-nums; }
   .filters { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 20px; }
   .filters select { width: auto; margin: 0; padding: 6px 10px; font-size: 0.88rem; }
-  .filters a { font-size: 0.85rem; color: #555; }
+  .filters a { font-size: 0.85rem; color: var(--muted); }
 </style>
 
 <div style="display:flex;align-items:baseline;gap:12px;margin-bottom:16px;">
   <h2>Pro Players</h2>
-  <span style="color:#555;font-size:0.85rem;">{{ players|length }} players</span>
+  <span style="color:var(--muted);font-size:0.85rem;">{{ players|length }} players</span>
 </div>
 
 {# ── Filters ───────────────────────────────────────────────────────────────── #}
@@ -116,7 +116,7 @@
     {% set dot_color = team_colors.get(p.team_name, '#555') %}
     <tr>
       {# Avatar #}
-      <td style="padding:6px 8px;">
+      <td style="padding:8px;">
         {% if p.image_url %}
         <img src="{{ p.image_url }}" class="player-avatar"
              onerror="this.onerror=null;this.style.display='none';this.nextElementSibling.style.display='inline-flex';">
@@ -133,11 +133,11 @@
       {# Name + region flag #}
       <td>
         <a href="{{ url_for('player_detail', player_name=p.player_name) }}"
-           style="color:#c8d6e5;text-decoration:none;font-weight:500;">{{ p.player_name }}</a>
+           style="color:var(--text);text-decoration:none;font-weight:500;">{{ p.player_name }}</a>
         {% set cc = region_cc.get(p.region, '') %}
         {% if cc %}
-        <img src="https://flagcdn.com/16x12/{{ cc }}.png"
-             width="16" height="12" alt="{{ p.region }}"
+        <img src="https://flagcdn.com/20x15/{{ cc }}.png"
+             width="20" height="15" alt="{{ p.region }}"
              title="{{ p.region }}"
              style="margin-left:5px;vertical-align:middle;border-radius:1px;">
         {% endif %}
@@ -147,8 +147,8 @@
       <td>
         {% set logo = team_logos.get(p.team_name, '') %}
         {% if logo %}
-        <img src="{{ logo }}" alt="{{ p.team_name }}" width="18" height="18"
-             style="vertical-align:middle;margin-right:5px;object-fit:contain;"
+        <img src="{{ logo }}" alt="{{ p.team_name }}" width="26" height="26"
+             style="vertical-align:middle;margin-right:6px;object-fit:contain;"
              onerror="this.style.display='none'">
         {% else %}
         <span class="team-dot" style="background:{{ dot_color }};"></span>
@@ -160,19 +160,19 @@
       <td><span class="badge role-{{ p.role }}">{{ p.role }}</span></td>
 
       {# Fantasy team #}
-      <td style="font-size:0.85rem;color:{% if p.fantasy_team_name %}#c8d6e5{% else %}#555{% endif %};">
+      <td style="font-size:0.85rem;color:{% if p.fantasy_team_name %}var(--text){% else %}var(--muted){% endif %};">
         {{ p.fantasy_team_name or 'Free Agent' }}
       </td>
 
       {# Stats #}
-      <td class="stat-val" style="color:#8bacc8;">{{ p.games if p.games else '—' }}</td>
-      <td class="stat-val" style="color:#2ecc71;">{{ p.avg_kills if p.games else '—' }}</td>
-      <td class="stat-val" style="color:#e74c3c;">{{ p.avg_deaths if p.games else '—' }}</td>
-      <td class="stat-val" style="color:#5b9df0;">{{ p.avg_assists if p.games else '—' }}</td>
-      <td class="stat-val" style="color:#8bacc8;">{{ p.avg_cs|int if p.games else '—' }}</td>
-      <td class="stat-val" style="color:#8bacc8;">{{ p.win_pct|int ~ '%' if p.games else '—' }}</td>
-      <td class="stat-val" style="color:#c89b3c;font-weight:600;">{{ p.avg_pts if p.games else '—' }}</td>
-      <td class="stat-val" style="color:#c89b3c;font-weight:700;">{{ p.total_pts if p.games else '—' }}</td>
+      <td class="stat-val" style="color:var(--muted);">{{ p.games if p.games else '—' }}</td>
+      <td class="stat-val" style="color:var(--green);">{{ p.avg_kills if p.games else '—' }}</td>
+      <td class="stat-val" style="color:var(--red);">{{ p.avg_deaths if p.games else '—' }}</td>
+      <td class="stat-val" style="color:var(--blue);">{{ p.avg_assists if p.games else '—' }}</td>
+      <td class="stat-val" style="color:var(--muted);">{{ p.avg_cs|int if p.games else '—' }}</td>
+      <td class="stat-val" style="color:var(--muted);">{{ p.win_pct|int ~ '%' if p.games else '—' }}</td>
+      <td class="stat-val" style="color:var(--gold);font-weight:600;">{{ p.avg_pts if p.games else '—' }}</td>
+      <td class="stat-val" style="color:var(--gold);font-weight:700;">{{ p.total_pts if p.games else '—' }}</td>
     </tr>
     {% endfor %}
   </tbody>
@@ -208,8 +208,8 @@
     <tr>
       <td>
         {% if logo %}
-        <img src="{{ logo }}" alt="{{ tname }}" width="20" height="20"
-             style="vertical-align:middle;margin-right:6px;object-fit:contain;"
+        <img src="{{ logo }}" alt="{{ tname }}" width="28" height="28"
+             style="vertical-align:middle;margin-right:8px;object-fit:contain;"
              onerror="this.style.display='none'">
         {% endif %}
         {{ tname }}

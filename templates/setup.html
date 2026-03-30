@@ -1,19 +1,25 @@
 {% extends "base.html" %}
+{% block title %}Setup — LoL Fantasy{% endblock %}
 {% block content %}
-<div style="max-width:380px;margin:80px auto;">
-  <h1 style="margin-bottom:6px;">First-time Setup</h1>
-  <p style="color:#888;margin-bottom:24px;font-size:0.9rem;">Create the admin account. This page is disabled once a user exists.</p>
-  {% with messages = get_flashed_messages() %}
-    {% if messages %}
-      {% for m in messages %}<div class="alert">{{ m }}</div>{% endfor %}
-    {% endif %}
-  {% endwith %}
-  <form method="post">
-    <label>Username</label>
-    <input type="text" name="username" required autofocus style="width:100%;margin-bottom:12px;">
-    <label>Password</label>
-    <input type="password" name="password" required style="width:100%;margin-bottom:16px;">
-    <button class="btn" type="submit" style="width:100%;">Create Admin Account</button>
-  </form>
+<div style="max-width:380px;margin:72px auto;">
+  <div style="text-align:center;margin-bottom:28px;">
+    <div style="font-family:'Barlow Condensed',sans-serif;font-size:2rem;font-weight:700;letter-spacing:3px;color:var(--gold);text-transform:uppercase;">⚔ LoL Fantasy</div>
+    <div style="color:var(--muted);font-size:0.85rem;margin-top:6px;letter-spacing:0.5px;">First-time setup — create the admin account</div>
+  </div>
+  <div class="card">
+    {% with messages = get_flashed_messages() %}
+      {% if messages %}
+        {% for m in messages %}<div class="flash" style="margin-bottom:16px;">{{ m }}</div>{% endfor %}
+      {% endif %}
+    {% endwith %}
+    <form method="post">
+      <label>Username</label>
+      <input type="text" name="username" required autofocus>
+      <label>Password</label>
+      <input type="password" name="password" required>
+      <button class="btn" type="submit" style="width:100%;margin-top:4px;">Create Admin Account</button>
+    </form>
+    <p style="color:var(--muted);font-size:0.78rem;margin-top:14px;text-align:center;">This page disables itself once the first account is created.</p>
+  </div>
 </div>
 {% endblock %}

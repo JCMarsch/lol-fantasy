@@ -220,10 +220,58 @@
       font-size: 0.85rem;
       font-family: inherit;
       letter-spacing: 0.3px;
-      transition: background 0.15s;
+      transition: background 0.15s, transform 0.1s;
     }
     .btn:hover { background: var(--gold-hover); }
+    .btn:active { transform: scale(0.97); }
     .btn-sm { padding: 5px 12px; font-size: 0.78rem; }
+
+    /* ── Animations ───────────────────────────────────────────── */
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    main { animation: fadeIn 0.22s ease-out; }
+    .card { transition: border-top-color 0.2s, box-shadow 0.2s; }
+    .card:hover { border-top-color: var(--gold); box-shadow: 0 0 18px rgba(200,170,110,0.07); }
+    td { transition: background 0.1s; }
+
+    /* ── Mobile nav ───────────────────────────────────────────── */
+    .nav-toggle {
+      display: none;
+      background: none;
+      border: none;
+      color: var(--muted);
+      font-size: 1.3rem;
+      cursor: pointer;
+      padding: 0 8px;
+      align-items: center;
+      flex-shrink: 0;
+    }
+    @media (max-width: 768px) {
+      header { flex-wrap: wrap; padding: 0 16px; }
+      .nav-toggle { display: flex; }
+      nav {
+        display: none;
+        width: 100%;
+        order: 3;
+        flex-direction: column;
+        border-top: 1px solid var(--border);
+        overflow-x: unset;
+      }
+      nav.nav-open { display: flex; }
+      nav a { padding: 12px 16px; border-bottom: 1px solid var(--border); border-left: 3px solid transparent; }
+      nav a:hover { background: var(--surface2); border-left-color: var(--gold-dim); }
+      nav a.nav-active, nav a.nav-highlight { border-left-color: var(--gold); background: var(--surface2); }
+      .nav-user { margin-left: auto; }
+      main { margin-top: 20px; }
+    }
+
+    /* ── Active nav ───────────────────────────────────────────── */
+    nav a.nav-active {
+      color: var(--gold);
+      border-bottom-color: var(--gold);
+    }
 
     /* ── Misc ─────────────────────────────────────────────────── */
     .rank-1 td:first-child { color: var(--gold); font-weight: 700; }
@@ -246,29 +294,30 @@
 <body>
   <header>
     <h1>⚔ LoL Fantasy</h1>
+    <button class="nav-toggle" onclick="this.closest('header').querySelector('nav').classList.toggle('nav-open')" aria-label="Toggle navigation">☰</button>
     <nav>
-      <a href="{{ url_for('standings') }}">Standings</a>
+      <a href="{{ url_for('standings') }}" class="{{ 'nav-active' if request.endpoint == 'standings' else '' }}">Standings</a>
       {% if session.get('fantasy_team_id') %}
-      <a href="{{ url_for('my_team') }}" class="nav-highlight">My Team</a>
+      <a href="{{ url_for('my_team') }}" class="nav-highlight {{ 'nav-active' if request.endpoint == 'my_team' else '' }}">My Team</a>
       {% endif %}
-      <a href="{{ url_for('players') }}">Players</a>
-      <a href="{{ url_for('waiver_wire_page') }}">Waivers</a>
-      <a href="{{ url_for('trades_page') }}">Trades</a>
-      <a href="{{ url_for('schedule') }}">Schedule</a>
-      <a href="{{ url_for('power_rankings') }}">Rankings</a>
-      <a href="{{ url_for('scores') }}">Daily Scores</a>
+      <a href="{{ url_for('players') }}" class="{{ 'nav-active' if request.endpoint == 'players' else '' }}">Players</a>
+      <a href="{{ url_for('waiver_wire_page') }}" class="{{ 'nav-active' if request.endpoint == 'waiver_wire_page' else '' }}">Waivers</a>
+      <a href="{{ url_for('trades_page') }}" class="{{ 'nav-active' if request.endpoint == 'trades_page' else '' }}">Trades</a>
+      <a href="{{ url_for('schedule') }}" class="{{ 'nav-active' if request.endpoint == 'schedule' else '' }}">Schedule</a>
+      <a href="{{ url_for('power_rankings') }}" class="{{ 'nav-active' if request.endpoint == 'power_rankings' else '' }}">Rankings</a>
+      <a href="{{ url_for('scores') }}" class="{{ 'nav-active' if request.endpoint == 'scores' else '' }}">Daily Scores</a>
       {% if draft_complete %}
-      <a href="{{ url_for('season_recap') }}">Season Recap</a>
+      <a href="{{ url_for('season_recap') }}" class="{{ 'nav-active' if request.endpoint == 'season_recap' else '' }}">Season Recap</a>
       {% endif %}
       {% if not draft_complete or session.get('is_admin') %}
-      <a href="{{ url_for('draft') }}">{% if draft_complete %}Draft Board{% else %}Draft{% endif %}</a>
+      <a href="{{ url_for('draft') }}" class="{{ 'nav-active' if request.endpoint == 'draft' else '' }}">{% if draft_complete %}Draft Board{% else %}Draft{% endif %}</a>
       {% endif %}
       {% if session.get('fantasy_team_id') and not draft_complete %}
-      <a href="{{ url_for('draft_queue_page') }}">My Queue</a>
+      <a href="{{ url_for('draft_queue_page') }}" class="{{ 'nav-active' if request.endpoint == 'draft_queue_page' else '' }}">My Queue</a>
       {% endif %}
       {% if session.get('is_admin') %}
-      <a href="{{ url_for('draft_setup') }}">Draft Setup</a>
-      <a href="{{ url_for('admin') }}">Admin</a>
+      <a href="{{ url_for('draft_setup') }}" class="{{ 'nav-active' if request.endpoint == 'draft_setup' else '' }}">Draft Setup</a>
+      <a href="{{ url_for('admin') }}" class="{{ 'nav-active' if request.endpoint == 'admin' else '' }}">Admin</a>
       {% endif %}
     </nav>
     <div class="nav-user">
