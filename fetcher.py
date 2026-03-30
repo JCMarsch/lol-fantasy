@@ -296,8 +296,10 @@ _TARGET_LEAGUES = {"lck", "lcs", "lec", "lpl", "pcs", "vcs", "cblol", "ljl"}
 # Riot API full names → Oracle's Elixir short names (stored under both keys)
 _TEAM_ALIASES = {
     # LCK
-    "Gen.G":               "Gen G",   # bidirectional — store under both spellings
+    "Gen.G":               "Gen G",
     "Gen G":               "Gen.G",
+    "Gen":                 "Gen.G",
+    "Gen.G Esports":       "Gen.G",
     "Hanwha Life Esports": "HLE",
     "KT Rolster":          "KT",
     "Dplus KIA":           "DK",
