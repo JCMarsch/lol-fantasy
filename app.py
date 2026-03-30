@@ -909,6 +909,62 @@ def trade_veto(trade_id):
 
 # ── Notifications ──────────────────────────────────────────────────────────────
 
+@app.route("/account", methods=["GET", "POST"])
+@login_required
+def account():
+    user = get_current_user()
+    if request.method == "POST":
+        action = request.form.get("action")
+
+        if action == "username":
+            new_username = request.form.get("username", "").strip()
+            if not new_username:
+                flash("Username cannot be empty.")
+            elif new_username == user["username"]:
+                flash("That's already your username.")
+            else:
+                ok, err = db.update_username(user["id"], new_username)
+                if ok:
+                    session["username"] = new_username
+                    flash("Username updated.")
+                else:
+                    flash("Username already taken.")
+
+        elif action == "password":
+            current = request.form.get("current_password", "")
+            new_pw  = request.form.get("new_password", "")
+            confirm = request.form.get("confirm_password", "")
+            db_user = db.get_user_by_username(user["username"])
+            if not check_password_hash(db_user["password_hash"], current):
+                flash("Current password is incorrect.")
+            elif len(new_pw) < 6:
+                flash("New password must be at least 6 characters.")
+            elif new_pw != confirm:
+                flash("Passwords do not match.")
+            else:
+                db.update_password(user["id"], generate_password_hash(new_pw))
+                flash("Password updated.")
+
+        elif action == "team_name":
+            new_name = request.form.get("team_name", "").strip()
+            team_id  = user.get("fantasy_team_id")
+            if not team_id:
+                flash("No team assigned to your account.")
+            elif not new_name:
+                flash("Team name cannot be empty.")
+            else:
+                ok, err = db.update_team_name(team_id, new_name)
+                if ok:
+                    flash("Team name updated.")
+                else:
+                    flash("Could not update team name.")
+
+        return redirect(url_for("account"))
+
+    team = db.get_fantasy_team(user["fantasy_team_id"]) if user.get("fantasy_team_id") else None
+    return render_template("account.html", user=user, team=team)
+
+
 @app.route("/notifications")
 @login_required
 def notifications_page():

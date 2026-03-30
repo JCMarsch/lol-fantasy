@@ -78,7 +78,7 @@
         <a href="{{ url_for('notifications_page') }}" style="color:#8bacc8;text-decoration:none;font-size:0.9rem;">
           🔔{% if unread_notifications > 0 %}<span class="notif-badge">{{ unread_notifications }}</span>{% endif %}
         </a>
-        <span style="color:#8bacc8;">{{ session['username'] }}</span>
+        <a href="{{ url_for('account') }}" style="color:#8bacc8;text-decoration:none;">{{ session['username'] }}</a>
         <form method="post" action="{{ url_for('logout') }}" style="margin:0;">
           <button type="submit" style="background:none;border:none;color:#555;cursor:pointer;font-size:0.85rem;padding:0;">Log out</button>
         </form>

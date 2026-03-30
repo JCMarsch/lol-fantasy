@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Account Settings{% endblock %}
+{% block content %}
+<h2 style="margin-bottom:20px;">Account Settings</h2>
+
+{% with messages = get_flashed_messages() %}
+  {% if messages %}
+    {% for m in messages %}<div class="alert" style="margin-bottom:12px;">{{ m }}</div>{% endfor %}
+  {% endif %}
+{% endwith %}
+
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;max-width:700px;">
+
+  <!-- Change Username -->
+  <div class="card">
+    <h2 style="margin-bottom:14px;">Change Username</h2>
+    <form method="post">
+      <input type="hidden" name="action" value="username">
+      <label>New Username</label>
+      <input type="text" name="username" value="{{ user.username }}" required style="width:100%;margin-bottom:12px;">
+      <button class="btn" type="submit">Update Username</button>
+    </form>
+  </div>
+
+  <!-- Change Password -->
+  <div class="card">
+    <h2 style="margin-bottom:14px;">Change Password</h2>
+    <form method="post">
+      <input type="hidden" name="action" value="password">
+      <label>Current Password</label>
+      <input type="password" name="current_password" required style="width:100%;margin-bottom:10px;">
+      <label>New Password</label>
+      <input type="password" name="new_password" required style="width:100%;margin-bottom:10px;">
+      <label>Confirm New Password</label>
+      <input type="password" name="confirm_password" required style="width:100%;margin-bottom:12px;">
+      <button class="btn" type="submit">Update Password</button>
+    </form>
+  </div>
+
+  <!-- Change Team Name -->
+  {% if team %}
+  <div class="card">
+    <h2 style="margin-bottom:14px;">Team Name</h2>
+    <form method="post">
+      <input type="hidden" name="action" value="team_name">
+      <label>Team Name</label>
+      <input type="text" name="team_name" value="{{ team.team_name }}" required style="width:100%;margin-bottom:12px;">
+      <button class="btn" type="submit">Update Team Name</button>
+    </form>
+  </div>
+  {% endif %}
+
+</div>
+{% endblock %}

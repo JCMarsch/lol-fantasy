@@ -816,6 +816,39 @@ def delete_user(user_id):
         conn.close()
 
 
+def update_username(user_id, new_username):
+    conn = get_db()
+    try:
+        conn.execute("UPDATE users SET username = ? WHERE id = ?", (new_username, user_id))
+        conn.commit()
+        return True, None
+    except Exception as e:
+        return False, str(e)
+    finally:
+        conn.close()
+
+
+def update_password(user_id, new_password_hash):
+    conn = get_db()
+    try:
+        conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (new_password_hash, user_id))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def update_team_name(fantasy_team_id, new_name):
+    conn = get_db()
+    try:
+        conn.execute("UPDATE fantasy_teams SET team_name = ? WHERE id = ?", (new_name, fantasy_team_id))
+        conn.commit()
+        return True, None
+    except Exception as e:
+        return False, str(e)
+    finally:
+        conn.close()
+
+
 def update_user_team(user_id, fantasy_team_id):
     conn = get_db()
     try:
