@@ -81,6 +81,24 @@ def logout():
     return redirect(url_for("login"))
 
 
+@app.route("/setup", methods=["GET", "POST"])
+def setup():
+    """One-time admin bootstrap — disabled once any user exists."""
+    if db.get_user_count() > 0:
+        flash("Setup already complete.")
+        return redirect(url_for("login"))
+    if request.method == "POST":
+        username = request.form["username"].strip()
+        password = request.form["password"]
+        if not username or not password:
+            flash("Username and password required.")
+        else:
+            db.create_user(username, generate_password_hash(password), is_admin=True)
+            flash("Admin account created — please log in.")
+            return redirect(url_for("login"))
+    return render_template("setup.html")
+
+
 # ── Pages ─────────────────────────────────────────────────────────────────────
 
 @app.route("/")

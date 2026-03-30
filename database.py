@@ -756,6 +756,13 @@ def create_user(username, password_hash, is_admin=False, fantasy_team_id=None):
         conn.close()
 
 
+def get_user_count():
+    conn = get_db()
+    count = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+    conn.close()
+    return count
+
+
 def get_user_by_username(username):
     conn = get_db()
     row = conn.execute(
