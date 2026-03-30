@@ -1210,6 +1210,21 @@ def admin_add_team():
     return redirect(url_for("admin"))
 
 
+@app.route("/admin/teams/<int:team_id>/rename", methods=["POST"])
+@admin_required
+def admin_rename_team(team_id):
+    new_name = request.form.get("team_name", "").strip()
+    if not new_name:
+        flash("Team name cannot be empty.")
+        return redirect(url_for("admin"))
+    ok, err = db.update_team_name(team_id, new_name)
+    if ok:
+        flash(f"Team renamed to '{new_name}'.")
+    else:
+        flash(f"Could not rename team: {err}")
+    return redirect(url_for("admin"))
+
+
 @app.route("/admin/teams/<int:team_id>/delete", methods=["POST"])
 @admin_required
 def admin_delete_team(team_id):
