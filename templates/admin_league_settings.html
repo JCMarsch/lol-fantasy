@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+{% block title %}League Settings — Admin{% endblock %}
+{% block content %}
+
+<div class="page-header">
+  <h2>League Settings</h2>
+  <div class="subtitle">Scoring weights, roster lock, waiver window</div>
+</div>
+
+<form method="post">
+
+  {# ── Scoring: Players ──────────────────────────────────────────────────── #}
+  <div class="card" style="margin-bottom:20px;">
+    <h2 style="margin-bottom:4px;">Player Scoring</h2>
+    <p style="color:var(--muted);font-size:0.82rem;margin-bottom:18px;">
+      Points awarded per stat per game. Negative values penalise.
+    </p>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:16px;">
+
+      <div>
+        <label>Kill <span style="color:var(--muted);font-weight:400;">pts each</span></label>
+        <input type="number" name="kill_pts" step="0.5" value="{{ settings.kill_pts }}" required>
+      </div>
+      <div>
+        <label>Death <span style="color:var(--muted);font-weight:400;">pts each</span></label>
+        <input type="number" name="death_pts" step="0.5" value="{{ settings.death_pts }}" required>
+      </div>
+      <div>
+        <label>Assist <span style="color:var(--muted);font-weight:400;">pts each</span></label>
+        <input type="number" name="assist_pts" step="0.5" value="{{ settings.assist_pts }}" required>
+      </div>
+      <div>
+        <label>CS per 10 <span style="color:var(--muted);font-weight:400;">pts per 10 CS</span></label>
+        <input type="number" name="cs_per_10_pts" step="0.1" value="{{ settings.cs_per_10_pts }}" required>
+      </div>
+      <div>
+        <label>Win bonus <span style="color:var(--muted);font-weight:400;">pts per game win</span></label>
+        <input type="number" name="win_bonus_pts" step="0.5" value="{{ settings.win_bonus_pts }}" required>
+      </div>
+
+    </div>
+  </div>
+
+  {# ── Scoring: Teams ────────────────────────────────────────────────────── #}
+  <div class="card" style="margin-bottom:20px;">
+    <h2 style="margin-bottom:4px;">Team Slot Scoring</h2>
+    <p style="color:var(--muted);font-size:0.82rem;margin-bottom:18px;">
+      Points for the pro team pick in the Team roster slot.
+    </p>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:16px;">
+
+      <div>
+        <label>Win bonus <span style="color:var(--muted);font-weight:400;">pts per game win</span></label>
+        <input type="number" name="team_win_pts" step="0.5" value="{{ settings.team_win_pts }}" required>
+      </div>
+      <div>
+        <label>Baron <span style="color:var(--muted);font-weight:400;">pts each</span></label>
+        <input type="number" name="baron_pts" step="0.5" value="{{ settings.baron_pts }}" required>
+      </div>
+      <div>
+        <label>Dragon <span style="color:var(--muted);font-weight:400;">pts each</span></label>
+        <input type="number" name="dragon_pts" step="0.5" value="{{ settings.dragon_pts }}" required>
+      </div>
+      <div>
+        <label>Clean sweep <span style="color:var(--muted);font-weight:400;">bonus for 3–0 series</span></label>
+        <input type="number" name="clean_sweep_pts" step="0.5" value="{{ settings.clean_sweep_pts }}" required>
+      </div>
+      <div>
+        <label>Perfect game <span style="color:var(--muted);font-weight:400;">bonus for 0-death game</span></label>
+        <input type="number" name="perfect_game_pts" step="0.5" value="{{ settings.perfect_game_pts }}" required>
+      </div>
+
+    </div>
+  </div>
+
+  {# ── Roster Lock ───────────────────────────────────────────────────────── #}
+  <div class="card" style="margin-bottom:20px;">
+    <h2 style="margin-bottom:4px;">Roster Lock</h2>
+    <p style="color:var(--muted);font-size:0.82rem;margin-bottom:18px;">
+      Waiver pickups and drops are blocked from the lock day/hour (UTC) through end of Sunday.
+    </p>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:16px;">
+
+      <div>
+        <label>Lock day</label>
+        <select name="lock_day">
+          {% set days = [("0","Monday"),("1","Tuesday"),("2","Wednesday"),("3","Thursday"),("4","Friday"),("5","Saturday"),("6","Sunday")] %}
+          {% for val, label in days %}
+          <option value="{{ val }}" {{ 'selected' if settings.lock_day == val }}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label>Lock hour (UTC) <span style="color:var(--muted);font-weight:400;">0–23</span></label>
+        <input type="number" name="lock_hour_utc" min="0" max="23" value="{{ settings.lock_hour_utc }}" required>
+      </div>
+
+    </div>
+  </div>
+
+  {# ── Waiver Window ─────────────────────────────────────────────────────── #}
+  <div class="card" style="margin-bottom:20px;">
+    <h2 style="margin-bottom:4px;">Waiver Window</h2>
+    <p style="color:var(--muted);font-size:0.82rem;margin-bottom:18px;">
+      How long a dropped player sits on waivers before claims are processed.
+    </p>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:16px;">
+      <div>
+        <label>Window <span style="color:var(--muted);font-weight:400;">hours</span></label>
+        <input type="number" name="waiver_window_hours" min="1" max="168" value="{{ settings.waiver_window_hours }}" required>
+      </div>
+    </div>
+  </div>
+
+  {# ── Season ────────────────────────────────────────────────────────────── #}
+  <div class="card" style="margin-bottom:28px;">
+    <h2 style="margin-bottom:4px;">Season</h2>
+    <p style="color:var(--muted);font-size:0.82rem;margin-bottom:18px;">
+      Start date is informational — used for display and schedule generation context.
+    </p>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:16px;">
+      <div>
+        <label>Season start date</label>
+        <input type="date" name="season_start_date" value="{{ settings.season_start_date }}">
+      </div>
+    </div>
+  </div>
+
+  {# ── Actions ───────────────────────────────────────────────────────────── #}
+  <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
+    <button class="btn" type="submit" name="action" value="save">Save Settings</button>
+    <button class="btn" type="submit" name="recalculate" value="1"
+            style="background:#1a2a1a;color:var(--green);border:1px solid var(--green);"
+            onclick="return confirm('Recalculate all historical scores with the new weights?')">
+      Save &amp; Recalculate All Scores
+    </button>
+    <a href="{{ url_for('admin') }}" style="color:var(--muted);font-size:0.88rem;margin-left:4px;">
+      ← Back to Admin
+    </a>
+  </div>
+
+</form>
+
+{% endblock %}

@@ -228,6 +228,13 @@ def init_db():
         )
     """)
 
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS league_settings (
+            key   TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        )
+    """)
+
     # Migration: draft_queue — add team_pick column, make player_id nullable
     dq_cols = [r[1] for r in c.execute("PRAGMA table_info(draft_queue)").fetchall()]
     if "team_pick" not in dq_cols:
@@ -582,6 +589,53 @@ def get_all_team_logos():
     rows = conn.execute("SELECT team_name, logo_url FROM team_logos").fetchall()
     conn.close()
     return {r["team_name"]: r["logo_url"] for r in rows}
+
+
+# ── League Settings ───────────────────────────────────────────────────────────
+
+_LEAGUE_SETTINGS_DEFAULTS = {
+    # Player scoring
+    "kill_pts":            "3.0",
+    "death_pts":           "-1.0",
+    "assist_pts":          "1.5",
+    "cs_per_10_pts":       "0.5",
+    "win_bonus_pts":       "2.0",
+    # Team scoring
+    "team_win_pts":        "5.0",
+    "baron_pts":           "1.0",
+    "dragon_pts":          "1.0",
+    "clean_sweep_pts":     "3.0",
+    "perfect_game_pts":    "5.0",
+    # Roster lock (0=Mon … 6=Sun)
+    "lock_day":            "1",
+    "lock_hour_utc":       "18",
+    # Waiver window
+    "waiver_window_hours": "24",
+    # Season
+    "season_start_date":   "",
+}
+
+
+def get_league_settings() -> dict:
+    """Returns all league settings merged with defaults."""
+    conn = get_db()
+    rows = conn.execute("SELECT key, value FROM league_settings").fetchall()
+    conn.close()
+    result = _LEAGUE_SETTINGS_DEFAULTS.copy()
+    result.update({r["key"]: r["value"] for r in rows})
+    return result
+
+
+def set_league_settings(settings: dict):
+    """Bulk-upsert league settings."""
+    conn = get_db()
+    for key, value in settings.items():
+        conn.execute(
+            "INSERT OR REPLACE INTO league_settings (key, value) VALUES (?, ?)",
+            (key, str(value)),
+        )
+    conn.commit()
+    conn.close()
 
 
 def clear_draft_picks():

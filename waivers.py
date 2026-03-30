@@ -45,7 +45,8 @@ def drop_player(fantasy_team_id, player_id):
         return False, "Team slot picks cannot be waiver-dropped. Use the draft page."
 
     now = _now_utc()
-    expires = now + timedelta(hours=24)
+    window = int(db.get_league_settings().get("waiver_window_hours", 24))
+    expires = now + timedelta(hours=window)
 
     db.null_roster_slot(fantasy_team_id, slot)
     db.insert_waiver(player_id, fantasy_team_id, now.isoformat(), expires.isoformat())
@@ -285,7 +286,8 @@ def _try_execute_claim(claim, conn, now):
             (team_id, drop_slot),
         )
         # Add dropped player to waivers
-        expires = (now + timedelta(hours=24)).isoformat()
+        _window = int(db.get_league_settings().get("waiver_window_hours", 24))
+        expires = (now + timedelta(hours=_window)).isoformat()
         conn.execute(
             """
             INSERT INTO waivers (player_id, dropped_by_team_id, date_dropped, expires_at, status)

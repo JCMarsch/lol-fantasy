@@ -22,6 +22,35 @@ TEAM_WEIGHTS = {
 }
 
 
+# ── Weight override ───────────────────────────────────────────────────────────
+
+def apply_weights(settings: dict):
+    """
+    Update module-level weight dicts in-place from a league_settings dict.
+    Call at startup and after any settings save so all callers see new values.
+    """
+    _pw_map = {
+        "kill_pts": "kill", "death_pts": "death", "assist_pts": "assist",
+        "cs_per_10_pts": "cs_per_10", "win_bonus_pts": "win_bonus",
+    }
+    _tw_map = {
+        "team_win_pts": "win_bonus", "baron_pts": "baron", "dragon_pts": "dragon",
+        "clean_sweep_pts": "clean_sweep", "perfect_game_pts": "perfect_game",
+    }
+    for db_key, wk in _pw_map.items():
+        if db_key in settings:
+            try:
+                PLAYER_WEIGHTS[wk] = float(settings[db_key])
+            except (ValueError, TypeError):
+                pass
+    for db_key, wk in _tw_map.items():
+        if db_key in settings:
+            try:
+                TEAM_WEIGHTS[wk] = float(settings[db_key])
+            except (ValueError, TypeError):
+                pass
+
+
 # ── Per-game calculators ───────────────────────────────────────────────────────
 
 def calc_player_points(kills, deaths, assists, cs, win):

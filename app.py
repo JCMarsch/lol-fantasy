@@ -8,6 +8,7 @@ import os
 
 import database as db
 import fetcher
+import scoring as scoring_module
 import draft as draft_manager
 import waivers as waiver_wire
 import matchups as matchup_engine
@@ -15,12 +16,14 @@ import trades as trade_engine
 import notifications as notif
 from scheduler import start_scheduler, recalculate_scores_for_date
 from auth import login_required, admin_required, get_current_user, is_team_owner
-from scoring import calc_player_points, calculate_form
+from scoring import calc_player_points, calculate_form, calculate_scores
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "change-me-before-sharing")
 
 db.init_db()
+# Apply any saved scoring weight overrides from DB
+scoring_module.apply_weights(db.get_league_settings())
 start_scheduler(app)
 
 SLOTS = ["Top", "Jungle", "Mid", "ADC", "Support", "Flex", "Team"]
@@ -61,14 +64,17 @@ def _champ_key(name: str) -> str:
 
 def is_roster_locked():
     """
-    Roster is locked from Tuesday 18:00 UTC through end of Sunday.
-    This covers the LoL game window (Wed–Sun) plus a 6-hour buffer on Tuesday.
+    Roster is locked from the configured lock day/hour (UTC) through end of Sunday.
+    Defaults: Tuesday 18:00 UTC (covers Wed–Sun game window + buffer).
     Returns True when transactions (waivers/drops/pickups) are blocked.
     """
-    now = datetime.now(timezone.utc)
-    dow  = now.weekday()   # 0=Mon 1=Tue 2=Wed 3=Thu 4=Fri 5=Sat 6=Sun
+    settings  = db.get_league_settings()
+    lock_day  = int(settings.get("lock_day", 1))       # 0=Mon … 6=Sun
+    lock_hour = int(settings.get("lock_hour_utc", 18))
+    now  = datetime.now(timezone.utc)
+    dow  = now.weekday()
     hour = now.hour
-    return (dow == 1 and hour >= 18) or (2 <= dow <= 6)
+    return (dow == lock_day and hour >= lock_hour) or (lock_day < dow <= 6)
 
 
 @app.context_processor
@@ -1120,6 +1126,47 @@ def admin():
     return render_template("admin.html",
                            users=db.get_all_users(),
                            fantasy_teams=db.get_all_fantasy_teams())
+
+
+@app.route("/admin/league-settings", methods=["GET", "POST"])
+@admin_required
+def admin_league_settings():
+    if request.method == "POST":
+        f = request.form
+        settings = {
+            "kill_pts":            f.get("kill_pts", "3.0"),
+            "death_pts":           f.get("death_pts", "-1.0"),
+            "assist_pts":          f.get("assist_pts", "1.5"),
+            "cs_per_10_pts":       f.get("cs_per_10_pts", "0.5"),
+            "win_bonus_pts":       f.get("win_bonus_pts", "2.0"),
+            "team_win_pts":        f.get("team_win_pts", "5.0"),
+            "baron_pts":           f.get("baron_pts", "1.0"),
+            "dragon_pts":          f.get("dragon_pts", "1.0"),
+            "clean_sweep_pts":     f.get("clean_sweep_pts", "3.0"),
+            "perfect_game_pts":    f.get("perfect_game_pts", "5.0"),
+            "lock_day":            f.get("lock_day", "1"),
+            "lock_hour_utc":       f.get("lock_hour_utc", "18"),
+            "waiver_window_hours": f.get("waiver_window_hours", "24"),
+            "season_start_date":   f.get("season_start_date", ""),
+        }
+        db.set_league_settings(settings)
+        scoring_module.apply_weights(settings)
+
+        if f.get("recalculate"):
+            conn = db.get_db()
+            dates = [r["date"] for r in conn.execute(
+                "SELECT DISTINCT date FROM game_results ORDER BY date"
+            ).fetchall()]
+            conn.close()
+            for d in dates:
+                calculate_scores(d)
+            flash(f"Settings saved and scores recalculated across {len(dates)} date(s).")
+        else:
+            flash("League settings saved.")
+        return redirect(url_for("admin_league_settings"))
+
+    settings = db.get_league_settings()
+    return render_template("admin_league_settings.html", settings=settings)
 
 
 @app.route("/admin/refresh", methods=["POST"])
