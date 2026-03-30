@@ -71,10 +71,9 @@
       {% for g in game_log %}
       <tr>
         <td style="padding:6px 8px;">
-          {% if g.champion %}
-          {% set champ_key = g.champion | replace("'", "") | replace(" ", "") | replace(".", "") | replace("&", "") %}
-          <img src="https://ddragon.leagueoflegends.com/cdn/15.7.1/img/champion/{{ champ_key }}.png"
-               alt="{{ g.champion }}" width="28" height="28"
+          {% if g.champion_key %}
+          <img src="https://ddragon.leagueoflegends.com/cdn/{{ ddragon_version }}/img/champion/{{ g.champion_key }}.png"
+               alt="{{ g.champion_key }}" width="28" height="28"
                style="border-radius:4px;display:block;"
                onerror="this.style.display='none'"
                title="{{ g.champion }}">

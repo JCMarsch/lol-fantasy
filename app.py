@@ -25,6 +25,39 @@ start_scheduler(app)
 
 SLOTS = ["Top", "Jungle", "Mid", "ADC", "Support", "Flex", "Team"]
 
+# ── Data Dragon champion icon helpers ────────────────────────────────────────
+# Fetch the latest patch version once at startup; fall back to a known 2026 version.
+_DDRAGON_VERSION = "26.6.1"
+try:
+    import requests as _req_dd
+    _dd = _req_dd.get(
+        "https://ddragon.leagueoflegends.com/api/versions.json", timeout=5
+    )
+    if _dd.ok:
+        _DDRAGON_VERSION = _dd.json()[0]
+except Exception:
+    pass
+
+# Champions whose Data Dragon image key differs from plain name-normalisation
+_CHAMP_ALIASES: dict = {
+    "Nunu & Willump":  "Nunu",
+    "Nunu&Willump":    "Nunu",
+    "Wukong":          "MonkeyKing",
+    "Renata Glasc":    "Renata",
+    "RenataGlasc":     "Renata",
+    "Fiddlesticks":    "FiddleSticks",
+}
+
+
+def _champ_key(name: str) -> str:
+    """Return the Data Dragon image-filename key for a champion name."""
+    if not name:
+        return ""
+    if name in _CHAMP_ALIASES:
+        return _CHAMP_ALIASES[name]
+    key = name.replace("'", "").replace(" ", "").replace(".", "").replace("&", "")
+    return _CHAMP_ALIASES.get(key, key)
+
 
 def is_roster_locked():
     """
@@ -47,7 +80,7 @@ def inject_globals():
     state = draft_manager.load_state()
     draft_complete = bool(state and state.get("complete"))
     team_logos = db.get_all_team_logos()
-    return {"unread_notifications": count, "draft_complete": draft_complete, "team_logos": team_logos}
+    return {"unread_notifications": count, "draft_complete": draft_complete, "team_logos": team_logos, "ddragon_version": _DDRAGON_VERSION}
 
 
 def _week_range():
@@ -252,10 +285,15 @@ def player_detail(player_name):
             "fantasy_points":     pts,
             "opponent_name":      g["opponent_name"] or "",
             "series_game_number": g["series_game_number"] or 1,
+            "game_id":            g["game_id"] or "",
             "champion":           g["champion"] or "",
+            "champion_key":       _champ_key(g["champion"] or ""),
         })
 
-    # Compute running series score (e.g. "1–1") for each game
+    # Compute running series score (e.g. "1–1") for each game.
+    # Sort each series group by game_id (OE gameids are sequentially assigned,
+    # so lexicographic sort = chronological order), then override
+    # series_game_number with the position in that sorted list.
     series_groups: dict = {}
     for g in game_log:
         key = (g["date"], g["opponent_name"])
@@ -263,8 +301,9 @@ def player_detail(player_name):
 
     for g in game_log:
         key = (g["date"], g["opponent_name"])
-        group = sorted(series_groups[key], key=lambda x: x["series_game_number"])
+        group = sorted(series_groups[key], key=lambda x: x["game_id"])
         idx = next(i for i, x in enumerate(group) if x is g)
+        g["series_game_number"] = idx + 1   # recompute from game_id order
         wins   = sum(1 for x in group[:idx + 1] if x["win"])
         losses = sum(1 for x in group[:idx + 1] if not x["win"])
         g["series_score"] = f"{wins}–{losses}"

@@ -746,7 +746,7 @@ def get_player_game_log(player_name):
         """
         SELECT * FROM game_results
         WHERE player_name = ? AND player_name != team_name
-        ORDER BY date DESC, series_game_number ASC
+        ORDER BY date DESC, game_id ASC
         """,
         (player_name,),
     ).fetchall()
@@ -765,11 +765,11 @@ def get_pro_team_series(team_name):
     conn = get_db()
     rows = conn.execute(
         """
-        SELECT date, opponent_name, series_game_number, win, barons, dragons
+        SELECT date, opponent_name, series_game_number, win, barons, dragons, game_id
         FROM game_results
         WHERE team_name = ? AND player_name = team_name
           AND opponent_name IS NOT NULL AND opponent_name != ''
-        ORDER BY date DESC, series_game_number ASC
+        ORDER BY date DESC, game_id ASC
         """,
         (team_name,),
     ).fetchall()
@@ -790,7 +790,7 @@ def get_pro_team_series(team_name):
             })
         s = series[idx_map[key]]
         s["games"].append({
-            "game_number": r["series_game_number"],
+            "game_number": len(s["games"]) + 1,   # position in arrival order (already sorted by game_id ASC)
             "win":         bool(r["win"]),
             "barons":      r["barons"],
             "dragons":     r["dragons"],
