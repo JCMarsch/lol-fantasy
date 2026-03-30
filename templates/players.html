@@ -27,11 +27,12 @@
 
 <style>
   .player-avatar {
-    width: 112px; height: 112px; border-radius: 50%;
+    width: 72px; height: 72px; border-radius: 50%;
     display: inline-flex; align-items: center; justify-content: center;
-    font-size: 2rem; font-weight: 700; color: #fff; flex-shrink: 0;
+    font-size: 1.4rem; font-weight: 700; color: #fff; flex-shrink: 0;
     border: 2px solid var(--border); object-fit: cover; vertical-align: middle;
   }
+  .player-name-cell { display: flex; align-items: center; gap: 12px; }
   .team-dot {
     display: inline-block; width: 8px; height: 8px;
     border-radius: 50%; margin-right: 5px; vertical-align: middle;
@@ -97,19 +98,18 @@
 <table>
   <thead>
     <tr>
-      <th style="width:44px;"></th>
-      <th class="sortable" data-col="1" data-type="text">Player</th>
-      <th class="sortable" data-col="2" data-type="text">Pro Team</th>
-      <th class="sortable" data-col="3" data-type="text">Role</th>
-      <th class="sortable" data-col="4" data-type="text">Fantasy Team</th>
-      <th class="sortable" data-col="5" data-type="number" title="Games played">G</th>
-      <th class="sortable" data-col="6" data-type="number" title="Average kills">K</th>
-      <th class="sortable" data-col="7" data-type="number" title="Average deaths">D</th>
-      <th class="sortable" data-col="8" data-type="number" title="Average assists">A</th>
-      <th class="sortable" data-col="9" data-type="number" title="Average CS">CS</th>
-      <th class="sortable" data-col="10" data-type="number" title="Win rate %">W%</th>
-      <th class="sortable" data-col="11" data-type="number" title="Fantasy points per game">Pts/G</th>
-      <th class="sortable" data-col="12" data-type="number" title="Total fantasy points">Total Pts</th>
+      <th class="sortable" data-col="0" data-type="text">Player</th>
+      <th class="sortable" data-col="1" data-type="text">Team</th>
+      <th class="sortable" data-col="2" data-type="text">Role</th>
+      <th class="sortable" data-col="3" data-type="text">Fantasy Team</th>
+      <th class="sortable" data-col="4" data-type="number" title="Games played">G</th>
+      <th class="sortable" data-col="5" data-type="number" title="Average kills">K</th>
+      <th class="sortable" data-col="6" data-type="number" title="Average deaths">D</th>
+      <th class="sortable" data-col="7" data-type="number" title="Average assists">A</th>
+      <th class="sortable" data-col="8" data-type="number" title="Average CS">CS</th>
+      <th class="sortable" data-col="9" data-type="number" title="Win rate %">W%</th>
+      <th class="sortable" data-col="10" data-type="number" title="Fantasy points per game">Pts/G</th>
+      <th class="sortable" data-col="11" data-type="number" title="Total fantasy points">Total Pts</th>
     </tr>
   </thead>
   <tbody>
@@ -117,32 +117,27 @@
     {% set avatar_color = role_colors.get(p.role, '#555') %}
     {% set dot_color = team_colors.get(p.team_name, '#555') %}
     <tr>
-      {# Avatar #}
-      <td style="padding:8px;">
-        {% if p.image_url %}
-        <img src="{{ p.image_url }}" class="player-avatar"
-             onerror="this.onerror=null;this.style.display='none';this.nextElementSibling.style.display='inline-flex';">
-        <div class="player-avatar" style="display:none;background:{{ avatar_color }};">
-          {{ p.player_name[0] }}
+      {# Avatar + name combined #}
+      <td style="padding:8px 14px;">
+        <div class="player-name-cell">
+          {% if p.image_url %}
+          <img src="{{ p.image_url }}" class="player-avatar"
+               onerror="this.onerror=null;this.style.display='none';this.nextElementSibling.style.display='inline-flex';">
+          <div class="player-avatar" style="display:none;background:{{ avatar_color }};">{{ p.player_name[0] }}</div>
+          {% else %}
+          <div class="player-avatar" style="background:{{ avatar_color }};">{{ p.player_name[0] }}</div>
+          {% endif %}
+          <div>
+            <a href="{{ url_for('player_detail', player_name=p.player_name) }}"
+               style="color:var(--text);text-decoration:none;font-weight:600;font-size:1rem;">{{ p.player_name }}</a>
+            {% set cc = region_cc.get(p.region, '') %}
+            {% if cc %}
+            <img src="https://flagcdn.com/20x15/{{ cc }}.png"
+                 width="20" height="15" alt="{{ p.region }}" title="{{ p.region }}"
+                 style="margin-left:6px;vertical-align:middle;border-radius:1px;">
+            {% endif %}
+          </div>
         </div>
-        {% else %}
-        <div class="player-avatar" style="background:{{ avatar_color }};">
-          {{ p.player_name[0] }}
-        </div>
-        {% endif %}
-      </td>
-
-      {# Name + region flag #}
-      <td>
-        <a href="{{ url_for('player_detail', player_name=p.player_name) }}"
-           style="color:var(--text);text-decoration:none;font-weight:500;">{{ p.player_name }}</a>
-        {% set cc = region_cc.get(p.region, '') %}
-        {% if cc %}
-        <img src="https://flagcdn.com/20x15/{{ cc }}.png"
-             width="20" height="15" alt="{{ p.region }}"
-             title="{{ p.region }}"
-             style="margin-left:5px;vertical-align:middle;border-radius:1px;">
-        {% endif %}
       </td>
 
       {# Pro team — logo only, name on hover #}
