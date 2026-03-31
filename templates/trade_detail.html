@@ -31,7 +31,7 @@
       {% if p.direction == 'offered' %}
       <div style="padding:6px 0;border-bottom:1px solid #1e2736;display:flex;align-items:center;gap:8px;">
         <span class="badge role-{{ p.role }}">{{ p.role }}</span>
-        <span>{{ p.player_name }}</span>
+        <span>{{ p.display_name }}</span>
       </div>
       {% endif %}
       {% endfor %}
@@ -49,7 +49,7 @@
       {% if p.direction == 'requested' %}
       <div style="padding:6px 0;border-bottom:1px solid #1e2736;display:flex;align-items:center;gap:8px;">
         <span class="badge role-{{ p.role }}">{{ p.role }}</span>
-        <span>{{ p.player_name }}</span>
+        <span>{{ p.display_name }}</span>
       </div>
       {% endif %}
       {% endfor %}

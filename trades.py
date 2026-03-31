@@ -24,15 +24,20 @@ def _now():
 
 # ── Offer ─────────────────────────────────────────────────────────────────────
 
-def offer_trade(offering_team_id, receiving_team_id, offered_ids, requested_ids):
+def offer_trade(offering_team_id, receiving_team_id, offered_ids, requested_ids,
+                offered_team_pick=None, requested_team_pick=None):
     """
     Submit a trade offer.
-    offered_ids   — player_ids the offering team is giving up
-    requested_ids — player_ids the offering team wants from the other team
+    offered_ids        — player_ids the offering team is giving up
+    requested_ids      — player_ids the offering team wants from the other team
+    offered_team_pick  — pro team name being offered (optional)
+    requested_team_pick — pro team name being requested (optional)
     Returns (success, error_msg).
     """
-    if not offered_ids or not requested_ids:
-        return False, "Must include at least one player on each side."
+    if not offered_ids and not offered_team_pick:
+        return False, "Must include at least one player or team pick on each side."
+    if not requested_ids and not requested_team_pick:
+        return False, "Must include at least one player or team pick on each side."
     if offering_team_id == receiving_team_id:
         return False, "Cannot trade with yourself."
 
@@ -48,17 +53,33 @@ def offer_trade(offering_team_id, receiving_team_id, offered_ids, requested_ids)
         if pid not in receiving_roster:
             return False, "One or more requested players are not on the other team's roster."
 
+    # Verify team picks belong to the correct teams
+    if offered_team_pick:
+        if db.get_roster_team_slot(offering_team_id) != offered_team_pick:
+            return False, f"Your Team slot does not have {offered_team_pick}."
+    if requested_team_pick:
+        if db.get_roster_team_slot(receiving_team_id) != requested_team_pick:
+            return False, f"The other team's Team slot does not have {requested_team_pick}."
+
     now = _now().isoformat()
     trade_id = db.insert_trade(offering_team_id, receiving_team_id, now)
     for pid in offered_ids:
         db.insert_trade_player(trade_id, pid, "offered")
     for pid in requested_ids:
         db.insert_trade_player(trade_id, pid, "requested")
+    if offered_team_pick:
+        db.insert_trade_player(trade_id, None, "offered", team_pick=offered_team_pick)
+    if requested_team_pick:
+        db.insert_trade_player(trade_id, None, "requested", team_pick=requested_team_pick)
 
     # Notify receiving team
     offering_team = db.get_fantasy_team(offering_team_id)
     player_names  = [db.get_player_by_id(pid)["player_name"] for pid in offered_ids]
+    if offered_team_pick:
+        player_names.append(offered_team_pick)
     wanted_names  = [db.get_player_by_id(pid)["player_name"] for pid in requested_ids]
+    if requested_team_pick:
+        wanted_names.append(requested_team_pick)
     msg = (
         f"New trade offer from {offering_team['team_name']}: "
         f"they offer {', '.join(player_names)} for "
@@ -181,28 +202,40 @@ def _check_roster_after_trade(team_id, leaving_players, arriving_players):
     Returns (True, None) or (False, error).
     """
     slot_map = db.get_roster_player_slots(team_id)  # {slot: player_id}
+    slot_map["Team"] = db.get_roster_team_slot(team_id)  # add Team slot
 
-    # Remove leaving players
-    leaving_ids = {p["player_id"] for p in leaving_players}
+    # Remove leaving items
+    leaving_ids = {p["player_id"] for p in leaving_players if not p.get("team_pick")}
+    leaving_teams = {p["team_pick"] for p in leaving_players if p.get("team_pick")}
     for slot, pid in list(slot_map.items()):
-        if pid in leaving_ids:
+        if slot == "Team":
+            if slot_map["Team"] in leaving_teams:
+                slot_map["Team"] = None
+        elif pid in leaving_ids:
             slot_map[slot] = None
 
-    # Assign arriving players greedily
+    # Assign arriving items greedily
     for p in arriving_players:
-        role = p["role"]
-        placed = False
-        # Try role-specific slot first
-        if slot_map.get(role) is None:
-            slot_map[role] = p["player_id"]
-            placed = True
-        # Try Flex slot
-        elif slot_map.get("Flex") is None:
-            slot_map["Flex"] = p["player_id"]
-            placed = True
-        if not placed:
-            return False, (f"No valid slot for {p['player_name']} ({role}) — "
-                           f"both {role} and Flex are occupied after trade.")
+        if p.get("team_pick"):
+            # Team pick always goes to Team slot
+            if slot_map.get("Team") is not None:
+                return False, (f"Cannot receive {p['team_pick']} — "
+                               f"Team slot is occupied after trade.")
+            slot_map["Team"] = p["team_pick"]
+        else:
+            role = p["role"]
+            placed = False
+            # Try role-specific slot first
+            if slot_map.get(role) is None:
+                slot_map[role] = p["player_id"]
+                placed = True
+            # Try Flex slot
+            elif slot_map.get("Flex") is None:
+                slot_map["Flex"] = p["player_id"]
+                placed = True
+            if not placed:
+                return False, (f"No valid slot for {p['display_name']} ({role}) — "
+                               f"both {role} and Flex are occupied after trade.")
 
     return True, None
 
@@ -247,20 +280,27 @@ def _execute_trade(trade_id):
 
 
 def _apply_roster_swap(team_id, leaving_players, arriving_players):
-    """Remove leaving players, assign arriving players to best available slots."""
+    """Remove leaving players/teams, assign arriving items to best available slots."""
     slot_map = db.get_roster_player_slots(team_id)
 
-    leaving_ids = {p["player_id"] for p in leaving_players}
+    leaving_ids   = {p["player_id"] for p in leaving_players if not p.get("team_pick")}
+    leaving_teams = {p["team_pick"]  for p in leaving_players if p.get("team_pick")}
+
     for slot, pid in list(slot_map.items()):
         if pid in leaving_ids:
             db.null_roster_slot(team_id, slot)
             slot_map[slot] = None
+    if leaving_teams:
+        db.null_roster_slot(team_id, "Team")
 
     for p in arriving_players:
-        role = p["role"]
-        if slot_map.get(role) is None:
-            db.set_roster_slot_player(team_id, role, p["player_id"])
-            slot_map[role] = p["player_id"]
-        elif slot_map.get("Flex") is None:
-            db.set_roster_slot_player(team_id, "Flex", p["player_id"])
-            slot_map["Flex"] = p["player_id"]
+        if p.get("team_pick"):
+            db.set_roster_slot_team_pick(team_id, p["team_pick"])
+        else:
+            role = p["role"]
+            if slot_map.get(role) is None:
+                db.set_roster_slot_player(team_id, role, p["player_id"])
+                slot_map[role] = p["player_id"]
+            elif slot_map.get("Flex") is None:
+                db.set_roster_slot_player(team_id, "Flex", p["player_id"])
+                slot_map["Flex"] = p["player_id"]

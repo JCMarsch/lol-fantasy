@@ -103,6 +103,14 @@
                   style="background:#2a1a1a;color:var(--red);border:1px solid var(--red);"
                   onclick="return confirm('Drop {{ pick }}?')">Drop</button>
         </form>
+        {% elif can_edit and pick and row.slot == 'Team' %}
+        <form method="post" action="{{ url_for('waiver_drop') }}" style="margin:0;">
+          <input type="hidden" name="drop_type" value="team">
+          <input type="hidden" name="team_id" value="{{ team.id }}">
+          <button class="btn btn-sm" type="submit"
+                  style="background:#2a1a1a;color:var(--red);border:1px solid var(--red);"
+                  onclick="return confirm('Drop {{ pick }} to waivers?')">Drop</button>
+        </form>
         {% endif %}
       </div>
     </div>

@@ -275,6 +275,71 @@ def init_db():
     if "champion" not in gr_cols:
         c.execute("ALTER TABLE game_results ADD COLUMN champion TEXT DEFAULT ''")
 
+    # Migration: trade_players — add team_pick, make player_id nullable
+    tp_cols = [r[1] for r in c.execute("PRAGMA table_info(trade_players)").fetchall()]
+    if "team_pick" not in tp_cols:
+        c.execute("ALTER TABLE trade_players RENAME TO trade_players_old")
+        c.execute("""
+            CREATE TABLE trade_players (
+                id        INTEGER PRIMARY KEY AUTOINCREMENT,
+                trade_id  INTEGER NOT NULL REFERENCES trades(id),
+                player_id INTEGER REFERENCES players(id),
+                team_pick TEXT,
+                direction TEXT NOT NULL
+            )
+        """)
+        c.execute(
+            "INSERT INTO trade_players (id, trade_id, player_id, direction) "
+            "SELECT id, trade_id, player_id, direction FROM trade_players_old"
+        )
+        c.execute("DROP TABLE trade_players_old")
+
+    # Migration: waivers — add team_pick, make player_id nullable
+    wv_cols = [r[1] for r in c.execute("PRAGMA table_info(waivers)").fetchall()]
+    if "team_pick" not in wv_cols:
+        c.execute("ALTER TABLE waivers RENAME TO waivers_old")
+        c.execute("""
+            CREATE TABLE waivers (
+                id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+                player_id          INTEGER REFERENCES players(id),
+                team_pick          TEXT,
+                dropped_by_team_id INTEGER NOT NULL REFERENCES fantasy_teams(id),
+                date_dropped       TEXT NOT NULL,
+                expires_at         TEXT NOT NULL,
+                status             TEXT NOT NULL DEFAULT 'pending'
+            )
+        """)
+        c.execute(
+            "INSERT INTO waivers (id, player_id, dropped_by_team_id, date_dropped, expires_at, status) "
+            "SELECT id, player_id, dropped_by_team_id, date_dropped, expires_at, status FROM waivers_old"
+        )
+        c.execute("DROP TABLE waivers_old")
+
+    # Migration: waiver_claims — add team_pick + drop_team_pick, make player_id nullable
+    wc_cols = [r[1] for r in c.execute("PRAGMA table_info(waiver_claims)").fetchall()]
+    if "team_pick" not in wc_cols:
+        c.execute("ALTER TABLE waiver_claims RENAME TO waiver_claims_old")
+        c.execute("""
+            CREATE TABLE waiver_claims (
+                id               INTEGER PRIMARY KEY AUTOINCREMENT,
+                player_id        INTEGER REFERENCES players(id),
+                team_pick        TEXT,
+                claiming_team_id INTEGER NOT NULL REFERENCES fantasy_teams(id),
+                target_slot      TEXT NOT NULL,
+                drop_player_id   INTEGER REFERENCES players(id),
+                drop_team_pick   TEXT,
+                submitted_at     TEXT NOT NULL,
+                status           TEXT NOT NULL DEFAULT 'pending'
+            )
+        """)
+        c.execute(
+            "INSERT INTO waiver_claims (id, player_id, claiming_team_id, target_slot, "
+            "drop_player_id, submitted_at, status) "
+            "SELECT id, player_id, claiming_team_id, target_slot, "
+            "drop_player_id, submitted_at, status FROM waiver_claims_old"
+        )
+        c.execute("DROP TABLE waiver_claims_old")
+
     conn.commit()
     conn.close()
 
@@ -992,11 +1057,11 @@ def get_roster_slot_for_player(fantasy_team_id, player_id):
 
 
 def null_roster_slot(fantasy_team_id, slot):
-    """Set player_id = NULL for a slot (leaves the row so slot still exists)."""
+    """Set player_id = NULL (and team_pick = NULL for Team slot) for a slot."""
     conn = get_db()
     try:
         conn.execute(
-            "UPDATE draft_picks SET player_id = NULL WHERE fantasy_team_id = ? AND slot = ?",
+            "UPDATE draft_picks SET player_id = NULL, team_pick = NULL WHERE fantasy_team_id = ? AND slot = ?",
             (fantasy_team_id, slot),
         )
         conn.commit()
@@ -1034,15 +1099,15 @@ def get_roster_player_slots(fantasy_team_id):
 
 # ── Waivers ───────────────────────────────────────────────────────────────────
 
-def insert_waiver(player_id, dropped_by_team_id, date_dropped, expires_at):
+def insert_waiver(player_id, dropped_by_team_id, date_dropped, expires_at, team_pick=None):
     conn = get_db()
     try:
         conn.execute(
             """
-            INSERT INTO waivers (player_id, dropped_by_team_id, date_dropped, expires_at, status)
-            VALUES (?, ?, ?, ?, 'pending')
+            INSERT INTO waivers (player_id, team_pick, dropped_by_team_id, date_dropped, expires_at, status)
+            VALUES (?, ?, ?, ?, ?, 'pending')
             """,
-            (player_id, dropped_by_team_id, date_dropped, expires_at),
+            (player_id, team_pick, dropped_by_team_id, date_dropped, expires_at),
         )
         conn.commit()
     finally:
@@ -1050,15 +1115,15 @@ def insert_waiver(player_id, dropped_by_team_id, date_dropped, expires_at):
 
 
 def get_active_waivers():
-    """All pending waivers with player + dropping team info, soonest expiry first."""
+    """All pending waivers (players and team picks) with dropping team info, soonest expiry first."""
     conn = get_db()
     rows = conn.execute(
         """
-        SELECT w.id, w.player_id, w.expires_at,
+        SELECT w.id, w.player_id, w.team_pick, w.expires_at,
                p.player_name, p.team_name AS pro_team, p.role,
                ft.team_name AS dropped_by_team_name, ft.id AS dropped_by_team_id
         FROM waivers w
-        JOIN players p  ON w.player_id = p.id
+        LEFT JOIN players p  ON w.player_id = p.id
         JOIN fantasy_teams ft ON w.dropped_by_team_id = ft.id
         WHERE w.status = 'pending'
         ORDER BY w.expires_at ASC
@@ -1075,10 +1140,11 @@ def get_expired_pending_waivers():
     conn = get_db()
     rows = conn.execute(
         """
-        SELECT w.id as waiver_id, w.player_id,
-               p.player_name, p.role
+        SELECT w.id as waiver_id, w.player_id, w.team_pick,
+               p.player_name, p.role,
+               COALESCE(p.player_name, w.team_pick) AS display_name
         FROM waivers w
-        JOIN players p ON w.player_id = p.id
+        LEFT JOIN players p ON w.player_id = p.id
         WHERE w.status = 'pending' AND w.expires_at <= ?
         """,
         (now,),
@@ -1128,16 +1194,19 @@ def is_player_on_active_waiver(player_id):
 
 # ── Waiver Claims ─────────────────────────────────────────────────────────────
 
-def insert_waiver_claim(player_id, claiming_team_id, target_slot, drop_player_id, submitted_at):
+def insert_waiver_claim(player_id, claiming_team_id, target_slot, drop_player_id, submitted_at,
+                        team_pick=None, drop_team_pick=None):
     conn = get_db()
     try:
         conn.execute(
             """
             INSERT INTO waiver_claims
-                (player_id, claiming_team_id, target_slot, drop_player_id, submitted_at, status)
-            VALUES (?, ?, ?, ?, ?, 'pending')
+                (player_id, team_pick, claiming_team_id, target_slot, drop_player_id,
+                 drop_team_pick, submitted_at, status)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')
             """,
-            (player_id, claiming_team_id, target_slot, drop_player_id, submitted_at),
+            (player_id, team_pick, claiming_team_id, target_slot, drop_player_id,
+             drop_team_pick, submitted_at),
         )
         conn.commit()
     finally:
@@ -1154,16 +1223,39 @@ def has_pending_claim(claiming_team_id, player_id):
     return row is not None
 
 
+def has_pending_team_claim(claiming_team_id, team_pick):
+    conn = get_db()
+    row = conn.execute(
+        "SELECT id FROM waiver_claims WHERE claiming_team_id = ? AND team_pick = ? AND status = 'pending'",
+        (claiming_team_id, team_pick),
+    ).fetchone()
+    conn.close()
+    return row is not None
+
+
+def is_team_pick_on_active_waiver(team_pick):
+    conn = get_db()
+    row = conn.execute(
+        "SELECT id FROM waivers WHERE team_pick = ? AND status = 'pending'",
+        (team_pick,),
+    ).fetchone()
+    conn.close()
+    return row is not None
+
+
 def get_pending_claims_for_team(team_id):
-    """Team's pending claims with player info."""
+    """Team's pending claims with player/team info."""
     conn = get_db()
     rows = conn.execute(
         """
-        SELECT wc.id, wc.player_id, wc.target_slot, wc.drop_player_id, wc.submitted_at,
+        SELECT wc.id, wc.player_id, wc.team_pick, wc.target_slot, wc.drop_player_id,
+               wc.drop_team_pick, wc.submitted_at,
                p.player_name, p.team_name AS pro_team, p.role,
-               dp.player_name AS drop_player_name
+               dp.player_name AS drop_player_name,
+               COALESCE(p.player_name, wc.team_pick)       AS display_name,
+               COALESCE(dp.player_name, wc.drop_team_pick) AS drop_display_name
         FROM waiver_claims wc
-        JOIN players p ON wc.player_id = p.id
+        LEFT JOIN players p  ON wc.player_id     = p.id
         LEFT JOIN players dp ON wc.drop_player_id = dp.id
         WHERE wc.claiming_team_id = ? AND wc.status = 'pending'
         ORDER BY wc.submitted_at ASC
@@ -1188,6 +1280,53 @@ def get_claim_by_id(claim_id):
     row = conn.execute("SELECT * FROM waiver_claims WHERE id = ?", (claim_id,)).fetchone()
     conn.close()
     return row
+
+
+# ── Team slot helpers ─────────────────────────────────────────────────────────
+
+def get_roster_team_slot(fantasy_team_id):
+    """Returns the pro team name in the Team slot, or None."""
+    conn = get_db()
+    row = conn.execute(
+        "SELECT team_pick FROM draft_picks WHERE fantasy_team_id = ? AND slot = 'Team'",
+        (fantasy_team_id,),
+    ).fetchone()
+    conn.close()
+    return row["team_pick"] if row else None
+
+
+def set_roster_slot_team_pick(fantasy_team_id, team_pick):
+    """Upsert the Team slot with a pro team name (clears player_id)."""
+    conn = get_db()
+    try:
+        conn.execute(
+            """
+            INSERT INTO draft_picks (fantasy_team_id, slot, team_pick, player_id)
+            VALUES (?, 'Team', ?, NULL)
+            ON CONFLICT(fantasy_team_id, slot) DO UPDATE SET
+                team_pick = excluded.team_pick, player_id = NULL
+            """,
+            (fantasy_team_id, team_pick),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_free_pro_teams():
+    """Pro team names not on any roster and not on active waivers."""
+    conn = get_db()
+    drafted = {r[0] for r in conn.execute(
+        "SELECT team_pick FROM draft_picks WHERE team_pick IS NOT NULL"
+    ).fetchall()}
+    on_waiver = {r[0] for r in conn.execute(
+        "SELECT team_pick FROM waivers WHERE team_pick IS NOT NULL AND status = 'pending'"
+    ).fetchall()}
+    all_teams = [r[0] for r in conn.execute(
+        "SELECT DISTINCT team_name FROM players ORDER BY team_name"
+    ).fetchall()]
+    conn.close()
+    return [t for t in all_teams if t not in drafted and t not in on_waiver]
 
 
 # ── Waiver / Transaction History ─────────────────────────────────────────────
@@ -1220,11 +1359,11 @@ def get_transaction_history(team_id=None, limit=60):
             w.date_dropped AS event_date,
             ft.team_name,
             ft.owner_name,
-            p.player_name,
-            p.role,
-            NULL           AS related_player_name
+            COALESCE(p.player_name, w.team_pick) AS player_name,
+            COALESCE(p.role, 'Team')             AS role,
+            NULL                                 AS related_player_name
         FROM waivers w
-        JOIN players p        ON w.player_id          = p.id
+        LEFT JOIN players p   ON w.player_id          = p.id
         JOIN fantasy_teams ft ON w.dropped_by_team_id = ft.id
         WHERE 1=1 {drop_filter}
 
@@ -1235,11 +1374,11 @@ def get_transaction_history(team_id=None, limit=60):
             wc.submitted_at AS event_date,
             ft.team_name,
             ft.owner_name,
-            p.player_name,
-            p.role,
-            dp.player_name  AS related_player_name
+            COALESCE(p.player_name, wc.team_pick)       AS player_name,
+            COALESCE(p.role, 'Team')                    AS role,
+            COALESCE(dp.player_name, wc.drop_team_pick) AS related_player_name
         FROM waiver_claims wc
-        JOIN players p        ON wc.player_id        = p.id
+        LEFT JOIN players p   ON wc.player_id        = p.id
         JOIN fantasy_teams ft ON wc.claiming_team_id = ft.id
         LEFT JOIN players dp  ON wc.drop_player_id   = dp.id
         WHERE wc.status = 'successful' {pickup_filter}
@@ -1542,12 +1681,12 @@ def insert_trade(offering_team_id, receiving_team_id, offered_at):
     return trade_id
 
 
-def insert_trade_player(trade_id, player_id, direction):
+def insert_trade_player(trade_id, player_id, direction, team_pick=None):
     conn = get_db()
     try:
         conn.execute(
-            "INSERT INTO trade_players (trade_id, player_id, direction) VALUES (?, ?, ?)",
-            (trade_id, player_id, direction),
+            "INSERT INTO trade_players (trade_id, player_id, team_pick, direction) VALUES (?, ?, ?, ?)",
+            (trade_id, player_id, team_pick, direction),
         )
         conn.commit()
     finally:
@@ -1573,15 +1712,18 @@ def get_trade_by_id(trade_id):
 
 
 def get_trade_players(trade_id):
-    """Players involved in a trade with direction ('offered'/'requested') and player info."""
+    """Items (players or team picks) in a trade with direction and display info."""
     conn = get_db()
     rows = conn.execute(
         """
-        SELECT tp.direction, p.id AS player_id, p.player_name, p.team_name AS pro_team, p.role
+        SELECT tp.direction, tp.team_pick,
+               p.id AS player_id, p.player_name, p.team_name AS pro_team,
+               COALESCE(p.player_name, tp.team_pick) AS display_name,
+               COALESCE(p.role, 'Team')              AS role
         FROM trade_players tp
-        JOIN players p ON tp.player_id = p.id
+        LEFT JOIN players p ON tp.player_id = p.id
         WHERE tp.trade_id = ?
-        ORDER BY tp.direction, p.player_name
+        ORDER BY tp.direction, display_name
         """,
         (trade_id,),
     ).fetchall()

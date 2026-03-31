@@ -748,14 +748,16 @@ def waiver_wire_page():
 
     active_waivers = db.get_active_waivers()
     free_agents    = db.get_free_agents()
+    free_teams     = db.get_free_pro_teams()
     priority       = db.get_waiver_priority()
     my_claims      = db.get_pending_claims_for_team(my_team_id) if my_team_id else []
     my_roster      = db.get_roster(my_team_id) if my_team_id else []
     tx_history     = db.get_transaction_history(limit=40)
 
     # {slot: player_id} for current user's player slots (None = empty)
-    my_slot_map = db.get_roster_player_slots(my_team_id) if my_team_id else {}
-    roster_full = sum(1 for pid in my_slot_map.values() if pid is not None) >= 6
+    my_slot_map  = db.get_roster_player_slots(my_team_id) if my_team_id else {}
+    my_team_pick = db.get_roster_team_slot(my_team_id) if my_team_id else None
+    roster_full  = sum(1 for pid in my_slot_map.values() if pid is not None) >= 6
 
     all_form      = db.get_all_player_form()
     roster_locked = is_roster_locked()
@@ -763,11 +765,13 @@ def waiver_wire_page():
         "waivers.html",
         active_waivers=active_waivers,
         free_agents=free_agents,
+        free_teams=free_teams,
         priority=priority,
         my_claims=my_claims,
         my_roster=my_roster,
         my_team_id=my_team_id,
         my_slot_map=my_slot_map,
+        my_team_pick=my_team_pick,
         roster_full=roster_full,
         compatible_slots=waiver_wire.COMPATIBLE_SLOTS,
         can_edit=bool(my_team_id) and not roster_locked,
@@ -788,7 +792,7 @@ def waiver_drop():
         flash("Roster is locked Wed–Sun during game days. Moves open again Monday.")
         return redirect(url_for("waiver_wire_page"))
 
-    player_id = int(request.form.get("player_id", 0))
+    drop_type = request.form.get("drop_type", "player")
 
     if user["is_admin"]:
         # Admin can drop for any team — team_id must come from form or their own team
@@ -803,12 +807,21 @@ def waiver_drop():
             flash("You can only drop players from your own team.")
             return redirect(url_for("waiver_wire_page"))
 
-    ok, err = waiver_wire.drop_player(target_team_id, player_id)
-    if ok:
-        player = db.get_player_by_id(player_id)
-        flash(f"{player['player_name']} dropped — 24-hour waiver period begins.")
+    if drop_type == "team":
+        team_pick = db.get_roster_team_slot(target_team_id)
+        ok, err = waiver_wire.drop_team_pick(target_team_id)
+        if ok:
+            flash(f"{team_pick} dropped — 24-hour waiver period begins.")
+        else:
+            flash(err)
     else:
-        flash(err)
+        player_id = int(request.form.get("player_id", 0))
+        ok, err = waiver_wire.drop_player(target_team_id, player_id)
+        if ok:
+            player = db.get_player_by_id(player_id)
+            flash(f"{player['player_name']} dropped — 24-hour waiver period begins.")
+        else:
+            flash(err)
     return redirect(request.referrer or url_for("waiver_wire_page"))
 
 
@@ -823,18 +836,28 @@ def waiver_claim():
         flash("Roster is locked Wed–Sun during game days. Moves open again Monday.")
         return redirect(url_for("waiver_wire_page"))
 
-    team_id        = user["fantasy_team_id"]
-    player_id      = int(request.form.get("player_id", 0))
-    target_slot    = request.form.get("target_slot", "").strip()
-    drop_raw       = request.form.get("drop_player_id", "").strip()
-    drop_player_id = int(drop_raw) if drop_raw else None
+    team_id    = user["fantasy_team_id"]
+    claim_type = request.form.get("claim_type", "player")
 
-    ok, err = waiver_wire.claim_waiver_player(player_id, team_id, target_slot, drop_player_id)
-    if ok:
-        player = db.get_player_by_id(player_id)
-        flash(f"Claim submitted for {player['player_name']} — processed at midnight UTC.")
+    if claim_type == "team":
+        team_pick      = request.form.get("team_pick", "").strip()
+        drop_team_pick = request.form.get("drop_team_pick", "").strip() or None
+        ok, err = waiver_wire.claim_waiver_team_pick(team_pick, team_id, drop_team_pick)
+        if ok:
+            flash(f"Claim submitted for {team_pick} — processed at midnight UTC.")
+        else:
+            flash(err)
     else:
-        flash(err)
+        player_id      = int(request.form.get("player_id", 0))
+        target_slot    = request.form.get("target_slot", "").strip()
+        drop_raw       = request.form.get("drop_player_id", "").strip()
+        drop_player_id = int(drop_raw) if drop_raw else None
+        ok, err = waiver_wire.claim_waiver_player(player_id, team_id, target_slot, drop_player_id)
+        if ok:
+            player = db.get_player_by_id(player_id)
+            flash(f"Claim submitted for {player['player_name']} — processed at midnight UTC.")
+        else:
+            flash(err)
     return redirect(url_for("waiver_wire_page"))
 
 
@@ -849,18 +872,28 @@ def waiver_pickup():
         flash("Roster is locked Wed–Sun during game days. Moves open again Monday.")
         return redirect(url_for("waiver_wire_page"))
 
-    team_id        = user["fantasy_team_id"]
-    player_id      = int(request.form.get("player_id", 0))
-    target_slot    = request.form.get("target_slot", "").strip()
-    drop_raw       = request.form.get("drop_player_id", "").strip()
-    drop_player_id = int(drop_raw) if drop_raw else None
+    team_id      = user["fantasy_team_id"]
+    pickup_type  = request.form.get("pickup_type", "player")
 
-    ok, err = waiver_wire.pickup_free_agent(player_id, team_id, target_slot, drop_player_id)
-    if ok:
-        player = db.get_player_by_id(player_id)
-        flash(f"{player['player_name']} added to your roster.")
+    if pickup_type == "team":
+        team_pick     = request.form.get("team_pick", "").strip()
+        drop_existing = request.form.get("drop_existing") == "1"
+        ok, err = waiver_wire.pickup_free_team(team_pick, team_id, drop_existing)
+        if ok:
+            flash(f"{team_pick} added to your Team slot.")
+        else:
+            flash(err)
     else:
-        flash(err)
+        player_id      = int(request.form.get("player_id", 0))
+        target_slot    = request.form.get("target_slot", "").strip()
+        drop_raw       = request.form.get("drop_player_id", "").strip()
+        drop_player_id = int(drop_raw) if drop_raw else None
+        ok, err = waiver_wire.pickup_free_agent(player_id, team_id, target_slot, drop_player_id)
+        if ok:
+            player = db.get_player_by_id(player_id)
+            flash(f"{player['player_name']} added to your roster.")
+        else:
+            flash(err)
     return redirect(url_for("waiver_wire_page"))
 
 
@@ -905,21 +938,31 @@ def trade_offer():
     all_teams  = [t for t in db.get_all_fantasy_teams() if t["id"] != my_team_id]
 
     if request.method == "GET":
-        target_team_id = request.args.get("team_id")
-        target_roster  = []
+        target_team_id  = request.args.get("team_id")
+        target_roster   = []
+        target_team_pick = None
         if target_team_id:
-            target_roster = db.get_players_on_roster(int(target_team_id))
-        my_roster = db.get_players_on_roster(my_team_id)
+            target_roster    = db.get_players_on_roster(int(target_team_id))
+            target_team_pick = db.get_roster_team_slot(int(target_team_id))
+        my_roster    = db.get_players_on_roster(my_team_id)
+        my_team_pick = db.get_roster_team_slot(my_team_id)
         return render_template("trade_offer.html", all_teams=all_teams,
                                my_roster=my_roster, target_roster=target_roster,
+                               my_team_pick=my_team_pick, target_team_pick=target_team_pick,
                                selected_team_id=int(target_team_id) if target_team_id else None)
 
     # POST — submit the offer
-    receiving_id  = int(request.form.get("receiving_team_id", 0))
-    offered_ids   = [int(x) for x in request.form.getlist("offered_ids")]
-    requested_ids = [int(x) for x in request.form.getlist("requested_ids")]
+    receiving_id         = int(request.form.get("receiving_team_id", 0))
+    offered_ids          = [int(x) for x in request.form.getlist("offered_ids")]
+    requested_ids        = [int(x) for x in request.form.getlist("requested_ids")]
+    offered_team_pick    = request.form.get("offered_team_pick", "").strip() or None
+    requested_team_pick  = request.form.get("requested_team_pick", "").strip() or None
 
-    ok, err = trade_engine.offer_trade(my_team_id, receiving_id, offered_ids, requested_ids)
+    ok, err = trade_engine.offer_trade(
+        my_team_id, receiving_id, offered_ids, requested_ids,
+        offered_team_pick=offered_team_pick,
+        requested_team_pick=requested_team_pick,
+    )
     if ok:
         flash("Trade offer sent!")
         return redirect(url_for("trades_page"))
@@ -1432,6 +1475,8 @@ def season_recap():
             return row["total"] if row else 0.0
 
         for p in players_in_trade:
+            if not p["player_id"]:
+                continue  # skip team-pick rows (no per-player scoring)
             if p["direction"] == "offered":
                 gain = points_after(p["player_id"], trade["receiving_team_id"])
                 trade_gains[trade["receiving_team_id"]] = \

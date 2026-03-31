@@ -44,15 +44,15 @@
   <h2 style="margin-bottom:12px;">Your Pending Claims</h2>
   {% if my_claims %}
   <table>
-    <thead><tr><th>Player</th><th>Pro Team</th><th>Role</th><th>Target Slot</th><th>Dropping</th><th>Submitted</th><th></th></tr></thead>
+    <thead><tr><th>Claim</th><th>Pro Team</th><th>Role</th><th>Target Slot</th><th>Dropping</th><th>Submitted</th><th></th></tr></thead>
     <tbody>
       {% for c in my_claims %}
       <tr>
-        <td>{{ c.player_name }}</td>
-        <td style="color:#8bacc8;font-size:0.85rem;">{{ c.pro_team }}</td>
-        <td><span class="badge role-{{ c.role }}">{{ c.role }}</span></td>
+        <td>{{ c.display_name }}</td>
+        <td style="color:#8bacc8;font-size:0.85rem;">{{ c.pro_team or (c.team_pick and 'Pro Team') or '—' }}</td>
+        <td><span class="badge role-{{ c.role or 'Team' }}">{{ c.role or 'Team' }}</span></td>
         <td><span class="badge role-{{ c.target_slot }}">{{ c.target_slot }}</span></td>
-        <td style="color:#8bacc8;">{{ c.drop_player_name or '—' }}</td>
+        <td style="color:#8bacc8;">{{ c.drop_display_name or '—' }}</td>
         <td style="color:#555;font-size:0.82rem;">{{ c.submitted_at[:16] }}</td>
         <td>
           <form method="post" action="{{ url_for('waiver_cancel_claim') }}" style="display:inline;">
@@ -77,13 +77,37 @@
   <table>
     <thead>
       <tr>
-        <th>Player</th><th>Pro Team</th><th>Role</th><th>Dropped By</th><th>Expires</th>
+        <th>Player / Team</th><th>Pro Team</th><th>Role</th><th>Dropped By</th><th>Expires</th>
         {% if can_edit %}<th>Claim</th>{% endif %}
       </tr>
     </thead>
     <tbody>
       {% for w in active_waivers %}
       <tr>
+        {% if w.team_pick %}
+        {# ── Team-pick waiver row ── #}
+        <td><strong>{{ w.team_pick }}</strong></td>
+        <td style="color:#8bacc8;font-size:0.85rem;">Pro Team</td>
+        <td><span class="badge role-Team">Team</span></td>
+        <td style="color:#8bacc8;font-size:0.85rem;">{{ w.dropped_by_team_name }}</td>
+        <td style="color:#555;font-size:0.82rem;">{{ w.expires_at[:16] }} UTC</td>
+        {% if can_edit %}
+        <td>
+          <form method="post" action="{{ url_for('waiver_claim') }}" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <input type="hidden" name="claim_type" value="team">
+            <input type="hidden" name="team_pick" value="{{ w.team_pick }}">
+            {% if my_team_pick %}
+            <select name="drop_team_pick" style="width:auto;margin:0;padding:5px 8px;font-size:0.82rem;">
+              <option value="">Keep {{ my_team_pick }}</option>
+              <option value="{{ my_team_pick }}">Drop {{ my_team_pick }}</option>
+            </select>
+            {% endif %}
+            <button class="btn btn-sm" type="submit">Claim</button>
+          </form>
+        </td>
+        {% endif %}
+        {% else %}
+        {# ── Player waiver row ── #}
         <td>
           <a href="{{ url_for('player_detail', player_name=w.player_name) }}" style="color:inherit;text-decoration:none;">{{ w.player_name }}</a>
           {% set wf = all_form.get(w.player_name) %}
@@ -99,12 +123,6 @@
         <td style="color:#555;font-size:0.82rem;">{{ w.expires_at[:16] }} UTC</td>
         {% if can_edit %}
         <td>
-          {% set open_slots = compatible_slots.get(w.role, []) | selectattr('__str__') | list %}
-          {# Only show slots that are currently empty for this player's role #}
-          {% set avail_slots = [] %}
-          {% for slot in compatible_slots.get(w.role, []) %}
-            {% if my_slot_map.get(slot) is none %}{% if avail_slots.append(slot) %}{% endif %}{% endif %}
-          {% endfor %}
           <form method="post" action="{{ url_for('waiver_claim') }}" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
             <input type="hidden" name="player_id" value="{{ w.player_id }}">
             <select name="target_slot" style="width:auto;margin:0;padding:5px 8px;font-size:0.82rem;">
@@ -125,6 +143,7 @@
             <button class="btn btn-sm" type="submit">Claim</button>
           </form>
         </td>
+        {% endif %}
         {% endif %}
       </tr>
       {% endfor %}
@@ -189,6 +208,44 @@
   </table>
   {% else %}
   <p style="color:#555;">No free agents available.</p>
+  {% endif %}
+
+  {# ── Free Pro Teams ── #}
+  {% if free_teams %}
+  <h2 style="margin-top:24px;margin-bottom:10px;font-size:1rem;">
+    Free Pro Teams <span style="color:#555;font-size:0.85rem;font-weight:400;">(instant add to Team slot)</span>
+  </h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Pro Team</th><th>Slot</th>
+        {% if can_edit %}<th>Add</th>{% endif %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for t in free_teams %}
+      <tr>
+        <td><strong>{{ t }}</strong></td>
+        <td><span class="badge role-Team">Team</span></td>
+        {% if can_edit %}
+        <td>
+          <form method="post" action="{{ url_for('waiver_pickup') }}" style="display:flex;gap:6px;align-items:center;">
+            <input type="hidden" name="pickup_type" value="team">
+            <input type="hidden" name="team_pick" value="{{ t }}">
+            {% if my_team_pick %}
+            <input type="hidden" name="drop_existing" value="1">
+            <span style="font-size:0.82rem;color:#e74c3c;">Drops {{ my_team_pick }}</span>
+            {% endif %}
+            <button class="btn btn-sm" type="submit"{% if my_team_pick %} onclick="return confirm('This will drop {{ my_team_pick }} to waivers and add {{ t }}. Continue?')"{% endif %}>
+              {% if my_team_pick %}Swap{% else %}Add{% endif %}
+            </button>
+          </form>
+        </td>
+        {% endif %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
   {% endif %}
 </div>
 

@@ -25,12 +25,12 @@
 
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:20px;">
 
-    {# Your roster — check players you're giving up #}
+    {# Your roster — check players/team you're giving up #}
     <div class="card">
-      <h2 style="margin-bottom:12px;font-size:1rem;">Your Roster <span style="color:#555;font-weight:400;font-size:0.85rem;">(players you'll give)</span></h2>
-      {% if my_roster %}
+      <h2 style="margin-bottom:12px;font-size:1rem;">Your Roster <span style="color:#555;font-weight:400;font-size:0.85rem;">(items you'll give)</span></h2>
+      {% if my_roster or my_team_pick %}
       <table>
-        <thead><tr><th style="width:32px;"></th><th>Player</th><th>Role</th></tr></thead>
+        <thead><tr><th style="width:32px;"></th><th>Player / Team</th><th>Role</th></tr></thead>
         <tbody>
           {% for p in my_roster %}
           <tr>
@@ -39,6 +39,13 @@
             <td><span class="badge role-{{ p.role }}">{{ p.role }}</span></td>
           </tr>
           {% endfor %}
+          {% if my_team_pick %}
+          <tr style="border-top:2px solid #1e2736;">
+            <td><input type="checkbox" name="offered_team_pick" value="{{ my_team_pick }}" style="width:auto;margin:0;"></td>
+            <td><strong>{{ my_team_pick }}</strong></td>
+            <td><span class="badge role-Team">Team</span></td>
+          </tr>
+          {% endif %}
         </tbody>
       </table>
       {% else %}
@@ -46,15 +53,15 @@
       {% endif %}
     </div>
 
-    {# Target team's roster — check players you want #}
+    {# Target team's roster — check players/team you want #}
     <div class="card">
       <h2 style="margin-bottom:12px;font-size:1rem;">
         {% for team in all_teams %}{% if team.id == selected_team_id %}{{ team.team_name }}{% endif %}{% endfor %}'s Roster
-        <span style="color:#555;font-weight:400;font-size:0.85rem;">(players you want)</span>
+        <span style="color:#555;font-weight:400;font-size:0.85rem;">(items you want)</span>
       </h2>
-      {% if target_roster %}
+      {% if target_roster or target_team_pick %}
       <table>
-        <thead><tr><th style="width:32px;"></th><th>Player</th><th>Role</th></tr></thead>
+        <thead><tr><th style="width:32px;"></th><th>Player / Team</th><th>Role</th></tr></thead>
         <tbody>
           {% for p in target_roster %}
           <tr>
@@ -63,6 +70,13 @@
             <td><span class="badge role-{{ p.role }}">{{ p.role }}</span></td>
           </tr>
           {% endfor %}
+          {% if target_team_pick %}
+          <tr style="border-top:2px solid #1e2736;">
+            <td><input type="checkbox" name="requested_team_pick" value="{{ target_team_pick }}" style="width:auto;margin:0;"></td>
+            <td><strong>{{ target_team_pick }}</strong></td>
+            <td><span class="badge role-Team">Team</span></td>
+          </tr>
+          {% endif %}
         </tbody>
       </table>
       {% else %}

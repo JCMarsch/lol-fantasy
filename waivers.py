@@ -41,8 +41,6 @@ def drop_player(fantasy_team_id, player_id):
     slot = db.get_roster_slot_for_player(fantasy_team_id, player_id)
     if not slot:
         return False, "Player is not on your roster."
-    if slot == "Team":
-        return False, "Team slot picks cannot be waiver-dropped. Use the draft page."
 
     now = _now_utc()
     window = int(db.get_league_settings().get("waiver_window_hours", 24))
@@ -50,6 +48,30 @@ def drop_player(fantasy_team_id, player_id):
 
     db.null_roster_slot(fantasy_team_id, slot)
     db.insert_waiver(player_id, fantasy_team_id, now.isoformat(), expires.isoformat())
+    return True, None
+
+
+def drop_team_pick(fantasy_team_id):
+    """
+    Remove the Team slot pro team pick and place it on waivers for 24 hours.
+    Returns (success: bool, error: str|None)
+    """
+    team_pick = db.get_roster_team_slot(fantasy_team_id)
+    if not team_pick:
+        return False, "You have no pro team pick to drop."
+
+    now = _now_utc()
+    window = int(db.get_league_settings().get("waiver_window_hours", 24))
+    expires = now + timedelta(hours=window)
+
+    db.null_roster_slot(fantasy_team_id, "Team")
+    db.insert_waiver(
+        player_id=None,
+        dropped_by_team_id=fantasy_team_id,
+        date_dropped=now.isoformat(),
+        expires_at=expires.isoformat(),
+        team_pick=team_pick,
+    )
     return True, None
 
 
@@ -172,6 +194,62 @@ def cancel_claim(claim_id, fantasy_team_id):
     return True, None
 
 
+# ── Team pick waiver/pickup ───────────────────────────────────────────────────
+
+def claim_waiver_team_pick(team_pick, claiming_team_id, drop_team_pick=None):
+    """
+    Submit a pending claim for a pro team pick currently in their waiver period.
+    Returns (success: bool, error: str|None)
+    """
+    if not db.is_team_pick_on_active_waiver(team_pick):
+        return False, f"{team_pick} is not on active waivers."
+
+    if db.has_pending_team_claim(claiming_team_id, team_pick):
+        return False, f"You already have a pending claim for {team_pick}."
+
+    current = db.get_roster_team_slot(claiming_team_id)
+    if current and not drop_team_pick:
+        return False, f"Your Team slot is occupied by {current} — select it to drop."
+    if drop_team_pick and current != drop_team_pick:
+        return False, "The team you selected to drop is not in your Team slot."
+
+    now = _now_utc()
+    db.insert_waiver_claim(
+        player_id=None,
+        team_pick=team_pick,
+        claiming_team_id=claiming_team_id,
+        target_slot="Team",
+        drop_player_id=None,
+        drop_team_pick=drop_team_pick or None,
+        submitted_at=now.isoformat(),
+    )
+    return True, None
+
+
+def pickup_free_team(team_pick, claiming_team_id, drop_existing=False):
+    """
+    Instantly add a free agent pro team to the Team slot.
+    Returns (success: bool, error: str|None)
+    """
+    if db.is_team_pick_on_active_waiver(team_pick):
+        return False, f"{team_pick} is on waivers — submit a claim instead."
+
+    drafted = db.get_drafted_team_picks()
+    if team_pick in drafted:
+        return False, f"{team_pick} is already on a roster."
+
+    current = db.get_roster_team_slot(claiming_team_id)
+    if current:
+        if not drop_existing:
+            return False, f"Your Team slot is occupied by {current} — drop them first."
+        ok, err = drop_team_pick(claiming_team_id)
+        if not ok:
+            return False, err
+
+    db.set_roster_slot_team_pick(claiming_team_id, team_pick)
+    return True, None
+
+
 # ── Midnight processing ───────────────────────────────────────────────────────
 
 def process_waivers():
@@ -190,19 +268,32 @@ def process_waivers():
     notifications_to_send = []  # (team_id, player_id, success)
 
     for waiver in expired:
-        player_id = waiver["player_id"]
+        is_team_waiver = bool(waiver["team_pick"])
 
-        # Get all pending claims for this player ordered by priority rank
-        claims = conn.execute(
-            """
-            SELECT wc.*, COALESCE(wp.priority_rank, 9999) AS priority_rank
-            FROM waiver_claims wc
-            LEFT JOIN waiver_priority wp ON wc.claiming_team_id = wp.fantasy_team_id
-            WHERE wc.player_id = ? AND wc.status = 'pending'
-            ORDER BY priority_rank ASC, wc.submitted_at ASC
-            """,
-            (player_id,),
-        ).fetchall()
+        # Get all pending claims for this waiver item ordered by priority rank
+        if is_team_waiver:
+            claims = conn.execute(
+                """
+                SELECT wc.*, COALESCE(wp.priority_rank, 9999) AS priority_rank
+                FROM waiver_claims wc
+                LEFT JOIN waiver_priority wp ON wc.claiming_team_id = wp.fantasy_team_id
+                WHERE wc.team_pick = ? AND wc.status = 'pending'
+                ORDER BY priority_rank ASC, wc.submitted_at ASC
+                """,
+                (waiver["team_pick"],),
+            ).fetchall()
+        else:
+            player_id = waiver["player_id"]
+            claims = conn.execute(
+                """
+                SELECT wc.*, COALESCE(wp.priority_rank, 9999) AS priority_rank
+                FROM waiver_claims wc
+                LEFT JOIN waiver_priority wp ON wc.claiming_team_id = wp.fantasy_team_id
+                WHERE wc.player_id = ? AND wc.status = 'pending'
+                ORDER BY priority_rank ASC, wc.submitted_at ASC
+                """,
+                (player_id,),
+            ).fetchall()
 
         claimed = False
         successful_team_id = None
@@ -218,16 +309,23 @@ def process_waivers():
                 successful += 1
                 break
 
+        display_name = waiver["display_name"]
         if claimed:
-            # Fail all other pending claims for this player
-            conn.execute(
-                "UPDATE waiver_claims SET status = 'failed' WHERE player_id = ? AND status = 'pending'",
-                (player_id,),
-            )
-            notifications_to_send.append((successful_team_id, player_id, True))
+            # Fail all other pending claims for this waiver item
+            if is_team_waiver:
+                conn.execute(
+                    "UPDATE waiver_claims SET status = 'failed' WHERE team_pick = ? AND status = 'pending'",
+                    (waiver["team_pick"],),
+                )
+            else:
+                conn.execute(
+                    "UPDATE waiver_claims SET status = 'failed' WHERE player_id = ? AND status = 'pending'",
+                    (waiver["player_id"],),
+                )
+            notifications_to_send.append((successful_team_id, display_name, True))
             for c in claims:
                 if c["claiming_team_id"] != successful_team_id:
-                    notifications_to_send.append((c["claiming_team_id"], player_id, False))
+                    notifications_to_send.append((c["claiming_team_id"], display_name, False))
 
         # Mark waiver cleared regardless
         conn.execute(
@@ -239,16 +337,13 @@ def process_waivers():
     conn.close()
 
     # Send notifications after DB commit
-    for team_id, player_id, success in notifications_to_send:
-        player = db.get_player_by_id(player_id)
-        if not player:
-            continue
+    for team_id, display_name, success in notifications_to_send:
         if success:
-            msg = (f"Your waiver claim for {player['player_name']} was successful — "
+            msg = (f"Your waiver claim for {display_name} was successful — "
                    f"they've been added to your roster!")
             notif.notify_team(team_id, "Waiver Claim Successful", msg)
         else:
-            msg = (f"Your waiver claim for {player['player_name']} was unsuccessful — "
+            msg = (f"Your waiver claim for {display_name} was unsuccessful — "
                    f"another team had higher priority.")
             notif.notify_team(team_id, "Waiver Claim Unsuccessful", msg)
 
@@ -260,6 +355,9 @@ def _try_execute_claim(claim, conn, now):
     Attempt to execute a single waiver claim within an open connection.
     Returns True if successful.
     """
+    if claim["team_pick"]:
+        return _try_execute_team_claim(claim, conn, now)
+
     team_id       = claim["claiming_team_id"]
     player_id     = claim["player_id"]
     target_slot   = claim["target_slot"]
@@ -282,7 +380,7 @@ def _try_execute_claim(claim, conn, now):
 
         # Drop: null the slot
         conn.execute(
-            "UPDATE draft_picks SET player_id = NULL WHERE fantasy_team_id = ? AND slot = ?",
+            "UPDATE draft_picks SET player_id = NULL, team_pick = NULL WHERE fantasy_team_id = ? AND slot = ?",
             (team_id, drop_slot),
         )
         # Add dropped player to waivers
@@ -290,8 +388,8 @@ def _try_execute_claim(claim, conn, now):
         expires = (now + timedelta(hours=_window)).isoformat()
         conn.execute(
             """
-            INSERT INTO waivers (player_id, dropped_by_team_id, date_dropped, expires_at, status)
-            VALUES (?, ?, ?, ?, 'pending')
+            INSERT INTO waivers (player_id, team_pick, dropped_by_team_id, date_dropped, expires_at, status)
+            VALUES (?, NULL, ?, ?, ?, 'pending')
             """,
             (drop_player_id, team_id, now.isoformat(), expires),
         )
@@ -308,6 +406,53 @@ def _try_execute_claim(claim, conn, now):
         ON CONFLICT(fantasy_team_id, slot) DO UPDATE SET player_id = excluded.player_id
         """,
         (team_id, target_slot, player_id),
+    )
+    return True
+
+
+def _try_execute_team_claim(claim, conn, now):
+    """Execute a team-pick waiver claim. Returns True if successful."""
+    team_id        = claim["claiming_team_id"]
+    team_pick      = claim["team_pick"]
+    drop_team_pick = claim["drop_team_pick"]
+
+    # Current Team slot
+    row = conn.execute(
+        "SELECT team_pick FROM draft_picks WHERE fantasy_team_id = ? AND slot = 'Team'",
+        (team_id,),
+    ).fetchone()
+    current = row["team_pick"] if row else None
+
+    if drop_team_pick:
+        if current != drop_team_pick:
+            return False  # they no longer have the team they said they'd drop
+        # Drop: null team slot, add to waivers
+        conn.execute(
+            "UPDATE draft_picks SET team_pick = NULL, player_id = NULL WHERE fantasy_team_id = ? AND slot = 'Team'",
+            (team_id,),
+        )
+        _window = int(db.get_league_settings().get("waiver_window_hours", 24))
+        expires = (now + timedelta(hours=_window)).isoformat()
+        conn.execute(
+            """
+            INSERT INTO waivers (player_id, team_pick, dropped_by_team_id, date_dropped, expires_at, status)
+            VALUES (NULL, ?, ?, ?, ?, 'pending')
+            """,
+            (drop_team_pick, team_id, now.isoformat(), expires),
+        )
+        current = None
+
+    if current is not None:
+        return False  # slot still occupied
+
+    conn.execute(
+        """
+        INSERT INTO draft_picks (fantasy_team_id, slot, team_pick, player_id)
+        VALUES (?, 'Team', ?, NULL)
+        ON CONFLICT(fantasy_team_id, slot) DO UPDATE SET
+            team_pick = excluded.team_pick, player_id = NULL
+        """,
+        (team_id, team_pick),
     )
     return True
 
