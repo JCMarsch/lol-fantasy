@@ -12,6 +12,24 @@
 </div>
 {% endif %}
 
+{% if is_admin %}
+<div style="background:#0a1a2a;border:1px solid #2a4a6a;border-radius:6px;padding:10px 16px;margin-bottom:16px;display:flex;align-items:center;gap:12px;">
+  <span style="color:#8bacc8;font-size:0.88rem;font-weight:600;">Admin:</span>
+  <form method="post" action="{{ url_for('admin_process_waivers') }}" style="margin:0;">
+    <button type="submit" class="btn btn-sm" style="background:#1e2736;color:#8bacc8;border:1px solid #2a4a6a;">
+      Process Expired Waivers
+    </button>
+  </form>
+  <form method="post" action="{{ url_for('admin_process_waivers') }}" style="margin:0;">
+    <input type="hidden" name="force" value="1">
+    <button type="submit" class="btn btn-sm" style="background:#1a2a1a;color:#2ecc71;border:1px solid #2ecc71;"
+            onclick="return confirm('Force-process ALL pending waiver claims now, ignoring the expiry window?')">
+      Force Process All
+    </button>
+  </form>
+</div>
+{% endif %}
+
 {# ── Waiver Priority ──────────────────────────────────────────────────────── #}
 {% if priority %}
 <div class="card" style="margin-bottom:20px;">

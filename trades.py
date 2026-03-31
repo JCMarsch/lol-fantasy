@@ -205,8 +205,8 @@ def _check_roster_after_trade(team_id, leaving_players, arriving_players):
     slot_map["Team"] = db.get_roster_team_slot(team_id)  # add Team slot
 
     # Remove leaving items
-    leaving_ids = {p["player_id"] for p in leaving_players if not p.get("team_pick")}
-    leaving_teams = {p["team_pick"] for p in leaving_players if p.get("team_pick")}
+    leaving_ids = {p["player_id"] for p in leaving_players if not p["team_pick"]}
+    leaving_teams = {p["team_pick"] for p in leaving_players if p["team_pick"]}
     for slot, pid in list(slot_map.items()):
         if slot == "Team":
             if slot_map["Team"] in leaving_teams:
@@ -216,7 +216,7 @@ def _check_roster_after_trade(team_id, leaving_players, arriving_players):
 
     # Assign arriving items greedily
     for p in arriving_players:
-        if p.get("team_pick"):
+        if p["team_pick"]:
             # Team pick always goes to Team slot
             if slot_map.get("Team") is not None:
                 return False, (f"Cannot receive {p['team_pick']} — "
@@ -306,8 +306,8 @@ def _apply_roster_swap(team_id, leaving_players, arriving_players):
     """Remove leaving players/teams, assign arriving items to best available slots."""
     slot_map = db.get_roster_player_slots(team_id)
 
-    leaving_ids   = {p["player_id"] for p in leaving_players if not p.get("team_pick")}
-    leaving_teams = {p["team_pick"]  for p in leaving_players if p.get("team_pick")}
+    leaving_ids   = {p["player_id"] for p in leaving_players if not p["team_pick"]}
+    leaving_teams = {p["team_pick"]  for p in leaving_players if p["team_pick"]}
 
     for slot, pid in list(slot_map.items()):
         if pid in leaving_ids:
@@ -317,7 +317,7 @@ def _apply_roster_swap(team_id, leaving_players, arriving_players):
         db.null_roster_slot(team_id, "Team")
 
     for p in arriving_players:
-        if p.get("team_pick"):
+        if p["team_pick"]:
             db.set_roster_slot_team_pick(team_id, p["team_pick"])
         else:
             role = p["role"]

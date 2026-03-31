@@ -1153,6 +1153,24 @@ def get_expired_pending_waivers():
     return rows
 
 
+def get_all_pending_waivers():
+    """All pending waivers regardless of expiry (for admin force-process)."""
+    conn = get_db()
+    rows = conn.execute(
+        """
+        SELECT w.id as waiver_id, w.player_id, w.team_pick,
+               p.player_name, p.role,
+               COALESCE(p.player_name, w.team_pick) AS display_name
+        FROM waivers w
+        LEFT JOIN players p ON w.player_id = p.id
+        WHERE w.status = 'pending'
+        ORDER BY w.expires_at ASC
+        """
+    ).fetchall()
+    conn.close()
+    return rows
+
+
 def update_waiver_status(waiver_id, status):
     conn = get_db()
     try:

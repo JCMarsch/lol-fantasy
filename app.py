@@ -778,6 +778,7 @@ def waiver_wire_page():
         roster_locked=roster_locked,
         all_form=all_form,
         tx_history=tx_history,
+        is_admin=bool(user and user["is_admin"]),
     )
 
 
@@ -1665,12 +1666,14 @@ def admin_finalize_week():
 @app.route("/admin/process-waivers", methods=["POST"])
 @admin_required
 def admin_process_waivers():
-    claimed = waiver_wire.process_waivers()
+    force = request.form.get("force") == "1"
+    claimed = waiver_wire.process_waivers(force=force)
+    label = "Force-processed" if force else "Processed"
     if claimed:
-        flash(f"Waiver processing complete — {claimed} player(s) successfully claimed.")
+        flash(f"{label} waivers — {claimed} claim(s) successful.")
     else:
-        flash("Waiver processing complete — no claims were awarded.")
-    return redirect(url_for("admin"))
+        flash(f"{label} waivers — no claims awarded.")
+    return redirect(request.referrer or url_for("admin"))
 
 
 @app.route("/admin/init-waiver-priority", methods=["POST"])

@@ -252,13 +252,14 @@ def pickup_free_team(team_pick, claiming_team_id, drop_existing=False):
 
 # ── Midnight processing ───────────────────────────────────────────────────────
 
-def process_waivers():
+def process_waivers(force=False):
     """
-    Process all expired waiver claims in priority order.
-    Called at midnight UTC by the scheduler (and manually by admin).
-    Returns number of players successfully claimed.
+    Process waiver claims in priority order.
+    force=True: process ALL pending waivers regardless of expiry (admin override).
+    force=False (default): only process waivers whose window has closed.
+    Returns number of items successfully claimed.
     """
-    expired = db.get_expired_pending_waivers()
+    expired = db.get_all_pending_waivers() if force else db.get_expired_pending_waivers()
     if not expired:
         return 0
 
