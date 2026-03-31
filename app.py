@@ -992,7 +992,8 @@ def trade_detail(trade_id):
     return render_template("trade_detail.html", trade=trade, players=players,
                            votes=votes, can_respond=can_respond,
                            eligible_vote=eligible_vote, veto_count=veto_count,
-                           veto_threshold=trade_engine.VETO_THRESHOLD)
+                           veto_threshold=trade_engine.VETO_THRESHOLD,
+                           current_user_is_admin=bool(user and user["is_admin"]))
 
 
 @app.route("/trades/<int:trade_id>/respond", methods=["POST"])
@@ -1678,6 +1679,14 @@ def admin_init_waiver_priority():
     count = waiver_wire.init_waiver_priority()
     flash(f"Waiver priority initialised for {count} team(s) (worst standings = rank 1).")
     return redirect(url_for("admin"))
+
+
+@app.route("/admin/trades/<int:trade_id>/force", methods=["POST"])
+@admin_required
+def admin_force_trade(trade_id):
+    ok, err = trade_engine.admin_force_complete(trade_id)
+    flash("Trade force-completed." if ok else err)
+    return redirect(url_for("trade_detail", trade_id=trade_id))
 
 
 @app.route("/admin/recalculate", methods=["POST"])

@@ -122,4 +122,21 @@
 </div>
 {% endif %}
 
+{# Admin force-complete override #}
+{% if current_user_is_admin and trade.status in ('pending', 'accepted') %}
+<div class="card" style="margin-bottom:20px;border:1px solid #c89b3c;">
+  <h2 style="margin-bottom:8px;font-size:1rem;color:#c89b3c;">Admin Override</h2>
+  <p style="color:#8bacc8;font-size:0.85rem;margin-bottom:12px;">
+    Force this trade through immediately, bypassing the veto window.
+  </p>
+  <form method="post" action="{{ url_for('admin_force_trade', trade_id=trade.id) }}" style="margin:0;">
+    <button type="submit" class="btn"
+            style="background:#2a1a00;color:#c89b3c;border:1px solid #c89b3c;"
+            onclick="return confirm('Force-complete this trade? This cannot be undone.')">
+      Force Complete Trade
+    </button>
+  </form>
+</div>
+{% endif %}
+
 {% endblock %}

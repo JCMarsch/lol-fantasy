@@ -268,6 +268,29 @@ def process_accepted_trades():
     return completed
 
 
+def admin_force_complete(trade_id):
+    """
+    Admin override: immediately complete a pending or accepted trade,
+    bypassing the veto window and slot validation.
+    Returns (success, error_msg).
+    """
+    trade = db.get_trade_by_id(trade_id)
+    if not trade:
+        return False, "Trade not found."
+    if trade["status"] not in ("pending", "accepted"):
+        return False, f"Trade cannot be forced — status is '{trade['status']}'."
+
+    _execute_trade(trade_id)
+    now = _now().isoformat()
+    db.update_trade_status(trade_id, "completed", now)
+
+    msg = (f"Trade between {trade['offering_team_name']} and "
+           f"{trade['receiving_team_name']} was completed by admin override.")
+    notif.notify_team(trade["offering_team_id"],  "Trade completed (admin)", msg)
+    notif.notify_team(trade["receiving_team_id"], "Trade completed (admin)", msg)
+    return True, None
+
+
 def _execute_trade(trade_id):
     """Swap players between rosters using greedy slot assignment."""
     trade   = db.get_trade_by_id(trade_id)
