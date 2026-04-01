@@ -126,6 +126,18 @@
     </div>
   </div>
 
+  {# ── Data Source ───────────────────────────────────────────────────────── #}
+  <div class="card" style="margin-bottom:28px;">
+    <h2 style="margin-bottom:4px;">Data Source</h2>
+    <p style="color:var(--muted);font-size:0.82rem;margin-bottom:18px;">
+      Oracle's Elixir CSV download URL. Update this when the source file changes.
+    </p>
+    <div>
+      <label>CSV URL</label>
+      <input type="url" name="csv_url" value="{{ settings.csv_url }}" style="width:100%;max-width:640px;" required>
+    </div>
+  </div>
+
   {# ── Actions ───────────────────────────────────────────────────────────── #}
   <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
     <button class="btn" type="submit" name="action" value="save">Save Settings</button>

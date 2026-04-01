@@ -1193,6 +1193,7 @@ def admin_league_settings():
             "lock_hour_utc":       f.get("lock_hour_utc", "18"),
             "waiver_window_hours": f.get("waiver_window_hours", "24"),
             "season_start_date":   f.get("season_start_date", ""),
+            "csv_url":             f.get("csv_url", ""),
         }
         db.set_league_settings(settings)
         scoring_module.apply_weights(settings)

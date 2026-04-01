@@ -678,6 +678,8 @@ _LEAGUE_SETTINGS_DEFAULTS = {
     "waiver_window_hours": "24",
     # Season
     "season_start_date":   "",
+    # Data source
+    "csv_url":             "https://drive.google.com/uc?export=download&id=1hnpbrUpBMS1TZI7IovfpKeZfWJH1Aptm",
 }
 
 

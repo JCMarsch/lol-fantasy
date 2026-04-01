@@ -46,8 +46,10 @@ POSITION_TO_ROLE = {
 
 # ── Download ──────────────────────────────────────────────────────────────────
 
-def download_csv(url: str = CSV_URL) -> pd.DataFrame:
+def download_csv(url: str = None) -> pd.DataFrame:
     """Download the OE CSV and return it as a DataFrame."""
+    if url is None:
+        url = db.get_league_settings().get("csv_url", CSV_URL)
     logger.info("Downloading OE data from %s", url)
     df = pd.read_csv(url, low_memory=False)
     logger.info("Downloaded %d rows, columns: %s", len(df), list(df.columns[:10]))
