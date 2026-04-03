@@ -2373,7 +2373,7 @@ def insert_queued_move(move_type, fantasy_team_id, user_id, payload_json, queued
 def get_queued_moves_for_team(fantasy_team_id):
     conn = get_db()
     rows = conn.execute(
-        """SELECT qm.*, ft.name as team_name
+        """SELECT qm.*, ft.team_name as team_name
            FROM queued_moves qm
            JOIN fantasy_teams ft ON ft.id = qm.fantasy_team_id
            WHERE qm.fantasy_team_id = ? AND qm.status = 'pending'
@@ -2387,7 +2387,7 @@ def get_queued_moves_for_team(fantasy_team_id):
 def get_all_pending_queued_moves():
     conn = get_db()
     rows = conn.execute(
-        """SELECT qm.*, ft.name as team_name
+        """SELECT qm.*, ft.team_name as team_name
            FROM queued_moves qm
            JOIN fantasy_teams ft ON ft.id = qm.fantasy_team_id
            WHERE qm.status = 'pending'
