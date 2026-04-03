@@ -355,6 +355,7 @@
       <a href="{{ url_for('waiver_wire_page') }}" class="{{ 'nav-active' if request.endpoint == 'waiver_wire_page' else '' }}">Waivers</a>
       <a href="{{ url_for('trades_page') }}" class="{{ 'nav-active' if request.endpoint == 'trades_page' else '' }}">Trades</a>
       <a href="{{ url_for('schedule') }}" class="{{ 'nav-active' if request.endpoint == 'schedule' else '' }}">Schedule</a>
+      <a href="{{ url_for('lck_results') }}" class="{{ 'nav-active' if request.endpoint in ('lck_results','lck_game_detail') else '' }}">LCK Results</a>
       <a href="{{ url_for('power_rankings') }}" class="{{ 'nav-active' if request.endpoint == 'power_rankings' else '' }}">Rankings</a>
       <a href="{{ url_for('scores') }}" class="{{ 'nav-active' if request.endpoint == 'scores' else '' }}">Daily Scores</a>
       {% if draft_complete %}

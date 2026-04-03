@@ -235,6 +235,20 @@ def init_db():
         )
     """)
 
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS queued_moves (
+            id              INTEGER PRIMARY KEY AUTOINCREMENT,
+            move_type       TEXT NOT NULL,
+            fantasy_team_id INTEGER NOT NULL REFERENCES fantasy_teams(id),
+            user_id         INTEGER REFERENCES users(id),
+            payload         TEXT NOT NULL,
+            queued_at       TEXT NOT NULL,
+            status          TEXT NOT NULL DEFAULT 'pending',
+            executed_at     TEXT,
+            result_note     TEXT
+        )
+    """)
+
     # Migration: draft_queue — add team_pick column, make player_id nullable
     dq_cols = [r[1] for r in c.execute("PRAGMA table_info(draft_queue)").fetchall()]
     if "team_pick" not in dq_cols:
@@ -671,9 +685,10 @@ _LEAGUE_SETTINGS_DEFAULTS = {
     "dragon_pts":          "1.0",
     "clean_sweep_pts":     "3.0",
     "perfect_game_pts":    "5.0",
-    # Roster lock (0=Mon … 6=Sun)
+    # Roster lock (0=Mon … 6=Sun); lock Tue 22:00 UTC → Sun 22:00 UTC (= 11pm BST)
     "lock_day":            "1",
-    "lock_hour_utc":       "18",
+    "lock_hour_utc":       "22",
+    "unlock_hour_utc":     "22",
     # Waiver window
     "waiver_window_hours": "24",
     # Season
@@ -2313,9 +2328,142 @@ def full_season_reset():
             "notifications",
             "draft_picks",
             "draft_queue",
+            "queued_moves",
         ]
         for t in tables:
             conn.execute(f"DELETE FROM {t}")
         conn.commit()
     finally:
         conn.close()
+
+
+# ── Queued Moves ──────────────────────────────────────────────────────────────
+
+def insert_queued_move(move_type, fantasy_team_id, user_id, payload_json, queued_at):
+    conn = get_db()
+    try:
+        cur = conn.execute(
+            """INSERT INTO queued_moves
+               (move_type, fantasy_team_id, user_id, payload, queued_at)
+               VALUES (?, ?, ?, ?, ?)""",
+            (move_type, fantasy_team_id, user_id, payload_json, queued_at),
+        )
+        conn.commit()
+        return cur.lastrowid
+    finally:
+        conn.close()
+
+
+def get_queued_moves_for_team(fantasy_team_id):
+    conn = get_db()
+    rows = conn.execute(
+        """SELECT qm.*, ft.name as team_name
+           FROM queued_moves qm
+           JOIN fantasy_teams ft ON ft.id = qm.fantasy_team_id
+           WHERE qm.fantasy_team_id = ? AND qm.status = 'pending'
+           ORDER BY qm.queued_at""",
+        (fantasy_team_id,),
+    ).fetchall()
+    conn.close()
+    return rows
+
+
+def get_all_pending_queued_moves():
+    conn = get_db()
+    rows = conn.execute(
+        """SELECT qm.*, ft.name as team_name
+           FROM queued_moves qm
+           JOIN fantasy_teams ft ON ft.id = qm.fantasy_team_id
+           WHERE qm.status = 'pending'
+           ORDER BY qm.queued_at""",
+    ).fetchall()
+    conn.close()
+    return rows
+
+
+def cancel_queued_move(move_id, fantasy_team_id):
+    """Cancel a pending queued move. Pass fantasy_team_id=None for admin (no ownership check)."""
+    conn = get_db()
+    try:
+        if fantasy_team_id is None:
+            conn.execute(
+                "UPDATE queued_moves SET status='cancelled' WHERE id=? AND status='pending'",
+                (move_id,),
+            )
+        else:
+            conn.execute(
+                "UPDATE queued_moves SET status='cancelled' "
+                "WHERE id=? AND fantasy_team_id=? AND status='pending'",
+                (move_id, fantasy_team_id),
+            )
+        conn.commit()
+        return conn.total_changes > 0
+    finally:
+        conn.close()
+
+
+def resolve_queued_move(move_id, status, executed_at, result_note):
+    conn = get_db()
+    try:
+        conn.execute(
+            "UPDATE queued_moves SET status=?, executed_at=?, result_note=? WHERE id=?",
+            (status, executed_at, result_note, move_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+# ── LCK Schedule / Results ────────────────────────────────────────────────────
+
+def get_lck_games():
+    """
+    Returns unique pro games from game_results, deduplicated by canonical
+    (team_a <= team_b) pairing, newest date first.
+    """
+    conn = get_db()
+    rows = conn.execute("""
+        SELECT
+            date,
+            CASE WHEN team_name < opponent_name THEN team_name ELSE opponent_name END AS team_a,
+            CASE WHEN team_name < opponent_name THEN opponent_name ELSE team_name END AS team_b,
+            series_game_number,
+            MAX(CASE WHEN team_name <= opponent_name THEN win ELSE 0 END) AS team_a_win
+        FROM game_results
+        WHERE player_name = team_name
+          AND opponent_name IS NOT NULL AND opponent_name != ''
+        GROUP BY date, team_a, team_b, series_game_number
+        ORDER BY date DESC, team_a, series_game_number
+    """).fetchall()
+    conn.close()
+    return rows
+
+
+def get_lck_game_detail(game_date, team_a, team_b, game_num):
+    """
+    Returns player rows for a single game with fantasy ownership.
+    Excludes team-summary rows (player_name == team_name).
+    """
+    conn = get_db()
+    rows = conn.execute("""
+        SELECT
+            gr.player_name, gr.team_name, gr.kills, gr.deaths, gr.assists,
+            gr.cs, gr.win, gr.champion,
+            p.role, p.id AS player_id,
+            dp.fantasy_team_id,
+            ft.name AS fantasy_team_name
+        FROM game_results gr
+        LEFT JOIN players p ON p.player_name = gr.player_name
+        LEFT JOIN draft_picks dp ON dp.player_id = p.id
+        LEFT JOIN fantasy_teams ft ON ft.id = dp.fantasy_team_id
+        WHERE gr.date = ?
+          AND gr.player_name != gr.team_name
+          AND (
+              (gr.team_name = ? AND gr.opponent_name = ?)
+           OR (gr.team_name = ? AND gr.opponent_name = ?)
+          )
+          AND gr.series_game_number = ?
+        ORDER BY gr.team_name, p.role
+    """, (game_date, team_a, team_b, team_b, team_a, game_num)).fetchall()
+    conn.close()
+    return rows

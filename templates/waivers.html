@@ -8,7 +8,57 @@
 <div style="background:#2a1a00;border:1px solid #c89b3c;border-radius:6px;padding:10px 16px;margin-bottom:16px;display:flex;align-items:center;gap:10px;">
   <span style="font-size:1.1rem;">🔒</span>
   <span style="color:#c89b3c;font-weight:600;">Roster Locked</span>
-  <span style="color:#8bacc8;font-size:0.88rem;">— No moves during game days (Wed–Sun). Opens again Monday morning.</span>
+  <span style="color:#8bacc8;font-size:0.88rem;">— Game week (Tue 11pm – Sun 11pm BST). Moves submitted now will be queued and execute automatically at 1am Monday BST.</span>
+</div>
+{% endif %}
+
+{# ── Queued Moves (own team) ──────────────────────────────────────────────── #}
+{% if my_queued %}
+<div class="card" style="margin-bottom:20px;border-top-color:var(--gold);">
+  <h2 style="margin-bottom:4px;">Your Queued Moves</h2>
+  <p style="color:var(--muted);font-size:0.82rem;margin-bottom:12px;">These will execute automatically at 1am Monday BST. Cancel before then if you change your mind.</p>
+  <table>
+    <thead><tr><th>Move</th><th>Queued At</th><th></th></tr></thead>
+    <tbody>
+      {% for m in my_queued %}
+      <tr>
+        <td>{{ describe_move(m) }}</td>
+        <td style="color:var(--muted);font-size:0.8rem;">{{ m.queued_at[:16] | replace('T',' ') }} UTC</td>
+        <td>
+          <form method="post" action="{{ url_for('cancel_queued_move') }}" style="margin:0;">
+            <input type="hidden" name="move_id" value="{{ m.id }}">
+            <button type="submit" class="btn btn-sm" style="background:#2a0a0a;color:#e74c3c;border:1px solid #e74c3c;">Cancel</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+{# ── Admin: all queued moves ──────────────────────────────────────────────── #}
+{% if is_admin and all_queued %}
+<div class="card" style="margin-bottom:20px;border-top-color:var(--blue);">
+  <h2 style="margin-bottom:4px;">All Queued Moves (Admin)</h2>
+  <table>
+    <thead><tr><th>Team</th><th>Move</th><th>Queued At</th><th></th></tr></thead>
+    <tbody>
+      {% for m in all_queued %}
+      <tr>
+        <td style="color:var(--text);">{{ m.team_name }}</td>
+        <td>{{ describe_move(m) }}</td>
+        <td style="color:var(--muted);font-size:0.8rem;">{{ m.queued_at[:16] | replace('T',' ') }} UTC</td>
+        <td>
+          <form method="post" action="{{ url_for('cancel_queued_move') }}" style="margin:0;">
+            <input type="hidden" name="move_id" value="{{ m.id }}">
+            <button type="submit" class="btn btn-sm" style="background:#2a0a0a;color:#e74c3c;border:1px solid #e74c3c;">Cancel</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
 </div>
 {% endif %}
 

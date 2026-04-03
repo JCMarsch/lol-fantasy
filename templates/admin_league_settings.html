@@ -75,9 +75,10 @@
 
   {# ── Roster Lock ───────────────────────────────────────────────────────── #}
   <div class="card" style="margin-bottom:20px;">
-    <h2 style="margin-bottom:4px;">Roster Lock</h2>
+    <h2 style="margin-bottom:4px;">Roster Lock Window</h2>
     <p style="color:var(--muted);font-size:0.82rem;margin-bottom:18px;">
-      Waiver pickups and drops are blocked from the lock day/hour (UTC) through end of Sunday.
+      Moves submitted during the lock window are <strong>queued</strong> and execute automatically
+      at Monday 00:00 UTC (1am BST). Default: Tue 22:00 UTC (11pm BST) → Sun 22:00 UTC (11pm BST).
     </p>
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:16px;">
 
@@ -93,6 +94,10 @@
       <div>
         <label>Lock hour (UTC) <span style="color:var(--muted);font-weight:400;">0–23</span></label>
         <input type="number" name="lock_hour_utc" min="0" max="23" value="{{ settings.lock_hour_utc }}" required>
+      </div>
+      <div>
+        <label>Unlock hour Sunday (UTC) <span style="color:var(--muted);font-weight:400;">0–23</span></label>
+        <input type="number" name="unlock_hour_utc" min="0" max="23" value="{{ settings.unlock_hour_utc }}" required>
       </div>
 
     </div>

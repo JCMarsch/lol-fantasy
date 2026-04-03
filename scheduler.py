@@ -20,6 +20,7 @@ from scoring import calculate_scores, calculate_form
 import waivers as waiver_wire
 import matchups as matchup_engine
 import trades as trade_engine
+import queued_moves as move_queue
 
 logger = logging.getLogger(__name__)
 
@@ -63,6 +64,17 @@ def midnight_waiver_job(app):
             logger.info("Waiver processing: %d player(s) claimed.", claimed)
         else:
             logger.info("Waiver processing: no claims to process.")
+
+
+def monday_queued_moves_job(app):
+    """Execute all lock-window queued moves at Monday 00:00 UTC (= Mon 01:00 BST)."""
+    with app.app_context():
+        from datetime import datetime, timezone
+        now_dow = datetime.now(timezone.utc).weekday()
+        if now_dow != 0:   # 0 = Monday — safety guard
+            return
+        executed = move_queue.process_queued_moves()
+        logger.info("Queued moves processed: %d executed.", executed)
 
 
 def finalize_week_job(app):
@@ -120,6 +132,16 @@ def start_scheduler(app):
         replace_existing=True,
     )
     _scheduler.add_job(
+        monday_queued_moves_job,
+        trigger="cron",
+        day_of_week="mon",
+        hour=0,
+        minute=0,
+        args=[app],
+        id="queued_moves",
+        replace_existing=True,
+    )
+    _scheduler.add_job(
         power_rankings_job,
         trigger="cron",
         day_of_week="mon",
@@ -132,6 +154,6 @@ def start_scheduler(app):
     _scheduler.start()
     logger.info(
         "Scheduler started — fetch 14:00/20:00/23:00, waivers 00:00, "
-        "finalise Sun 23:59, power rankings Mon 01:00 (all UTC)."
+        "queued moves Mon 00:00, finalise Sun 23:59, power rankings Mon 01:00 (all UTC)."
     )
     return _scheduler
