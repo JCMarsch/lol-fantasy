@@ -2468,8 +2468,8 @@ def get_lck_game_detail(base_game_id):
     conn = get_db()
     rows = conn.execute("""
         SELECT
-            gr.player_name, gr.team_name, gr.kills, gr.deaths, gr.assists,
-            gr.cs, gr.win, gr.champion,
+            gr.player_name, gr.team_name, gr.date, gr.series_game_number,
+            gr.kills, gr.deaths, gr.assists, gr.cs, gr.win, gr.champion,
             p.role, p.id AS player_id,
             dp.fantasy_team_id,
             ft.team_name AS fantasy_team_name
