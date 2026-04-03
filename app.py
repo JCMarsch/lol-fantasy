@@ -1190,15 +1190,20 @@ def lck_results():
     return render_template("lck_results.html", grouped=grouped)
 
 
-@app.route("/lck/game/<game_date>/<int:game_num>/<team_a>/<team_b>")
+@app.route("/lck/game/<path:base_game_id>")
 @login_required
-def lck_game_detail(game_date, game_num, team_a, team_b):
+def lck_game_detail(base_game_id):
     from scoring import calc_player_points
     ROLE_ORDER = ["Top", "Jungle", "Mid", "ADC", "Support"]
-    rows = db.get_lck_game_detail(game_date, team_a, team_b, game_num)
+    rows = db.get_lck_game_detail(base_game_id)
     if not rows:
         flash("Game not found.")
         return redirect(url_for("lck_results"))
+
+    # Derive the two team names from the rows themselves
+    teams = sorted({r["team_name"] for r in rows})
+    team_a = teams[0] if len(teams) > 0 else ""
+    team_b = teams[1] if len(teams) > 1 else ""
 
     team_a_map = {}
     team_b_map = {}
@@ -1215,13 +1220,19 @@ def lck_game_detail(game_date, game_num, team_a, team_b):
         {"role": role, "a": team_a_map.get(role), "b": team_b_map.get(role)}
         for role in ROLE_ORDER
     ]
-    team_a_win = any(r["win"] and r["team_name"] == team_a for r in rows)
+    team_a_win = bool(team_a_map) and any(
+        entry.get("win") for entry in team_a_map.values()
+    )
+    # find game date from rows
+    game_date = rows[0]["date"] if rows else ""
+    game_num  = rows[0]["series_game_number"] if rows else 1
     return render_template(
         "lck_game_detail.html",
         game_date=game_date, game_num=game_num,
         team_a=team_a, team_b=team_b,
         team_a_win=team_a_win,
         lanes=lanes,
+        base_game_id=base_game_id,
     )
 
 

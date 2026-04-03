@@ -224,6 +224,7 @@ def ingest_dataframe(df: pd.DataFrame) -> tuple[int, int, set[str]]:
             opponent_name=opp_name,
             series_game_number=game_num,
             champion=champion,
+            base_game_id=game_id,
         )
         if inserted:
             player_inserted += 1
@@ -265,6 +266,7 @@ def ingest_dataframe(df: pd.DataFrame) -> tuple[int, int, set[str]]:
             game_id=unique_id,
             opponent_name=opp_name,
             series_game_number=game_num,
+            base_game_id=game_id,
         )
         if inserted:
             team_inserted += 1

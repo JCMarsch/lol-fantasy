@@ -288,6 +288,21 @@ def init_db():
         c.execute("ALTER TABLE game_results ADD COLUMN series_game_number INTEGER DEFAULT 1")
     if "champion" not in gr_cols:
         c.execute("ALTER TABLE game_results ADD COLUMN champion TEXT DEFAULT ''")
+    if "base_game_id" not in gr_cols:
+        c.execute("ALTER TABLE game_results ADD COLUMN base_game_id TEXT DEFAULT ''")
+        # Populate base_game_id for existing rows.
+        # Player rows: game_id = '{base}_{player_name}'  → strip last _{player_name}
+        c.execute("""
+            UPDATE game_results
+            SET base_game_id = substr(game_id, 1, length(game_id) - length(player_name) - 1)
+            WHERE player_name != team_name AND game_id IS NOT NULL AND game_id != ''
+        """)
+        # Team rows: game_id = '{base}_TEAM_{team_name}' → strip last _TEAM_{team_name} (6 + len)
+        c.execute("""
+            UPDATE game_results
+            SET base_game_id = substr(game_id, 1, length(game_id) - length(player_name) - 6)
+            WHERE player_name = team_name AND game_id IS NOT NULL AND game_id != ''
+        """)
 
     # Migration: trade_players — add team_pick, make player_id nullable
     tp_cols = [r[1] for r in c.execute("PRAGMA table_info(trade_players)").fetchall()]
@@ -733,7 +748,8 @@ def clear_draft_picks():
 
 def insert_game_result(date, player_name, team_name, kills, deaths, assists,
                         cs, win, first_blood, barons, dragons, game_id,
-                        opponent_name="", series_game_number=1, champion=""):
+                        opponent_name="", series_game_number=1, champion="",
+                        base_game_id=""):
     conn = get_db()
     try:
         conn.execute(
@@ -741,12 +757,12 @@ def insert_game_result(date, player_name, team_name, kills, deaths, assists,
             INSERT OR IGNORE INTO game_results
                 (date, player_name, team_name, kills, deaths, assists,
                  cs, win, first_blood, barons, dragons, game_id,
-                 opponent_name, series_game_number, champion)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 opponent_name, series_game_number, champion, base_game_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (date, player_name, team_name, kills, deaths, assists,
              cs, win, first_blood, barons, dragons, game_id,
-             opponent_name, series_game_number, champion),
+             opponent_name, series_game_number, champion, base_game_id),
         )
         inserted = conn.execute("SELECT changes()").fetchone()[0]
         conn.commit()
@@ -2418,31 +2434,36 @@ def resolve_queued_move(move_id, status, executed_at, result_note):
 
 def get_lck_games():
     """
-    Returns unique pro games from game_results, deduplicated by canonical
-    (team_a <= team_b) pairing, newest date first.
+    Returns unique pro games derived from team rows, grouped by base_game_id.
+    Uses a self-join on base_game_id to pair each game's two teams.
     """
     conn = get_db()
     rows = conn.execute("""
         SELECT
-            date,
-            CASE WHEN team_name < opponent_name THEN team_name ELSE opponent_name END AS team_a,
-            CASE WHEN team_name < opponent_name THEN opponent_name ELSE team_name END AS team_b,
-            series_game_number,
-            MAX(CASE WHEN team_name <= opponent_name THEN win ELSE 0 END) AS team_a_win
-        FROM game_results
-        WHERE player_name = team_name
-          AND opponent_name IS NOT NULL AND opponent_name != ''
-        GROUP BY date, team_a, team_b, series_game_number
-        ORDER BY date DESC, team_a, series_game_number
+            t1.date,
+            CASE WHEN t1.team_name < t2.team_name THEN t1.team_name ELSE t2.team_name END AS team_a,
+            CASE WHEN t1.team_name < t2.team_name THEN t2.team_name ELSE t1.team_name END AS team_b,
+            t1.series_game_number,
+            CASE WHEN t1.team_name <= t2.team_name THEN t1.win ELSE t2.win END AS team_a_win,
+            t1.base_game_id
+        FROM game_results t1
+        JOIN game_results t2
+            ON  t2.base_game_id = t1.base_game_id
+            AND t2.player_name  = t2.team_name
+            AND t2.team_name   != t1.team_name
+            AND t1.team_name    < t2.team_name
+        WHERE t1.player_name  = t1.team_name
+          AND t1.base_game_id IS NOT NULL AND t1.base_game_id != ''
+        ORDER BY t1.date DESC, team_a, t1.series_game_number
     """).fetchall()
     conn.close()
     return rows
 
 
-def get_lck_game_detail(game_date, team_a, team_b, game_num):
+def get_lck_game_detail(base_game_id):
     """
-    Returns player rows for a single game with fantasy ownership.
-    Excludes team-summary rows (player_name == team_name).
+    Returns player rows for a single game identified by base_game_id,
+    with fantasy ownership info.  Excludes team-summary rows.
     """
     conn = get_db()
     rows = conn.execute("""
@@ -2451,19 +2472,15 @@ def get_lck_game_detail(game_date, team_a, team_b, game_num):
             gr.cs, gr.win, gr.champion,
             p.role, p.id AS player_id,
             dp.fantasy_team_id,
-            ft.name AS fantasy_team_name
+            ft.team_name AS fantasy_team_name
         FROM game_results gr
         LEFT JOIN players p ON p.player_name = gr.player_name
         LEFT JOIN draft_picks dp ON dp.player_id = p.id
         LEFT JOIN fantasy_teams ft ON ft.id = dp.fantasy_team_id
-        WHERE gr.date = ?
+        WHERE gr.base_game_id = ?
           AND gr.player_name != gr.team_name
-          AND (
-              (gr.team_name = ? AND gr.opponent_name = ?)
-           OR (gr.team_name = ? AND gr.opponent_name = ?)
-          )
-          AND gr.series_game_number = ?
         ORDER BY gr.team_name, p.role
-    """, (game_date, team_a, team_b, team_b, team_a, game_num)).fetchall()
+    """, (base_game_id,)).fetchall()
+    # Note: fantasy_teams uses 'team_name' not 'name'
     conn.close()
     return rows

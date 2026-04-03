@@ -23,7 +23,7 @@
     {% endif %}
     {% set ns.prev_pair = pair %}
 
-    <a href="{{ url_for('lck_game_detail', game_date=g.date, game_num=g.series_game_number, team_a=g.team_a, team_b=g.team_b) }}"
+    <a href="{{ url_for('lck_game_detail', base_game_id=g.base_game_id) }}"
        style="display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:center;padding:8px 4px;text-decoration:none;border-radius:6px;transition:background 0.15s;"
        onmouseover="this.style.background='var(--surface2)'" onmouseout="this.style.background=''">
 
