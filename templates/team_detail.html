@@ -7,7 +7,7 @@
     <h2>{{ team.team_name }}</h2>
     <div class="subtitle">{{ team.owner_name }}</div>
   </div>
-  <div style="display:flex;gap:8px;align-items:center;">
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
     <form method="get" style="margin:0;display:flex;gap:8px;align-items:center;">
       <select name="week" style="width:auto;margin:0;font-size:0.85rem;padding:5px 10px;" onchange="this.form.submit()">
         <option value="all" {% if selected_week_key == 'all' %}selected{% endif %}>All Season</option>
@@ -17,6 +17,7 @@
         {% endfor %}
       </select>
     </form>
+    <button id="view-toggle" onclick="toggleView()" class="btn btn-sm" style="background:var(--surface2);color:var(--muted);border:1px solid var(--border);">⊞ Table View</button>
     <a href="{{ url_for('draft') }}" class="btn btn-sm">Draft Board</a>
   </div>
 </div>
@@ -39,10 +40,11 @@
 {# Roster slot cards #}
 <div class="card" style="margin-bottom:24px;">
   <h2 style="margin-bottom:16px;">Roster</h2>
-  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;">
+  <div id="roster-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;">
     {% for row in roster %}
     {% set pick = row.team_pick if row.slot == 'Team' else row.player_name %}
     {% set gs = player_game_stats.get(pick) if pick else none %}
+    {% set pf = all_form.get(pick) if pick and row.slot != 'Team' else none %}
     <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:14px;">
       <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
         {% if pick and row.slot != 'Team' %}
@@ -64,9 +66,17 @@
                 {% elif rf.form_indicator == 'down' %}<span class="form-down">↓</span>{% endif %}
               {% endif %}
             </div>
+            <div style="font-size:0.75rem;color:var(--muted);margin-top:1px;">
+              {{ row.team_name or '—' }}
+              · {{ games_this_week.get(row.team_name, 0) }}g this wk
+              {% if pf and pf.last_3_avg %}· <span style="color:var(--gold);">~{{ '%.1f'|format(pf.last_3_avg) }} PPG</span>{% endif %}
+            </div>
             {% else %}
             <div style="font-weight:600;">
               <a href="{{ url_for('pro_team_detail', team_name=pick) }}" style="color:var(--text);text-decoration:none;">{{ pick }}</a>
+            </div>
+            <div style="font-size:0.75rem;color:var(--muted);margin-top:1px;">
+              {{ games_this_week.get(pick, 0) }}g this wk
             </div>
             {% endif %}
           {% else %}
@@ -121,7 +131,84 @@
     </div>
     {% endfor %}
   </div>
+
+  {# Table view (hidden by default, toggled via JS) #}
+  <table id="roster-table" style="display:none;margin-top:4px;">
+    <thead>
+      <tr>
+        <th>Slot</th>
+        <th>Player</th>
+        <th>Pro Team</th>
+        <th style="text-align:center;">Games This Wk</th>
+        <th style="text-align:right;">PPG (L3)</th>
+        <th style="text-align:right;">{% if selected_week_key != 'all' %}Week{% else %}Season{% endif %} Pts</th>
+        {% if can_edit %}<th></th>{% endif %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in roster %}
+      {% set pick = row.team_pick if row.slot == 'Team' else row.player_name %}
+      {% set pf = all_form.get(pick) if pick and row.slot != 'Team' else none %}
+      {% set pro_team = row.team_name if row.slot != 'Team' else pick %}
+      <tr>
+        <td><span class="badge role-{{ row.slot }}">{{ row.slot }}</span></td>
+        <td>
+          {% if pick %}
+            {% if row.slot != 'Team' %}
+            <a href="{{ url_for('player_detail', player_name=pick) }}" style="color:var(--text);text-decoration:none;">{{ pick }}</a>
+            {% else %}
+            <a href="{{ url_for('pro_team_detail', team_name=pick) }}" style="color:var(--text);text-decoration:none;">{{ pick }}</a>
+            {% endif %}
+          {% else %}—{% endif %}
+        </td>
+        <td style="color:var(--muted);">{{ pro_team or '—' }}</td>
+        <td style="text-align:center;">{{ games_this_week.get(pro_team, 0) if pro_team else 0 }}</td>
+        <td style="text-align:right;color:var(--gold);">
+          {% if pf and pf.last_3_avg %}{{ '%.1f'|format(pf.last_3_avg) }}{% else %}—{% endif %}
+        </td>
+        <td style="text-align:right;font-weight:600;">{{ player_totals.get(pick, 0) if pick else 0 }}</td>
+        {% if can_edit %}
+        <td>
+          {% if pick and row.slot != 'Team' %}
+          <form method="post" action="{{ url_for('waiver_drop') }}" style="margin:0;">
+            <input type="hidden" name="player_id" value="{{ row.player_id or '' }}">
+            <input type="hidden" name="team_id" value="{{ team.id }}">
+            <button class="btn btn-sm" type="submit"
+                    style="background:#2a1a1a;color:var(--red);border:1px solid var(--red);"
+                    onclick="return confirm('Drop {{ pick }}?')">Drop</button>
+          </form>
+          {% elif pick and row.slot == 'Team' %}
+          <form method="post" action="{{ url_for('waiver_drop') }}" style="margin:0;">
+            <input type="hidden" name="drop_type" value="team">
+            <input type="hidden" name="team_id" value="{{ team.id }}">
+            <button class="btn btn-sm" type="submit"
+                    style="background:#2a1a1a;color:var(--red);border:1px solid var(--red);"
+                    onclick="return confirm('Drop {{ pick }} to waivers?')">Drop</button>
+          </form>
+          {% endif %}
+        </td>
+        {% endif %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
 </div>
+
+<script>
+function toggleView() {
+  const grid = document.getElementById('roster-grid');
+  const tbl  = document.getElementById('roster-table');
+  const btn  = document.getElementById('view-toggle');
+  const isCard = grid.style.display !== 'none';
+  grid.style.display = isCard ? 'none' : 'grid';
+  tbl.style.display  = isCard ? 'table' : 'none';
+  btn.textContent    = isCard ? '⊟ Card View' : '⊞ Table View';
+  localStorage.setItem('roster_view', isCard ? 'table' : 'card');
+}
+window.addEventListener('DOMContentLoaded', function() {
+  if (localStorage.getItem('roster_view') === 'table') toggleView();
+});
+</script>
 
 {# Score history by date #}
 <div class="card">

@@ -350,6 +350,7 @@
       <a href="{{ url_for('standings') }}" class="{{ 'nav-active' if request.endpoint == 'standings' else '' }}">Standings</a>
       {% if session.get('fantasy_team_id') %}
       <a href="{{ url_for('my_team') }}" class="nav-highlight {{ 'nav-active' if request.endpoint == 'my_team' else '' }}">My Team</a>
+      <a href="{{ url_for('current_matchup') }}" class="{{ 'nav-active' if request.endpoint == 'current_matchup' else '' }}">My Matchup</a>
       {% endif %}
       <a href="{{ url_for('players') }}" class="{{ 'nav-active' if request.endpoint == 'players' else '' }}">Players</a>
       <a href="{{ url_for('waiver_wire_page') }}" class="{{ 'nav-active' if request.endpoint == 'waiver_wire_page' else '' }}">Waivers</a>

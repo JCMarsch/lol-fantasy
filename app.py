@@ -28,6 +28,13 @@ scoring_module.apply_weights(db.get_league_settings())
 start_scheduler(app)
 
 SLOTS = ["Top", "Jungle", "Mid", "ADC", "Support", "Flex", "Team"]
+_SLOT_RANK = {s: i for i, s in enumerate(SLOTS)}
+
+
+def _sort_roster(rows):
+    """Sort roster/score rows into canonical slot order."""
+    return sorted(rows, key=lambda r: _SLOT_RANK.get(r["slot"], 99))
+
 
 # ── Data Dragon champion icon helpers ────────────────────────────────────────
 # Fetch the latest patch version once at startup; fall back to a known 2026 version.
@@ -151,13 +158,26 @@ def setup():
 @app.route("/")
 @login_required
 def standings():
+    settings     = db.get_league_settings()
+    season_start = settings.get("season_start_date") or None
+
     week_start, week_end = _week_range()
-    rows = db.get_standings_with_weekly(week_start, week_end)
-    standings = [(i + 1, row) for i, row in enumerate(rows)]
+    rows = db.get_standings_with_weekly(week_start, week_end, season_start)
+    standings_list = [(i + 1, row) for i, row in enumerate(rows)]
     last_updated = db.get_last_updated()
-    records = {row["id"]: db.get_team_record(row["id"]) for _, row in standings}
-    return render_template("standings.html", standings=standings,
-                           last_updated=last_updated, records=records)
+    records = {row["id"]: db.get_team_record(row["id"]) for _, row in standings_list}
+
+    # Week-over-week movement: compare current rank to rank at end of previous week
+    today = date.today()
+    prev_week_end = str(today - timedelta(days=today.weekday() + 1))  # last Sunday
+    prev_rows  = db.get_standings_prev_week(prev_week_end, season_start)
+    prev_ranks = {r["id"]: (i + 1) for i, r in enumerate(prev_rows)}
+    movement = {row["id"]: prev_ranks.get(row["id"], rank) - rank
+                for rank, (_, row) in enumerate(standings_list, 1)}
+
+    return render_template("standings.html", standings=standings_list,
+                           last_updated=last_updated, records=records,
+                           movement=movement)
 
 
 @app.route("/my-team")
@@ -217,13 +237,17 @@ def team_detail(team_name):
         flash(f"Team '{team_name}' not found.")
         return redirect(url_for("standings"))
 
+    settings     = db.get_league_settings()
+    season_start = settings.get("season_start_date") or None
+
     week_start, week_end = _week_range()
-    standings = db.get_standings_with_weekly(week_start, week_end)
+    standings = db.get_standings_with_weekly(week_start, week_end, season_start)
     team_stats = next((r for r in standings if r["id"] == team["id"]), None)
     total_points = team_stats["total_points"] if team_stats else 0
     week_points  = team_stats["week_points"]  if team_stats else 0
 
-    roster = db.get_roster(team["id"])
+    roster = _sort_roster(db.get_roster(team["id"]))
+    games_this_week = db.get_games_played_this_week(week_start, week_end)
 
     # Week filter
     week_options = db.get_weeks_with_data()
@@ -273,6 +297,7 @@ def team_detail(team_name):
         selected_week_key=selected_week_key,
         player_game_stats=player_game_stats,
         team_tx_history=team_tx_history,
+        games_this_week=games_this_week,
     )
 
 
@@ -1249,24 +1274,30 @@ def matchup_detail(matchup_id):
     week_start, week_end = matchup_engine.week_date_range(week_num, year)
 
     def team_week_scores(team_id):
-        """Per-slot fantasy scores for a team within the matchup week."""
+        """Per-slot fantasy scores for a team within the matchup week, with pro_team."""
         conn = db.get_db()
         rows = conn.execute(
             """
-            SELECT slot, player_name, ROUND(SUM(points), 2) AS pts
-            FROM fantasy_scores
-            WHERE fantasy_team_id = ? AND date BETWEEN ? AND ?
-            GROUP BY slot, player_name
-            ORDER BY slot
+            SELECT fs.slot, fs.player_name, ROUND(SUM(fs.points), 2) AS pts,
+                   p.team_name AS pro_team
+            FROM fantasy_scores fs
+            LEFT JOIN draft_picks dp ON dp.fantasy_team_id = fs.fantasy_team_id
+                                    AND dp.slot = fs.slot
+            LEFT JOIN players p ON dp.player_id = p.id
+            WHERE fs.fantasy_team_id = ? AND fs.date BETWEEN ? AND ?
+            GROUP BY fs.slot, fs.player_name
+            ORDER BY fs.slot
             """,
             (team_id, week_start, week_end),
         ).fetchall()
         conn.close()
         return rows
 
-    home_scores = team_week_scores(matchup["home_team_id"])
-    away_scores = team_week_scores(matchup["away_team_id"])
+    home_scores = _sort_roster(team_week_scores(matchup["home_team_id"]))
+    away_scores = _sort_roster(team_week_scores(matchup["away_team_id"]))
     live_scores = db.get_week_scores(week_num)
+    all_form    = db.get_all_player_form()
+    games_this_week = db.get_games_played_this_week(week_start, week_end)
 
     return render_template(
         "matchup_detail.html",
@@ -1275,7 +1306,38 @@ def matchup_detail(matchup_id):
         away_scores=away_scores,
         live_home=live_scores.get(matchup["home_team_id"], 0.0),
         live_away=live_scores.get(matchup["away_team_id"], 0.0),
+        all_form=all_form,
+        games_this_week=games_this_week,
     )
+
+
+def _current_week_number():
+    """Return the matchup week_number whose date range contains today, or None."""
+    today = str(date.today())
+    for wn in db.get_distinct_schedule_weeks():
+        w_start, w_end = matchup_engine.week_date_range(wn)
+        if w_start <= today <= w_end:
+            return wn
+    return None
+
+
+@app.route("/current-matchup")
+@login_required
+def current_matchup():
+    my_team_id = session.get("fantasy_team_id")
+    if not my_team_id:
+        flash("No fantasy team assigned.")
+        return redirect(url_for("schedule"))
+    week_num = _current_week_number()
+    if week_num is None:
+        flash("No active matchup week found.")
+        return redirect(url_for("schedule"))
+    matchups = db.get_matchups_for_week(week_num)
+    for m in matchups:
+        if m["home_team_id"] == my_team_id or m["away_team_id"] == my_team_id:
+            return redirect(url_for("matchup_detail", matchup_id=m["id"]))
+    flash("No matchup found for the current week.")
+    return redirect(url_for("schedule"))
 
 
 @app.route("/power-rankings")

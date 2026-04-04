@@ -839,23 +839,62 @@ def get_standings():
     return rows
 
 
-def get_standings_with_weekly(week_start, week_end):
-    """Returns standings with both weekly (Mon-Sun) and season totals."""
+def get_standings_with_weekly(week_start, week_end, season_start=None):
+    """Returns standings with both weekly (Mon-Sun) and season totals.
+    If season_start is given, total_points only counts scores on or after that date."""
     conn = get_db()
     rows = conn.execute(
         """
         SELECT ft.id, ft.team_name, ft.owner_name,
                ROUND(COALESCE(SUM(CASE WHEN fs.date BETWEEN ? AND ? THEN fs.points ELSE 0 END), 0), 2) AS week_points,
-               ROUND(COALESCE(SUM(fs.points), 0), 2) AS total_points
+               ROUND(COALESCE(SUM(CASE WHEN (? IS NULL OR fs.date >= ?) THEN fs.points ELSE 0 END), 0), 2) AS total_points
         FROM fantasy_teams ft
         LEFT JOIN fantasy_scores fs ON ft.id = fs.fantasy_team_id
         GROUP BY ft.id
         ORDER BY total_points DESC
         """,
-        (week_start, week_end),
+        (week_start, week_end, season_start, season_start),
     ).fetchall()
     conn.close()
     return rows
+
+
+def get_standings_prev_week(prev_week_end, season_start=None):
+    """Returns fantasy teams ordered by total_points accumulated up to prev_week_end.
+    Used to compute week-over-week standings movement."""
+    conn = get_db()
+    rows = conn.execute(
+        """
+        SELECT ft.id,
+               ROUND(COALESCE(SUM(
+                   CASE WHEN (? IS NULL OR fs.date >= ?) AND fs.date <= ? THEN fs.points ELSE 0 END
+               ), 0), 2) AS total_points
+        FROM fantasy_teams ft
+        LEFT JOIN fantasy_scores fs ON ft.id = fs.fantasy_team_id
+        GROUP BY ft.id
+        ORDER BY total_points DESC
+        """,
+        (season_start, season_start, prev_week_end),
+    ).fetchall()
+    conn.close()
+    return rows
+
+
+def get_games_played_this_week(week_start, week_end):
+    """Returns {pro_team_name: game_count} for team-level rows in the current week."""
+    conn = get_db()
+    rows = conn.execute(
+        """
+        SELECT team_name, COUNT(DISTINCT base_game_id) AS cnt
+        FROM game_results
+        WHERE player_name = team_name
+          AND date BETWEEN ? AND ?
+        GROUP BY team_name
+        """,
+        (week_start, week_end),
+    ).fetchall()
+    conn.close()
+    return {r["team_name"]: r["cnt"] for r in rows}
 
 
 def get_last_updated():

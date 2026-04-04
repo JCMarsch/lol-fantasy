@@ -48,16 +48,21 @@
   <div class="card">
     <h2 style="margin-bottom:12px;">{{ matchup.home_team_name }}</h2>
     <table>
-      <thead><tr><th>Slot</th><th>Player</th><th style="text-align:right;">Pts</th></tr></thead>
+      <thead><tr><th>Slot</th><th>Player</th><th style="text-align:right;">Pts</th><th style="text-align:right;color:var(--muted);">Est PPG</th></tr></thead>
       <tbody>
         {% for row in home_scores %}
-        <tr>
+        {% set pf = all_form.get(row.player_name) %}
+        {% set gw = games_this_week.get(row.pro_team, 0) if row.pro_team else 0 %}
+        <tr {% if not gw and row.player_name %}style="opacity:0.45;"{% endif %}>
           <td><span class="badge role-{{ row.slot }}">{{ row.slot }}</span></td>
           <td>{{ row.player_name or '—' }}</td>
           <td style="text-align:right;color:#c89b3c;font-weight:600;">{{ row.pts }}</td>
+          <td style="text-align:right;color:var(--muted);font-size:0.8rem;">
+            {% if pf and pf.last_3_avg %}(~{{ '%.1f'|format(pf.last_3_avg) }}){% else %}—{% endif %}
+          </td>
         </tr>
         {% else %}
-        <tr><td colspan="3" style="color:#555;text-align:center;">No scores yet</td></tr>
+        <tr><td colspan="4" style="color:#555;text-align:center;">No scores yet</td></tr>
         {% endfor %}
       </tbody>
     </table>
@@ -66,16 +71,21 @@
   <div class="card">
     <h2 style="margin-bottom:12px;">{{ matchup.away_team_name }}</h2>
     <table>
-      <thead><tr><th>Slot</th><th>Player</th><th style="text-align:right;">Pts</th></tr></thead>
+      <thead><tr><th>Slot</th><th>Player</th><th style="text-align:right;">Pts</th><th style="text-align:right;color:var(--muted);">Est PPG</th></tr></thead>
       <tbody>
         {% for row in away_scores %}
-        <tr>
+        {% set pf = all_form.get(row.player_name) %}
+        {% set gw = games_this_week.get(row.pro_team, 0) if row.pro_team else 0 %}
+        <tr {% if not gw and row.player_name %}style="opacity:0.45;"{% endif %}>
           <td><span class="badge role-{{ row.slot }}">{{ row.slot }}</span></td>
           <td>{{ row.player_name or '—' }}</td>
           <td style="text-align:right;color:#c89b3c;font-weight:600;">{{ row.pts }}</td>
+          <td style="text-align:right;color:var(--muted);font-size:0.8rem;">
+            {% if pf and pf.last_3_avg %}(~{{ '%.1f'|format(pf.last_3_avg) }}){% else %}—{% endif %}
+          </td>
         </tr>
         {% else %}
-        <tr><td colspan="3" style="color:#555;text-align:center;">No scores yet</td></tr>
+        <tr><td colspan="4" style="color:#555;text-align:center;">No scores yet</td></tr>
         {% endfor %}
       </tbody>
     </table>

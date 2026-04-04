@@ -18,6 +18,7 @@
     <thead>
       <tr>
         <th style="width:44px;">#</th>
+        <th style="width:36px;text-align:center;">▲</th>
         <th>Fantasy Team</th>
         <th>Owner</th>
         <th style="text-align:center;">W</th>
@@ -30,8 +31,14 @@
     <tbody>
       {% for i, row in standings %}
       {% set rec = records.get(row.id, {}) %}
+      {% set mv = movement.get(row.id, 0) %}
       <tr class="rank-{{ i if i <= 3 else 0 }}">
         <td><span class="rank-badge">{{ i }}</span></td>
+        <td style="text-align:center;font-size:0.8rem;font-weight:600;">
+          {% if mv > 0 %}<span style="color:var(--green);">↑{{ mv }}</span>
+          {% elif mv < 0 %}<span style="color:var(--red);">↓{{ mv|abs }}</span>
+          {% else %}<span style="color:var(--muted);">—</span>{% endif %}
+        </td>
         <td>
           <div style="display:flex;align-items:center;gap:10px;">
             <span class="team-init" style="background:hsl({{ (row.id * 47) % 360 }},30%,22%);">
