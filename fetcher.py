@@ -357,44 +357,7 @@ _RIOT_TEAMS_URL = "https://esports-api.lolesports.com/persisted/gw/getTeams?hl=e
 # Leagues whose teams we want images for
 _TARGET_LEAGUES = {"lck", "lcs", "lec", "lpl", "pcs", "vcs", "cblol", "ljl"}
 
-# Riot API full names → Oracle's Elixir short names (stored under both keys)
-_TEAM_ALIASES = {
-    # LCK
-    "Gen.G":               "Gen G",
-    "Gen G":               "Gen.G",
-    "Gen":                 "Gen.G",
-    "Gen.G Esports":       "Gen.G",
-    "Hanwha Life Esports": "HLE",
-    "KT Rolster":          "KT",
-    "Dplus KIA":           "DK",
-    "BNK FearX":           "BNK Fearless",
-    "Nongshim RedForce":   "NS",
-    "Kwangdong Freecs":    "KDF",
-    # LCS
-    "Cloud9":              "C9",
-    "Team Liquid":         "TL",
-    "100 Thieves":         "100T",
-    "FlyQuest":            "FLY",
-    # LEC
-    "G2 Esports":          "G2",
-    "Fnatic":              "FNC",
-    "Team Vitality":       "VIT",
-    "SK Gaming":           "SK",
-    "Team BDS":            "BDS",
-    "Karmine Corp":        "KC",
-    # LPL
-    "JDG Intel Esports Club": "JDG",
-    "Bilibili Gaming":     "BLG",
-    "EDward Gaming":       "EDG",
-    "Top Esports":         "TES",
-    "Weibo Gaming":        "WBG",
-    "NingBoStar TT":       "TT",
-    "LNG Esports":         "LNG",
-    "Royal Never Give Up": "RNG",
-    "Oh My God":           "OMG",
-    "FunPlus Phoenix":     "FPX",
-    "Invictus Gaming":     "IG",
-}
+from team_aliases import TEAM_ALIASES as _TEAM_ALIASES
 
 
 def _norm(name: str) -> str:

@@ -15,6 +15,7 @@ import matchups as matchup_engine
 import trades as trade_engine
 import queued_moves as move_queue
 import notifications as notif
+import lolesports_schedule as lck_schedule
 from scheduler import start_scheduler, recalculate_scores_for_date
 from auth import login_required, admin_required, get_current_user, is_team_owner
 from scoring import calc_player_points, calculate_form, calculate_scores
@@ -1298,16 +1299,40 @@ def matchup_detail(matchup_id):
     live_scores = db.get_week_scores(week_num)
     all_form    = db.get_all_player_form()
     games_this_week = db.get_games_played_this_week(week_start, week_end)
+    games_remaining, proj_is_estimated = lck_schedule.get_games_remaining_this_week(week_start, week_end)
+
+    def _proj_remaining(rows):
+        total = 0.0
+        for r in rows:
+            pro_team = r["pro_team"]
+            if not pro_team:
+                continue
+            form = all_form.get(r["player_name"])
+            if not form:
+                continue
+            total += float(form["last_3_avg"] or 0.0) * games_remaining.get(pro_team, 0)
+        return round(total, 1)
+
+    proj_home_remaining = _proj_remaining(home_scores)
+    proj_away_remaining = _proj_remaining(away_scores)
+    live_home = live_scores.get(matchup["home_team_id"], 0.0)
+    live_away = live_scores.get(matchup["away_team_id"], 0.0)
 
     return render_template(
         "matchup_detail.html",
         matchup=matchup,
         home_scores=home_scores,
         away_scores=away_scores,
-        live_home=live_scores.get(matchup["home_team_id"], 0.0),
-        live_away=live_scores.get(matchup["away_team_id"], 0.0),
+        live_home=live_home,
+        live_away=live_away,
         all_form=all_form,
         games_this_week=games_this_week,
+        games_remaining=games_remaining,
+        proj_home_remaining=proj_home_remaining,
+        proj_away_remaining=proj_away_remaining,
+        proj_home_final=round(live_home + proj_home_remaining, 1),
+        proj_away_final=round(live_away + proj_away_remaining, 1),
+        proj_is_estimated=proj_is_estimated,
     )
 
 
