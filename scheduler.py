@@ -21,6 +21,7 @@ import waivers as waiver_wire
 import matchups as matchup_engine
 import trades as trade_engine
 import queued_moves as move_queue
+import lolesports_schedule as lck_schedule
 
 logger = logging.getLogger(__name__)
 
@@ -88,6 +89,25 @@ def finalize_week_job(app):
             logger.info("No matchups to finalise for week %d.", week_num)
 
 
+def lck_schedule_refresh_job(app):
+    """Refresh LCK pro schedule + standings from lolesports.
+
+    Standings piggyback on this job because they only change when matches
+    finish — which is exactly when the schedule job picks up state transitions.
+    """
+    with app.app_context():
+        try:
+            upserted = lck_schedule.refresh_schedule()
+            logger.info("LCK schedule refresh: %d rows upserted.", upserted)
+        except Exception as exc:
+            logger.warning("LCK schedule refresh failed: %s", exc)
+        try:
+            standings = lck_schedule.refresh_pro_standings()
+            logger.info("LCK standings refresh: %d rows upserted.", standings)
+        except Exception as exc:
+            logger.warning("LCK standings refresh failed: %s", exc)
+
+
 def power_rankings_job(app):
     """Calculate power rankings — runs Monday 01:00 UTC."""
     with app.app_context():
@@ -151,9 +171,20 @@ def start_scheduler(app):
         id="power_rankings",
         replace_existing=True,
     )
+    for job_hour, job_id in [(13, "lck_schedule_13h"), (19, "lck_schedule_19h"), (22, "lck_schedule_22h")]:
+        _scheduler.add_job(
+            lck_schedule_refresh_job,
+            trigger="cron",
+            hour=job_hour,
+            minute=0,
+            args=[app],
+            id=job_id,
+            replace_existing=True,
+        )
     _scheduler.start()
     logger.info(
         "Scheduler started — fetch 14:00/20:00/23:00, waivers 00:00, "
-        "queued moves Mon 00:00, finalise Sun 23:59, power rankings Mon 01:00 (all UTC)."
+        "queued moves Mon 00:00, finalise Sun 23:59, power rankings Mon 01:00, "
+        "LCK schedule refresh 13:00/19:00/22:00 (all UTC)."
     )
     return _scheduler

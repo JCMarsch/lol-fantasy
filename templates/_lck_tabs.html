@@ -1,0 +1,18 @@
+{% set lck_tab = request.endpoint %}
+<div style="display:flex;gap:2px;border-bottom:1px solid var(--border);margin-bottom:20px;">
+  <a href="{{ url_for('lck_results') }}"
+     style="padding:10px 18px;font-size:0.82rem;font-weight:600;text-decoration:none;letter-spacing:0.5px;text-transform:uppercase;
+            {% if lck_tab in ('lck_results','lck_game_detail') %}color:var(--gold);border-bottom:2px solid var(--gold);margin-bottom:-1px;{% else %}color:var(--muted);border-bottom:2px solid transparent;{% endif %}">
+    Results
+  </a>
+  <a href="{{ url_for('lck_schedule') }}"
+     style="padding:10px 18px;font-size:0.82rem;font-weight:600;text-decoration:none;letter-spacing:0.5px;text-transform:uppercase;
+            {% if lck_tab == 'lck_schedule' %}color:var(--gold);border-bottom:2px solid var(--gold);margin-bottom:-1px;{% else %}color:var(--muted);border-bottom:2px solid transparent;{% endif %}">
+    Upcoming
+  </a>
+  <a href="{{ url_for('lck_standings') }}"
+     style="padding:10px 18px;font-size:0.82rem;font-weight:600;text-decoration:none;letter-spacing:0.5px;text-transform:uppercase;
+            {% if lck_tab == 'lck_standings' %}color:var(--gold);border-bottom:2px solid var(--gold);margin-bottom:-1px;{% else %}color:var(--muted);border-bottom:2px solid transparent;{% endif %}">
+    Standings
+  </a>
+</div>

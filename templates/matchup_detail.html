@@ -8,7 +8,7 @@
 </div>
 
 {# Score header #}
-<div style="display:grid;grid-template-columns:1fr auto 1fr;gap:16px;margin-bottom:24px;align-items:center;">
+<div style="display:grid;grid-template-columns:1fr auto 1fr;gap:16px;margin-bottom:12px;align-items:center;">
   <div class="card" style="text-align:center;padding:16px;">
     <a href="{{ url_for('team_detail', team_name=matchup.home_team_name) }}" style="color:#c8d6e5;text-decoration:none;">
       <div style="font-size:1rem;color:#8bacc8;margin-bottom:6px;">{{ matchup.home_team_name }}</div>
@@ -38,6 +38,18 @@
   </div>
 </div>
 
+{% if matchup.status != 'completed' %}
+<div style="text-align:center;color:#8bacc8;font-size:0.9rem;margin-bottom:20px;">
+  Projected final:
+  <strong style="color:#c8d6e5;">{{ proj_home_final }}</strong>
+  –
+  <strong style="color:#c8d6e5;">{{ proj_away_final }}</strong>
+  {% if proj_is_estimated %}
+  <span style="color:var(--muted);font-size:0.8rem;" title="LCK schedule unavailable — assuming 2 BO3 series per team per week">(estimated)</span>
+  {% endif %}
+</div>
+{% endif %}
+
 {% if matchup.status == 'completed' and matchup.winner_team_id is none %}
 <p style="text-align:center;color:#8bacc8;margin-bottom:20px;">Draw</p>
 {% endif %}
@@ -45,51 +57,72 @@
 {# Side-by-side breakdown #}
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
 
+  {% for team_label, team_rows, proj_total, live_total in [
+        (matchup.home_team_name, home_scores, proj_home_remaining, live_home),
+        (matchup.away_team_name, away_scores, proj_away_remaining, live_away)
+     ] %}
   <div class="card">
-    <h2 style="margin-bottom:12px;">{{ matchup.home_team_name }}</h2>
+    <h2 style="margin-bottom:12px;">{{ team_label }}</h2>
     <table>
-      <thead><tr><th>Slot</th><th>Player</th><th style="text-align:right;">Pts</th><th style="text-align:right;color:var(--muted);">Est PPG</th></tr></thead>
+      <thead>
+        <tr>
+          <th>Slot</th>
+          <th>Player</th>
+          <th style="text-align:right;">Pts</th>
+          <th style="text-align:right;color:var(--muted);">Proj Left</th>
+          <th style="text-align:right;color:var(--muted);">Est PPG</th>
+        </tr>
+      </thead>
       <tbody>
-        {% for row in home_scores %}
+        {% for row in team_rows %}
         {% set pf = all_form.get(row.player_name) %}
+        {% set gr = games_remaining.get(row.pro_team, 0) if row.pro_team else 0 %}
         {% set gw = games_this_week.get(row.pro_team, 0) if row.pro_team else 0 %}
-        <tr {% if not gw and row.player_name %}style="opacity:0.45;"{% endif %}>
+        {% set proj_left = (pf.last_3_avg * gr) if (pf and pf.last_3_avg and gr) else 0 %}
+        <tr {% if row.player_name and not gr and not gw %}style="opacity:0.45;"{% endif %}>
           <td><span class="badge role-{{ row.slot }}">{{ row.slot }}</span></td>
-          <td>{{ row.player_name or '—' }}</td>
+          <td>
+            <div style="display:flex;align-items:center;gap:8px;">
+              {% if row.slot == 'Team' %}
+                {% set logo = team_logos.get(row.player_name) %}
+                {% if logo %}<img src="{{ logo }}" alt="{{ row.player_name }}" width="22" height="22"
+                     style="object-fit:contain;" onerror="this.style.display='none'">{% endif %}
+              {% elif row.player_name %}
+                {% if row.image_url %}
+                  <img src="{{ row.image_url }}" alt="{{ row.player_name }}" width="22" height="22"
+                       style="border-radius:50%;object-fit:cover;background:var(--surface);flex-shrink:0;"
+                       onerror="this.style.display='none'">
+                {% endif %}
+              {% endif %}
+              <span>{{ row.player_name or '—' }}</span>
+              {% if row.pro_team and row.slot != 'Team' %}
+                {% set pro_logo = team_logos.get(row.pro_team) %}
+                {% if pro_logo %}<img src="{{ pro_logo }}" alt="{{ row.pro_team }}" width="14" height="14"
+                     style="object-fit:contain;opacity:0.7;" onerror="this.style.display='none'">{% endif %}
+              {% endif %}
+            </div>
+          </td>
           <td style="text-align:right;color:#c89b3c;font-weight:600;">{{ row.pts }}</td>
+          <td style="text-align:right;color:{% if proj_left %}#2ecc71{% else %}var(--muted){% endif %};font-size:0.85rem;">
+            {% if proj_left %}+{{ '%.1f'|format(proj_left) }}{% else %}—{% endif %}
+          </td>
           <td style="text-align:right;color:var(--muted);font-size:0.8rem;">
             {% if pf and pf.last_3_avg %}(~{{ '%.1f'|format(pf.last_3_avg) }}){% else %}—{% endif %}
           </td>
         </tr>
         {% else %}
-        <tr><td colspan="4" style="color:#555;text-align:center;">No scores yet</td></tr>
+        <tr><td colspan="5" style="color:#555;text-align:center;">No scores yet</td></tr>
         {% endfor %}
       </tbody>
     </table>
+    {% if matchup.status != 'completed' %}
+    <div style="margin-top:10px;padding-top:8px;border-top:1px solid #2a2d35;font-size:0.85rem;color:var(--muted);display:flex;justify-content:space-between;">
+      <span>Live: <strong style="color:#c89b3c;">{{ live_total }}</strong></span>
+      <span>Projected final: <strong style="color:#c8d6e5;">{{ '%.1f'|format(live_total + proj_total) }}</strong></span>
+    </div>
+    {% endif %}
   </div>
-
-  <div class="card">
-    <h2 style="margin-bottom:12px;">{{ matchup.away_team_name }}</h2>
-    <table>
-      <thead><tr><th>Slot</th><th>Player</th><th style="text-align:right;">Pts</th><th style="text-align:right;color:var(--muted);">Est PPG</th></tr></thead>
-      <tbody>
-        {% for row in away_scores %}
-        {% set pf = all_form.get(row.player_name) %}
-        {% set gw = games_this_week.get(row.pro_team, 0) if row.pro_team else 0 %}
-        <tr {% if not gw and row.player_name %}style="opacity:0.45;"{% endif %}>
-          <td><span class="badge role-{{ row.slot }}">{{ row.slot }}</span></td>
-          <td>{{ row.player_name or '—' }}</td>
-          <td style="text-align:right;color:#c89b3c;font-weight:600;">{{ row.pts }}</td>
-          <td style="text-align:right;color:var(--muted);font-size:0.8rem;">
-            {% if pf and pf.last_3_avg %}(~{{ '%.1f'|format(pf.last_3_avg) }}){% else %}—{% endif %}
-          </td>
-        </tr>
-        {% else %}
-        <tr><td colspan="4" style="color:#555;text-align:center;">No scores yet</td></tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
+  {% endfor %}
 
 </div>
 
