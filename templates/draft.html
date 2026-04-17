@@ -20,8 +20,9 @@
 {% set pick_map = {} %}
 {% for p in state.picks %}{% if pick_map.update({p.pick_num: p}) %}{% endif %}{% endfor %}
 
-<div class="card" style="margin-bottom:24px;overflow-x:auto;">
+<div class="card" style="margin-bottom:24px;">
   <h2 style="margin-bottom:16px;font-size:1rem;color:#8bacc8;text-transform:uppercase;letter-spacing:1px;">Snake Draft Order</h2>
+  <div class="table-wrap">
   <table style="border-collapse:separate;border-spacing:3px;">
     <thead>
       <tr>
@@ -71,10 +72,11 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
 </div>
 
 {# ── Final rosters (compact) ──────────────────────────────────────────────── #}
-<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;">
+<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr));gap:14px;">
   {% for tid in state.team_order %}
   {% set ft = fantasy_teams[tid] %}
   <div class="card" style="padding:12px 14px;">
@@ -164,7 +166,7 @@
 </div>
 {% endif %}
 
-<div style="display:grid;grid-template-columns:2fr 1fr;gap:20px;align-items:start;">
+<div class="draft-main-grid" style="display:grid;grid-template-columns:2fr 1fr;gap:20px;align-items:start;">
 
   {# ── Left: available picks ─────────────────────────────────────────────── #}
   <div>
@@ -188,21 +190,21 @@
              style="width:100%;max-width:320px;margin-bottom:8px;padding:5px 8px;border:1px solid #333;border-radius:4px;background:#1a1c22;color:#ccc;font-size:0.82rem;">
       <form method="post" action="{{ url_for('draft_pick') }}" id="draft-pick-form">
         <input type="hidden" name="fantasy_team_id" value="{{ current_team.id }}">
-        <div style="overflow-x:auto;">
-        <table id="avail-table" style="font-size:0.82rem;min-width:680px;">
+        <div class="table-wrap">
+        <table id="avail-table" style="font-size:0.82rem;">
           <thead>
             <tr>
               <th class="sortable" data-col="0" data-type="str" style="cursor:pointer;">Player ↕</th>
-              <th class="sortable" data-col="1" data-type="str" style="cursor:pointer;">Team ↕</th>
+              <th class="sortable mobile-hide" data-col="1" data-type="str" style="cursor:pointer;">Team ↕</th>
               <th class="sortable" data-col="2" data-type="str" style="cursor:pointer;">Role ↕</th>
-              <th class="sortable" data-col="3" data-type="num" style="cursor:pointer;text-align:right;">G ↕</th>
-              <th class="sortable" data-col="4" data-type="num" style="cursor:pointer;text-align:right;">K ↕</th>
-              <th class="sortable" data-col="5" data-type="num" style="cursor:pointer;text-align:right;">D ↕</th>
-              <th class="sortable" data-col="6" data-type="num" style="cursor:pointer;text-align:right;">A ↕</th>
-              <th class="sortable" data-col="7" data-type="num" style="cursor:pointer;text-align:right;">CS ↕</th>
-              <th class="sortable" data-col="8" data-type="num" style="cursor:pointer;text-align:right;">W% ↕</th>
+              <th class="sortable mobile-hide" data-col="3" data-type="num" style="cursor:pointer;text-align:right;">G ↕</th>
+              <th class="sortable mobile-hide" data-col="4" data-type="num" style="cursor:pointer;text-align:right;">K ↕</th>
+              <th class="sortable mobile-hide" data-col="5" data-type="num" style="cursor:pointer;text-align:right;">D ↕</th>
+              <th class="sortable mobile-hide" data-col="6" data-type="num" style="cursor:pointer;text-align:right;">A ↕</th>
+              <th class="sortable mobile-hide" data-col="7" data-type="num" style="cursor:pointer;text-align:right;">CS ↕</th>
+              <th class="sortable mobile-hide" data-col="8" data-type="num" style="cursor:pointer;text-align:right;">W% ↕</th>
               <th class="sortable" data-col="9" data-type="num" style="cursor:pointer;text-align:right;">Pts/G ↕</th>
-              <th class="sortable" data-col="10" data-type="num" style="cursor:pointer;text-align:right;">Total ↕</th>
+              <th class="sortable mobile-hide" data-col="10" data-type="num" style="cursor:pointer;text-align:right;">Total ↕</th>
               <th></th>
             </tr>
           </thead>
@@ -211,16 +213,16 @@
             {% set s = player_stats.get(p.id) %}
             <tr>
               <td>{{ p.player_name }}</td>
-              <td style="color:#8bacc8;">{{ p.team_name }}</td>
+              <td class="mobile-hide" style="color:#8bacc8;">{{ p.team_name }}</td>
               <td><span class="badge role-{{ p.role }}">{{ p.role }}</span></td>
-              <td style="text-align:right;color:#8bacc8;">{{ s.games if s and s.games else '—' }}</td>
-              <td style="text-align:right;color:#c8d6e5;">{{ '%.1f'|format(s.avg_kills)   if s and s.avg_kills   is not none else '—' }}</td>
-              <td style="text-align:right;color:#e74c3c;">{{ '%.1f'|format(s.avg_deaths)  if s and s.avg_deaths  is not none else '—' }}</td>
-              <td style="text-align:right;color:#8bacc8;">{{ '%.1f'|format(s.avg_assists)  if s and s.avg_assists is not none else '—' }}</td>
-              <td style="text-align:right;color:#c8d6e5;">{{ '%.0f'|format(s.avg_cs)      if s and s.avg_cs      is not none else '—' }}</td>
-              <td style="text-align:right;color:#c89b3c;">{{ '%.0f'|format(s.win_pct) if s and s.win_pct is not none else '—' }}{% if s and s.win_pct is not none %}%{% endif %}</td>
+              <td class="mobile-hide" style="text-align:right;color:#8bacc8;">{{ s.games if s and s.games else '—' }}</td>
+              <td class="mobile-hide" style="text-align:right;color:#c8d6e5;">{{ '%.1f'|format(s.avg_kills)   if s and s.avg_kills   is not none else '—' }}</td>
+              <td class="mobile-hide" style="text-align:right;color:#e74c3c;">{{ '%.1f'|format(s.avg_deaths)  if s and s.avg_deaths  is not none else '—' }}</td>
+              <td class="mobile-hide" style="text-align:right;color:#8bacc8;">{{ '%.1f'|format(s.avg_assists)  if s and s.avg_assists is not none else '—' }}</td>
+              <td class="mobile-hide" style="text-align:right;color:#c8d6e5;">{{ '%.0f'|format(s.avg_cs)      if s and s.avg_cs      is not none else '—' }}</td>
+              <td class="mobile-hide" style="text-align:right;color:#c89b3c;">{{ '%.0f'|format(s.win_pct) if s and s.win_pct is not none else '—' }}{% if s and s.win_pct is not none %}%{% endif %}</td>
               <td style="text-align:right;font-weight:600;color:#2ecc71;">{{ '%.1f'|format(s.avg_pts)   if s and s.avg_pts   is not none else '—' }}</td>
-              <td style="text-align:right;color:#c8aa6e;">{{ '%.0f'|format(s.total_pts) if s and s.total_pts is not none else '—' }}</td>
+              <td class="mobile-hide" style="text-align:right;color:#c8aa6e;">{{ '%.0f'|format(s.total_pts) if s and s.total_pts is not none else '—' }}</td>
               <td>
                 {% if can_pick %}
                 <button class="btn btn-sm" type="submit" name="player_id" value="{{ p.id }}">Draft</button>
@@ -241,8 +243,9 @@
       <h2 style="margin-top:18px;margin-bottom:10px;font-size:0.95rem;">Pro Teams</h2>
       <form method="post" action="{{ url_for('draft_pick') }}">
         <input type="hidden" name="fantasy_team_id" value="{{ current_team.id }}">
+        <div class="table-wrap">
         <table style="font-size:0.82rem;">
-          <thead><tr><th>Pro Team</th><th style="text-align:right;">G</th><th style="text-align:right;">W</th><th style="text-align:right;">L</th><th style="text-align:right;">W%</th><th></th></tr></thead>
+          <thead><tr><th>Pro Team</th><th class="mobile-hide" style="text-align:right;">G</th><th style="text-align:right;">W</th><th style="text-align:right;">L</th><th style="text-align:right;">W%</th><th></th></tr></thead>
           <tbody>
             {% for tname in available_teams %}
             {% set ts = team_stats.get(tname) %}
@@ -252,7 +255,7 @@
                 {% if logo %}<img src="{{ logo }}" alt="{{ tname }}" width="18" height="18" style="vertical-align:middle;margin-right:5px;object-fit:contain;" onerror="this.style.display='none'">{% endif %}
                 {{ tname }}
               </td>
-              <td style="text-align:right;color:#8bacc8;">{{ ts.games if ts else '—' }}</td>
+              <td class="mobile-hide" style="text-align:right;color:#8bacc8;">{{ ts.games if ts else '—' }}</td>
               <td style="text-align:right;color:#2ecc71;">{{ ts.wins if ts else '—' }}</td>
               <td style="text-align:right;color:#e74c3c;">{{ ts.losses if ts else '—' }}</td>
               <td style="text-align:right;color:#c89b3c;">{{ '%.0f'|format(ts.win_pct) ~ '%' if ts else '—' }}</td>
@@ -265,6 +268,7 @@
             {% endfor %}
           </tbody>
         </table>
+        </div>
       </form>
       {% endif %}
     </div>
@@ -289,7 +293,7 @@
   {# ── Right: all team rosters ───────────────────────────────────────────── #}
   <div>
     <h2 style="margin-bottom:14px;">Rosters</h2>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
+    <div class="draft-rosters-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
       {% for tid in state.team_order %}
       {% set ft = fantasy_teams[tid] %}
       <div class="card" style="padding:14px;" {% if tid == current_team.id %}style="border-color:#c89b3c;"{% endif %}>

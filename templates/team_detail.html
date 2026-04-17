@@ -40,7 +40,7 @@
 {# Roster slot cards #}
 <div class="card" style="margin-bottom:24px;">
   <h2 style="margin-bottom:16px;">Roster</h2>
-  <div id="roster-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;">
+  <div id="roster-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:12px;">
     {% for row in roster %}
     {% set pick = row.team_pick if row.slot == 'Team' else row.player_name %}
     {% set gs = player_game_stats.get(pick) if pick else none %}
@@ -133,14 +133,15 @@
   </div>
 
   {# Table view (hidden by default, toggled via JS) #}
-  <table id="roster-table" style="display:none;margin-top:4px;">
+  <div id="roster-table-wrap" class="table-wrap" style="display:none;margin-top:4px;">
+  <table id="roster-table">
     <thead>
       <tr>
         <th>Slot</th>
         <th>Player</th>
-        <th>Pro Team</th>
-        <th style="text-align:center;">Games This Wk</th>
-        <th style="text-align:right;">PPG (L3)</th>
+        <th class="mobile-hide">Pro Team</th>
+        <th class="mobile-hide" style="text-align:center;">Games This Wk</th>
+        <th class="mobile-hide" style="text-align:right;">PPG (L3)</th>
         <th style="text-align:right;">{% if selected_week_key != 'all' %}Week{% else %}Season{% endif %} Pts</th>
         {% if can_edit %}<th></th>{% endif %}
       </tr>
@@ -161,9 +162,9 @@
             {% endif %}
           {% else %}—{% endif %}
         </td>
-        <td style="color:var(--muted);">{{ pro_team or '—' }}</td>
-        <td style="text-align:center;">{{ games_this_week.get(pro_team, 0) if pro_team else 0 }}</td>
-        <td style="text-align:right;color:var(--gold);">
+        <td class="mobile-hide" style="color:var(--muted);">{{ pro_team or '—' }}</td>
+        <td class="mobile-hide" style="text-align:center;">{{ games_this_week.get(pro_team, 0) if pro_team else 0 }}</td>
+        <td class="mobile-hide" style="text-align:right;color:var(--gold);">
           {% if pf and pf.last_3_avg %}{{ '%.1f'|format(pf.last_3_avg) }}{% else %}—{% endif %}
         </td>
         <td style="text-align:right;font-weight:600;">{{ player_totals.get(pick, 0) if pick else 0 }}</td>
@@ -192,16 +193,17 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
 </div>
 
 <script>
 function toggleView() {
   const grid = document.getElementById('roster-grid');
-  const tbl  = document.getElementById('roster-table');
+  const wrap = document.getElementById('roster-table-wrap');
   const btn  = document.getElementById('view-toggle');
   const isCard = grid.style.display !== 'none';
   grid.style.display = isCard ? 'none' : 'grid';
-  tbl.style.display  = isCard ? 'table' : 'none';
+  wrap.style.display = isCard ? 'block' : 'none';
   btn.textContent    = isCard ? '⊟ Card View' : '⊞ Table View';
   localStorage.setItem('roster_view', isCard ? 'table' : 'card');
 }
@@ -214,6 +216,7 @@ window.addEventListener('DOMContentLoaded', function() {
 <div class="card">
   <h2 style="margin-bottom:14px;">Score History{% if selected_week_key != 'all' %} <span style="color:#8bacc8;font-size:0.8rem;font-weight:400;">(filtered)</span>{% endif %}</h2>
   {% if score_dates %}
+  <div class="table-wrap">
   <table>
     <thead>
       <tr><th>Date</th><th>Slot</th><th>Player / Team</th><th>Points</th></tr>
@@ -233,6 +236,7 @@ window.addEventListener('DOMContentLoaded', function() {
       {% endfor %}
     </tbody>
   </table>
+  </div>
   {% else %}
   <div class="empty-state" style="padding:32px;">
     <span class="empty-icon">📊</span>
@@ -245,14 +249,15 @@ window.addEventListener('DOMContentLoaded', function() {
 {% if team_tx_history %}
 <div class="card" style="margin-top:20px;">
   <h2 style="margin-bottom:12px;">Transaction History</h2>
+  <div class="table-wrap">
   <table style="font-size:0.85rem;">
     <thead>
-      <tr><th>Date</th><th>Action</th><th>Player</th><th>Role</th><th>Details</th></tr>
+      <tr><th class="mobile-hide">Date</th><th>Action</th><th>Player</th><th class="mobile-hide">Role</th><th class="mobile-hide">Details</th></tr>
     </thead>
     <tbody>
       {% for row in team_tx_history %}
       <tr>
-        <td style="color:#555;white-space:nowrap;">{{ row.event_date[:10] }}</td>
+        <td class="mobile-hide" style="color:#555;white-space:nowrap;">{{ row.event_date[:10] }}</td>
         <td>
           {% if row.event_type == 'pickup' %}
           <span style="color:#2ecc71;font-weight:600;">+ Claimed</span>
@@ -261,14 +266,15 @@ window.addEventListener('DOMContentLoaded', function() {
           {% endif %}
         </td>
         <td>{{ row.player_name }}</td>
-        <td><span class="badge role-{{ row.role }}">{{ row.role }}</span></td>
-        <td style="color:#8bacc8;font-size:0.82rem;">
+        <td class="mobile-hide"><span class="badge role-{{ row.role }}">{{ row.role }}</span></td>
+        <td class="mobile-hide" style="color:#8bacc8;font-size:0.82rem;">
           {% if row.related_player_name %}dropped {{ row.related_player_name }}{% endif %}
         </td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
+  </div>
 </div>
 {% endif %}
 

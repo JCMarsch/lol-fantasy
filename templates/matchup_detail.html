@@ -8,7 +8,7 @@
 </div>
 
 {# Score header #}
-<div style="display:grid;grid-template-columns:1fr auto 1fr;gap:16px;margin-bottom:24px;align-items:center;">
+<div class="responsive-grid-3" style="margin-bottom:24px;">
   <div class="card" style="text-align:center;padding:16px;">
     <a href="{{ url_for('team_detail', team_name=matchup.home_team_name) }}" style="color:#c8d6e5;text-decoration:none;">
       <div style="font-size:1rem;color:#8bacc8;margin-bottom:6px;">{{ matchup.home_team_name }}</div>
@@ -43,10 +43,11 @@
 {% endif %}
 
 {# Side-by-side breakdown #}
-<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+<div class="responsive-grid-2">
 
   <div class="card">
     <h2 style="margin-bottom:12px;">{{ matchup.home_team_name }}</h2>
+    <div class="table-wrap">
     <table>
       <thead><tr><th>Slot</th><th>Player</th><th style="text-align:right;">Pts</th><th style="text-align:right;color:var(--muted);">Est PPG</th></tr></thead>
       <tbody>
@@ -66,10 +67,12 @@
         {% endfor %}
       </tbody>
     </table>
+    </div>
   </div>
 
   <div class="card">
     <h2 style="margin-bottom:12px;">{{ matchup.away_team_name }}</h2>
+    <div class="table-wrap">
     <table>
       <thead><tr><th>Slot</th><th>Player</th><th style="text-align:right;">Pts</th><th style="text-align:right;color:var(--muted);">Est PPG</th></tr></thead>
       <tbody>
@@ -89,6 +92,7 @@
         {% endfor %}
       </tbody>
     </table>
+    </div>
   </div>
 
 </div>

@@ -32,6 +32,13 @@
     font-size: 1.4rem; font-weight: 700; color: #fff; flex-shrink: 0;
     border: 2px solid var(--border); object-fit: cover; vertical-align: middle;
   }
+  @media (max-width: 768px) {
+    .player-avatar { width: 40px; height: 40px; font-size: 1rem; border-width: 1px; }
+    .player-name-cell { gap: 8px; }
+    #view-players td { font-size: 0.88rem; }
+    .filters { gap: 6px; margin-bottom: 14px; }
+    .filters select { padding: 8px 10px; font-size: 0.88rem; flex: 1 1 auto; min-width: 0; }
+  }
   .player-name-cell { display: flex; align-items: center; gap: 12px; }
   .team-dot {
     display: inline-block; width: 8px; height: 8px;
@@ -94,20 +101,20 @@
 {# ── Table ─────────────────────────────────────────────────────────────────── #}
 <div id="view-players">
 {% if players %}
-<div style="overflow-x:auto;">
+<div class="table-wrap">
 <table>
   <thead>
     <tr>
       <th class="sortable" data-col="0" data-type="text">Player</th>
       <th class="sortable" data-col="1" data-type="text">Team</th>
       <th class="sortable" data-col="2" data-type="text">Role</th>
-      <th class="sortable" data-col="3" data-type="text">Fantasy Team</th>
-      <th class="sortable" data-col="4" data-type="number" title="Games played">G</th>
-      <th class="sortable" data-col="5" data-type="number" title="Average kills">K</th>
-      <th class="sortable" data-col="6" data-type="number" title="Average deaths">D</th>
-      <th class="sortable" data-col="7" data-type="number" title="Average assists">A</th>
-      <th class="sortable" data-col="8" data-type="number" title="Average CS">CS</th>
-      <th class="sortable" data-col="9" data-type="number" title="Win rate %">W%</th>
+      <th class="sortable mobile-hide" data-col="3" data-type="text">Fantasy Team</th>
+      <th class="sortable mobile-hide" data-col="4" data-type="number" title="Games played">G</th>
+      <th class="sortable mobile-hide" data-col="5" data-type="number" title="Average kills">K</th>
+      <th class="sortable mobile-hide" data-col="6" data-type="number" title="Average deaths">D</th>
+      <th class="sortable mobile-hide" data-col="7" data-type="number" title="Average assists">A</th>
+      <th class="sortable mobile-hide" data-col="8" data-type="number" title="Average CS">CS</th>
+      <th class="sortable mobile-hide" data-col="9" data-type="number" title="Win rate %">W%</th>
       <th class="sortable" data-col="10" data-type="number" title="Fantasy points per game">Pts/G</th>
       <th class="sortable" data-col="11" data-type="number" title="Total fantasy points">Total Pts</th>
     </tr>
@@ -156,17 +163,17 @@
       <td><span class="badge role-{{ p.role }}">{{ p.role }}</span></td>
 
       {# Fantasy team #}
-      <td style="font-size:0.85rem;color:{% if p.fantasy_team_name %}var(--text){% else %}var(--muted){% endif %};">
+      <td class="mobile-hide" style="font-size:0.85rem;color:{% if p.fantasy_team_name %}var(--text){% else %}var(--muted){% endif %};">
         {{ p.fantasy_team_name or 'Free Agent' }}
       </td>
 
       {# Stats #}
-      <td class="stat-val" style="color:var(--muted);">{{ p.games if p.games else '—' }}</td>
-      <td class="stat-val" style="color:var(--green);">{{ p.avg_kills if p.games else '—' }}</td>
-      <td class="stat-val" style="color:var(--red);">{{ p.avg_deaths if p.games else '—' }}</td>
-      <td class="stat-val" style="color:var(--blue);">{{ p.avg_assists if p.games else '—' }}</td>
-      <td class="stat-val" style="color:var(--muted);">{{ p.avg_cs|int if p.games else '—' }}</td>
-      <td class="stat-val" style="color:var(--muted);">{{ p.win_pct|int ~ '%' if p.games else '—' }}</td>
+      <td class="stat-val mobile-hide" style="color:var(--muted);">{{ p.games if p.games else '—' }}</td>
+      <td class="stat-val mobile-hide" style="color:var(--green);">{{ p.avg_kills if p.games else '—' }}</td>
+      <td class="stat-val mobile-hide" style="color:var(--red);">{{ p.avg_deaths if p.games else '—' }}</td>
+      <td class="stat-val mobile-hide" style="color:var(--blue);">{{ p.avg_assists if p.games else '—' }}</td>
+      <td class="stat-val mobile-hide" style="color:var(--muted);">{{ p.avg_cs|int if p.games else '—' }}</td>
+      <td class="stat-val mobile-hide" style="color:var(--muted);">{{ p.win_pct|int ~ '%' if p.games else '—' }}</td>
       <td class="stat-val" style="color:var(--gold);font-weight:600;">{{ p.avg_pts if p.games else '—' }}</td>
       <td class="stat-val" style="color:var(--gold);font-weight:700;">{{ p.total_pts if p.games else '—' }}</td>
     </tr>
@@ -184,7 +191,7 @@
 {# ── Pro Teams table ─────────────────────────────────────────────────────── #}
 <div id="view-teams" style="display:none;">
 {% if pro_team_stats %}
-<div style="overflow-x:auto;">
+<div class="table-wrap">
 <table id="teams-table">
   <thead>
     <tr>
