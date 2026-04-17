@@ -1,51 +1,51 @@
-"""Shared team-name aliases: lolesports / Riot display names <-> Oracle's Elixir short names.
+"""Shared team-name aliases: lolesports / Riot display names -> Oracle's Elixir team_name.
 
-Used by fetcher.py (for team logo lookups) and lolesports_schedule.py
-(to normalise scheduled-match team names to the form used in game_results.team_name).
-Lookups are case-insensitive — the lolesports API occasionally ships team names in
-ALL CAPS or otherwise stylised forms ("kt Rolster", "NONGSHIM RED FORCE").
+Used by fetcher.py (team logo lookups) and lolesports_schedule.py (normalising
+scheduled-match team names to the form stored in game_results.team_name and
+players.team_name). Lookups are case-insensitive — the lolesports API
+occasionally ships team names in ALL CAPS or otherwise stylised forms.
+
+The targets here match the team_name strings observed in Oracle's Elixir CSVs
+for the 2026 LCK season (inspected via `SELECT DISTINCT team_name FROM game_results`).
 """
 
-# Riot API full names → Oracle's Elixir short names (and back, for some).
+# Lolesports / Riot display name -> Oracle's Elixir team_name.
 TEAM_ALIASES = {
-    # LCK
-    "Gen.G":               "Gen G",
-    "Gen G":               "Gen.G",
-    "Gen":                 "Gen.G",
-    "Gen.G Esports":       "Gen.G",
-    "Hanwha Life Esports": "HLE",
-    "KT Rolster":          "KT",
-    "kt Rolster":          "KT",
-    "Dplus KIA":           "DK",
-    "DN SOOPers":          "DK",
-    "DN Freecs":           "DK",
-    "BNK FearX":           "BNK Fearless",
-    "BNK FEARX":           "BNK Fearless",
-    "Nongshim RedForce":   "NS",
-    "NONGSHIM RED FORCE":  "NS",
-    "Kwangdong Freecs":    "KDF",
-    "HANJIN BRION":        "BRO",
-    "Hanjin BRION":        "BRO",
-    "KIWOOM DRX":          "DRX",
-    # LCS
+    # LCK (2026)
+    "T1":                   "T1",
+    "Gen.G":                "Gen.G",
+    "Gen.G Esports":        "Gen.G",
+    "kt Rolster":           "KT Rolster",
+    "KT Rolster":           "KT Rolster",
+    "Dplus KIA":            "Dplus Kia",
+    "Dplus Kia":            "Dplus Kia",
+    "DN SOOPers":           "DN SOOPers",
+    "Hanwha Life Esports":  "Hanwha Life Esports",
+    "HLE":                  "Hanwha Life Esports",
+    "Nongshim RedForce":    "Nongshim RedForce",
+    "NONGSHIM RED FORCE":   "Nongshim RedForce",
+    "HANJIN BRION":         "HANJIN BRION",
+    "Hanjin BRION":         "HANJIN BRION",
+    "KIWOOM DRX":           "Kiwoom DRX",
+    "Kiwoom DRX":           "Kiwoom DRX",
+    "BNK FEARX":            "BNK FEARX",
+    "BNK FearX":            "BNK FEARX",
+    # LCS / LEC / LPL (kept for fetcher.py team-logo lookups)
     "Cloud9":              "C9",
     "Team Liquid":         "TL",
     "100 Thieves":         "100T",
     "FlyQuest":            "FLY",
-    # LEC
     "G2 Esports":          "G2",
     "Fnatic":              "FNC",
     "Team Vitality":       "VIT",
     "SK Gaming":           "SK",
     "Team BDS":            "BDS",
     "Karmine Corp":        "KC",
-    # LPL
     "JDG Intel Esports Club": "JDG",
     "Bilibili Gaming":     "BLG",
     "EDward Gaming":       "EDG",
     "Top Esports":         "TES",
     "Weibo Gaming":        "WBG",
-    "NingBoStar TT":       "TT",
     "LNG Esports":         "LNG",
     "Royal Never Give Up": "RNG",
     "Oh My God":           "OMG",
@@ -57,7 +57,7 @@ _LOWER_ALIASES = {k.lower(): v for k, v in TEAM_ALIASES.items()}
 
 
 def to_oe_name(name: str) -> str:
-    """Return the Oracle's Elixir short name for a team, or the input if no alias is known."""
+    """Return the Oracle's Elixir team_name for a team, or the input if no alias is known."""
     if not name:
         return name
     return _LOWER_ALIASES.get(name.lower(), name)
