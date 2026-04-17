@@ -73,7 +73,7 @@ def _champ_key(name: str) -> str:
 def is_roster_locked():
     """
     Returns True during the lock window: Tue 22:00 UTC → Sun 22:00 UTC (11pm BST each end).
-    Moves submitted during this window are queued and execute at Mon 00:00 UTC.
+    Moves submitted during this window are queued and execute at Tue 23:59 UTC (just before Wed LCK games).
     """
     settings     = db.get_league_settings()
     lock_day     = int(settings.get("lock_day", 1))        # 0=Mon … 6=Sun, default Tuesday
@@ -846,14 +846,14 @@ def waiver_drop():
             team_pick = db.get_roster_team_slot(target_team_id)
             move_queue.queue_move("drop_team", target_team_id, user["id"],
                                   {"team_pick": team_pick})
-            flash(f"{team_pick} drop queued — will execute Monday 1am BST.")
+            flash(f"{team_pick} drop queued — will execute Tuesday 23:59 UTC (before Wed games).")
         else:
             player_id = int(request.form.get("player_id", 0))
             move_queue.queue_move("drop", target_team_id, user["id"],
                                   {"player_id": player_id})
             player = db.get_player_by_id(player_id)
             name = player["player_name"] if player else f"Player #{player_id}"
-            flash(f"{name} drop queued — will execute Monday 1am BST.")
+            flash(f"{name} drop queued — will execute Tuesday 23:59 UTC (before Wed games).")
         return redirect(url_for("waiver_wire_page"))
 
     if drop_type == "team":
@@ -890,7 +890,7 @@ def waiver_claim():
             drop_team_pick = request.form.get("drop_team_pick", "").strip() or None
             move_queue.queue_move("waiver_claim_team", team_id, user["id"],
                                   {"team_pick": team_pick, "drop_team_pick": drop_team_pick})
-            flash(f"Claim for {team_pick} queued — will execute Monday 1am BST.")
+            flash(f"Claim for {team_pick} queued — will execute Tuesday 23:59 UTC (before Wed games).")
         else:
             player_id      = int(request.form.get("player_id", 0))
             target_slot    = request.form.get("target_slot", "").strip()
@@ -902,7 +902,7 @@ def waiver_claim():
             })
             player = db.get_player_by_id(player_id)
             name = player["player_name"] if player else f"Player #{player_id}"
-            flash(f"Claim for {name} queued — will execute Monday 1am BST.")
+            flash(f"Claim for {name} queued — will execute Tuesday 23:59 UTC (before Wed games).")
         return redirect(url_for("waiver_wire_page"))
 
     if claim_type == "team":
@@ -943,7 +943,7 @@ def waiver_pickup():
             drop_existing = request.form.get("drop_existing") == "1"
             move_queue.queue_move("pickup_team", team_id, user["id"],
                                   {"team_pick": team_pick, "drop_existing": drop_existing})
-            flash(f"{team_pick} pickup queued — will execute Monday 1am BST.")
+            flash(f"{team_pick} pickup queued — will execute Tuesday 23:59 UTC (before Wed games).")
         else:
             player_id      = int(request.form.get("player_id", 0))
             target_slot    = request.form.get("target_slot", "").strip()
@@ -955,7 +955,7 @@ def waiver_pickup():
             })
             player = db.get_player_by_id(player_id)
             name = player["player_name"] if player else f"Player #{player_id}"
-            flash(f"{name} pickup queued — will execute Monday 1am BST.")
+            flash(f"{name} pickup queued — will execute Tuesday 23:59 UTC (before Wed games).")
         return redirect(url_for("waiver_wire_page"))
 
     if pickup_type == "team":

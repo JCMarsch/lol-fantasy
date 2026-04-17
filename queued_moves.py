@@ -2,8 +2,9 @@
 queued_moves.py — Lock-window move queue.
 
 During the roster lock window (Tue 22:00 UTC → Sun 22:00 UTC), drops/claims/pickups
-are stored here instead of executing immediately.  At Monday 00:00 UTC the scheduler
-calls process_queued_moves() which executes all pending entries in submission order.
+are stored here instead of executing immediately.  At Tuesday 23:59 UTC the scheduler
+calls process_queued_moves() which executes all pending entries in submission order,
+so moves land just before Wednesday LCK games start.
 """
 
 import json
@@ -77,7 +78,7 @@ def describe_move(move) -> str:
 def process_queued_moves() -> int:
     """
     Execute all pending queued moves in submission order.
-    Called by the scheduler at Monday 00:00 UTC.
+    Called by the scheduler at Tuesday 23:59 UTC (just before Wed LCK games).
     Returns the number of successfully executed moves.
     """
     moves = db.get_all_pending_queued_moves()

@@ -39,7 +39,12 @@
 
 {# Roster slot cards #}
 <div class="card" style="margin-bottom:24px;">
-  <h2 style="margin-bottom:16px;">Roster</h2>
+  <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:16px;flex-wrap:wrap;">
+    <h2 style="margin:0;">Roster</h2>
+    {% if can_edit %}
+    <a href="{{ url_for('waiver_wire_page') }}" style="font-size:0.85rem;color:#8bacc8;">Add players on the Waivers page →</a>
+    {% endif %}
+  </div>
   <div id="roster-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;">
     {% for row in roster %}
     {% set pick = row.team_pick if row.slot == 'Team' else row.player_name %}

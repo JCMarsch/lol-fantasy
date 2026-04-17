@@ -66,12 +66,12 @@ def midnight_waiver_job(app):
             logger.info("Waiver processing: no claims to process.")
 
 
-def monday_queued_moves_job(app):
-    """Execute all lock-window queued moves at Monday 00:00 UTC (= Mon 01:00 BST)."""
+def tuesday_queued_moves_job(app):
+    """Execute all lock-window queued moves at Tuesday 23:59 UTC, just before Wed LCK games."""
     with app.app_context():
         from datetime import datetime, timezone
         now_dow = datetime.now(timezone.utc).weekday()
-        if now_dow != 0:   # 0 = Monday — safety guard
+        if now_dow != 1:   # 1 = Tuesday — safety guard
             return
         executed = move_queue.process_queued_moves()
         logger.info("Queued moves processed: %d executed.", executed)
@@ -89,7 +89,7 @@ def finalize_week_job(app):
 
 
 def power_rankings_job(app):
-    """Calculate power rankings — runs Monday 01:00 UTC."""
+    """Calculate power rankings — runs Wednesday 00:30 UTC, just after queued-move execution."""
     with app.app_context():
         week_num = matchup_engine.get_current_week_number() - 1  # just-completed week
         if week_num < 1:
@@ -132,11 +132,11 @@ def start_scheduler(app):
         replace_existing=True,
     )
     _scheduler.add_job(
-        monday_queued_moves_job,
+        tuesday_queued_moves_job,
         trigger="cron",
-        day_of_week="mon",
-        hour=0,
-        minute=0,
+        day_of_week="tue",
+        hour=23,
+        minute=59,
         args=[app],
         id="queued_moves",
         replace_existing=True,
@@ -144,9 +144,9 @@ def start_scheduler(app):
     _scheduler.add_job(
         power_rankings_job,
         trigger="cron",
-        day_of_week="mon",
-        hour=1,
-        minute=0,
+        day_of_week="wed",
+        hour=0,
+        minute=30,
         args=[app],
         id="power_rankings",
         replace_existing=True,
@@ -154,6 +154,6 @@ def start_scheduler(app):
     _scheduler.start()
     logger.info(
         "Scheduler started — fetch 14:00/20:00/23:00, waivers 00:00, "
-        "queued moves Mon 00:00, finalise Sun 23:59, power rankings Mon 01:00 (all UTC)."
+        "queued moves Tue 23:59, finalise Sun 23:59, power rankings Wed 00:30 (all UTC)."
     )
     return _scheduler
