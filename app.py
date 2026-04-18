@@ -1482,6 +1482,18 @@ def admin_refresh():
     return redirect(url_for("admin"))
 
 
+@app.route("/admin/refresh-lck-schedule", methods=["POST"])
+@admin_required
+def admin_refresh_lck_schedule():
+    try:
+        schedule_rows = lolesports_mod.refresh_schedule()
+        standings_rows = lolesports_mod.refresh_pro_standings()
+        flash(f"LCK schedule refreshed — {schedule_rows} match(es), {standings_rows} standing(s) updated.")
+    except Exception as exc:
+        flash(f"LCK schedule refresh failed: {exc}", "error")
+    return redirect(url_for("admin"))
+
+
 @app.route("/admin/fetch-images", methods=["POST"])
 @admin_required
 def admin_fetch_images():

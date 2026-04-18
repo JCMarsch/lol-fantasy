@@ -20,6 +20,11 @@
           Fetch Player &amp; Team Images
         </button>
       </form>
+      <form method="post" action="{{ url_for('admin_refresh_lck_schedule') }}">
+        <button class="btn" type="submit" style="background:#1a1a2a;border:1px solid #2ecc71;color:#2ecc71;">
+          Refresh LCK Schedule &amp; Standings
+        </button>
+      </form>
     </div>
   </div>
 
