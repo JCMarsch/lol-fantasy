@@ -15,6 +15,7 @@ import matchups as matchup_engine
 import trades as trade_engine
 import queued_moves as move_queue
 import notifications as notif
+import lolesports_schedule as lolesports_mod
 from scheduler import start_scheduler, recalculate_scores_for_date
 from auth import login_required, admin_required, get_current_user, is_team_owner
 from scoring import calc_player_points, calculate_form, calculate_scores
@@ -1215,6 +1216,42 @@ def lck_results():
     return render_template("lck_results.html", grouped=grouped)
 
 
+@app.route("/lck/schedule")
+@login_required
+def lck_schedule():
+    from itertools import groupby
+
+    upcoming = db.get_upcoming_pro_schedule(lolesports_mod.LCK_LEAGUE_ID, limit=30)
+    recent   = db.get_recent_pro_schedule(lolesports_mod.LCK_LEAGUE_ID, limit=10)
+
+    def _day(row):
+        # start_time is ISO8601 (e.g. "2026-04-17T08:00:00Z") — first 10 chars = YYYY-MM-DD
+        return (row["start_time"] or "")[:10]
+    upcoming_grouped = [(day, list(items)) for day, items in groupby(upcoming, key=_day)]
+
+    last_refreshed = db.get_pro_schedule_last_refresh()
+    return render_template(
+        "lck_schedule.html",
+        upcoming_grouped=upcoming_grouped,
+        recent=recent,
+        last_refreshed=(last_refreshed[:16].replace("T", " ") if last_refreshed else None),
+    )
+
+
+@app.route("/lck/standings")
+@login_required
+def lck_standings():
+    standings = db.get_pro_standings(lolesports_mod.LCK_LEAGUE_ID)
+    stage_name = standings[0]["stage_name"] if standings else None
+    last_refreshed = standings[0]["last_refreshed"] if standings else None
+    return render_template(
+        "lck_standings.html",
+        standings=standings,
+        stage_name=stage_name,
+        last_refreshed=(last_refreshed[:16].replace("T", " ") if last_refreshed else None),
+    )
+
+
 @app.route("/lck/game/<path:base_game_id>")
 @login_required
 def lck_game_detail(base_game_id):
@@ -1279,7 +1316,7 @@ def matchup_detail(matchup_id):
         rows = conn.execute(
             """
             SELECT fs.slot, fs.player_name, ROUND(SUM(fs.points), 2) AS pts,
-                   p.team_name AS pro_team
+                   p.team_name AS pro_team, p.image_url AS image_url
             FROM fantasy_scores fs
             LEFT JOIN draft_picks dp ON dp.fantasy_team_id = fs.fantasy_team_id
                                     AND dp.slot = fs.slot
@@ -1298,16 +1335,40 @@ def matchup_detail(matchup_id):
     live_scores = db.get_week_scores(week_num)
     all_form    = db.get_all_player_form()
     games_this_week = db.get_games_played_this_week(week_start, week_end)
+    games_remaining, proj_is_estimated = lolesports_mod.get_games_remaining_this_week(week_start, week_end)
+
+    def _proj_remaining(rows):
+        total = 0.0
+        for r in rows:
+            pro_team = r["pro_team"]
+            if not pro_team:
+                continue
+            form = all_form.get(r["player_name"])
+            if not form:
+                continue
+            total += float(form["last_3_avg"] or 0.0) * games_remaining.get(pro_team, 0)
+        return round(total, 1)
+
+    proj_home_remaining = _proj_remaining(home_scores)
+    proj_away_remaining = _proj_remaining(away_scores)
+    live_home = live_scores.get(matchup["home_team_id"], 0.0)
+    live_away = live_scores.get(matchup["away_team_id"], 0.0)
 
     return render_template(
         "matchup_detail.html",
         matchup=matchup,
         home_scores=home_scores,
         away_scores=away_scores,
-        live_home=live_scores.get(matchup["home_team_id"], 0.0),
-        live_away=live_scores.get(matchup["away_team_id"], 0.0),
+        live_home=live_home,
+        live_away=live_away,
         all_form=all_form,
         games_this_week=games_this_week,
+        games_remaining=games_remaining,
+        proj_home_remaining=proj_home_remaining,
+        proj_away_remaining=proj_away_remaining,
+        proj_home_final=round(live_home + proj_home_remaining, 1),
+        proj_away_final=round(live_away + proj_away_remaining, 1),
+        proj_is_estimated=proj_is_estimated,
     )
 
 

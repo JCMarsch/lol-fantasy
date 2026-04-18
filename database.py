@@ -249,6 +249,35 @@ def init_db():
         )
     """)
 
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS pro_schedule (
+            match_id       TEXT PRIMARY KEY,
+            league_id      TEXT NOT NULL,
+            start_time     TEXT NOT NULL,
+            state          TEXT NOT NULL,
+            team_a         TEXT NOT NULL,
+            team_b         TEXT NOT NULL,
+            best_of        INTEGER NOT NULL DEFAULT 3,
+            last_refreshed TEXT NOT NULL
+        )
+    """)
+    c.execute("CREATE INDEX IF NOT EXISTS idx_pro_schedule_window ON pro_schedule(start_time)")
+    c.execute("CREATE INDEX IF NOT EXISTS idx_pro_schedule_teams ON pro_schedule(team_a, team_b)")
+
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS pro_standings (
+            team_name      TEXT PRIMARY KEY,
+            league_id      TEXT NOT NULL,
+            tournament_id  TEXT,
+            stage_name     TEXT,
+            wins           INTEGER NOT NULL DEFAULT 0,
+            losses         INTEGER NOT NULL DEFAULT 0,
+            rank           INTEGER,
+            last_refreshed TEXT NOT NULL
+        )
+    """)
+    c.execute("CREATE INDEX IF NOT EXISTS idx_pro_standings_rank ON pro_standings(rank)")
+
     # Migration: draft_queue — add team_pick column, make player_id nullable
     dq_cols = [r[1] for r in c.execute("PRAGMA table_info(draft_queue)").fetchall()]
     if "team_pick" not in dq_cols:
@@ -895,6 +924,159 @@ def get_games_played_this_week(week_start, week_end):
     ).fetchall()
     conn.close()
     return {r["team_name"]: r["cnt"] for r in rows}
+
+
+def get_games_played_this_week_by_series(week_start, week_end):
+    """Count games played per series this week.
+
+    Returns {frozenset({team_a, team_b}): games_played}. Uses team-level rows (player_name = team_name)
+    and counts distinct base_game_id per unordered team pair, so both halves of the pairing
+    contribute to the same series count.
+    """
+    conn = get_db()
+    rows = conn.execute(
+        """
+        SELECT base_game_id, team_name, opponent_name
+        FROM game_results
+        WHERE player_name = team_name
+          AND date BETWEEN ? AND ?
+          AND opponent_name != ''
+        """,
+        (week_start, week_end),
+    ).fetchall()
+    conn.close()
+    # Deduplicate by base_game_id — each series game appears twice (once per team row)
+    games_by_id = {r["base_game_id"]: frozenset([r["team_name"], r["opponent_name"]]) for r in rows}
+    counts: dict[frozenset, int] = {}
+    for pair in games_by_id.values():
+        if len(pair) != 2:
+            continue
+        counts[pair] = counts.get(pair, 0) + 1
+    return counts
+
+
+def upsert_pro_schedule(match_id, league_id, start_time, state, team_a, team_b, best_of, last_refreshed):
+    conn = get_db()
+    try:
+        conn.execute(
+            """
+            INSERT INTO pro_schedule
+                (match_id, league_id, start_time, state, team_a, team_b, best_of, last_refreshed)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(match_id) DO UPDATE SET
+                league_id      = excluded.league_id,
+                start_time     = excluded.start_time,
+                state          = excluded.state,
+                team_a         = excluded.team_a,
+                team_b         = excluded.team_b,
+                best_of        = excluded.best_of,
+                last_refreshed = excluded.last_refreshed
+            """,
+            (match_id, league_id, start_time, state, team_a, team_b, best_of, last_refreshed),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_pro_schedule_between(start_utc, end_utc):
+    """Matches scheduled (or in-progress) within the window, ordered by start_time."""
+    conn = get_db()
+    rows = conn.execute(
+        """
+        SELECT * FROM pro_schedule
+        WHERE start_time BETWEEN ? AND ?
+        ORDER BY start_time
+        """,
+        (start_utc, end_utc),
+    ).fetchall()
+    conn.close()
+    return rows
+
+
+def get_pro_schedule_last_refresh():
+    """Returns the latest last_refreshed value in pro_schedule, or None if empty."""
+    conn = get_db()
+    row = conn.execute("SELECT MAX(last_refreshed) AS t FROM pro_schedule").fetchone()
+    conn.close()
+    return row["t"] if row else None
+
+
+def get_upcoming_pro_schedule(league_id, limit=30):
+    """Non-completed series with start_time in the future, ordered soonest first."""
+    conn = get_db()
+    rows = conn.execute(
+        """
+        SELECT * FROM pro_schedule
+        WHERE league_id = ?
+          AND state != 'completed'
+          AND start_time >= datetime('now')
+        ORDER BY start_time
+        LIMIT ?
+        """,
+        (league_id, limit),
+    ).fetchall()
+    conn.close()
+    return rows
+
+
+def get_recent_pro_schedule(league_id, limit=10):
+    """Completed series, most recent first."""
+    conn = get_db()
+    rows = conn.execute(
+        """
+        SELECT * FROM pro_schedule
+        WHERE league_id = ? AND state = 'completed'
+        ORDER BY start_time DESC
+        LIMIT ?
+        """,
+        (league_id, limit),
+    ).fetchall()
+    conn.close()
+    return rows
+
+
+def upsert_pro_standing(team_name, league_id, tournament_id, stage_name, wins, losses, rank, last_refreshed):
+    conn = get_db()
+    try:
+        conn.execute(
+            """
+            INSERT INTO pro_standings
+                (team_name, league_id, tournament_id, stage_name, wins, losses, rank, last_refreshed)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(team_name) DO UPDATE SET
+                league_id      = excluded.league_id,
+                tournament_id  = excluded.tournament_id,
+                stage_name     = excluded.stage_name,
+                wins           = excluded.wins,
+                losses         = excluded.losses,
+                rank           = excluded.rank,
+                last_refreshed = excluded.last_refreshed
+            """,
+            (team_name, league_id, tournament_id, stage_name, wins, losses, rank, last_refreshed),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_pro_standings(league_id):
+    """Returns per-team standings rows for a league, ranked ascending."""
+    conn = get_db()
+    rows = conn.execute(
+        """
+        SELECT * FROM pro_standings
+        WHERE league_id = ?
+        ORDER BY
+          CASE WHEN rank IS NULL THEN 1 ELSE 0 END,
+          rank ASC,
+          wins DESC,
+          losses ASC
+        """,
+        (league_id,),
+    ).fetchall()
+    conn.close()
+    return rows
 
 
 def get_last_updated():

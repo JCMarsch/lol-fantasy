@@ -354,47 +354,10 @@ def ingest_result(game_date, player_name, team_name, kills, deaths, assists,
 _RIOT_API_KEY  = "0TvQnueqKa5mxJntVWt0w4LpLfEkrV1Ta8rQBb9Z"
 _RIOT_TEAMS_URL = "https://esports-api.lolesports.com/persisted/gw/getTeams?hl=en-US"
 
-# Leagues whose teams we want images for
-_TARGET_LEAGUES = {"lck", "lcs", "lec", "lpl", "pcs", "vcs", "cblol", "ljl"}
+# Only LCK is in-scope for this app — keeps the /getTeams payload we persist to ~10 teams.
+_TARGET_LEAGUES = {"lck"}
 
-# Riot API full names → Oracle's Elixir short names (stored under both keys)
-_TEAM_ALIASES = {
-    # LCK
-    "Gen.G":               "Gen G",
-    "Gen G":               "Gen.G",
-    "Gen":                 "Gen.G",
-    "Gen.G Esports":       "Gen.G",
-    "Hanwha Life Esports": "HLE",
-    "KT Rolster":          "KT",
-    "Dplus KIA":           "DK",
-    "BNK FearX":           "BNK Fearless",
-    "Nongshim RedForce":   "NS",
-    "Kwangdong Freecs":    "KDF",
-    # LCS
-    "Cloud9":              "C9",
-    "Team Liquid":         "TL",
-    "100 Thieves":         "100T",
-    "FlyQuest":            "FLY",
-    # LEC
-    "G2 Esports":          "G2",
-    "Fnatic":              "FNC",
-    "Team Vitality":       "VIT",
-    "SK Gaming":           "SK",
-    "Team BDS":            "BDS",
-    "Karmine Corp":        "KC",
-    # LPL
-    "JDG Intel Esports Club": "JDG",
-    "Bilibili Gaming":     "BLG",
-    "EDward Gaming":       "EDG",
-    "Top Esports":         "TES",
-    "Weibo Gaming":        "WBG",
-    "NingBoStar TT":       "TT",
-    "LNG Esports":         "LNG",
-    "Royal Never Give Up": "RNG",
-    "Oh My God":           "OMG",
-    "FunPlus Phoenix":     "FPX",
-    "Invictus Gaming":     "IG",
-}
+from team_aliases import TEAM_ALIASES as _TEAM_ALIASES
 
 
 def _norm(name: str) -> str:
@@ -437,8 +400,8 @@ def fetch_images() -> dict:
 
     for team in teams:
         league_slug = (team.get("homeLeague") or {}).get("name", "").lower()
-        if league_slug and league_slug not in _TARGET_LEAGUES:
-            continue  # skip non-target leagues
+        if league_slug not in _TARGET_LEAGUES:
+            continue  # skip teams outside our target leagues (incl. teams with no homeLeague)
 
         team_name = team.get("name", "").strip()
         logo_url  = team.get("image", "")
