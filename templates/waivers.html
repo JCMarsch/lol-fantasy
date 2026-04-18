@@ -17,13 +17,14 @@
 <div class="card" style="margin-bottom:20px;border-top-color:var(--gold);">
   <h2 style="margin-bottom:4px;">Your Queued Moves</h2>
   <p style="color:var(--muted);font-size:0.82rem;margin-bottom:12px;">These will execute automatically at 11:59pm Tuesday UTC, just before Wednesday games. Cancel before then if you change your mind.</p>
+  <div class="table-wrap">
   <table>
-    <thead><tr><th>Move</th><th>Queued At</th><th></th></tr></thead>
+    <thead><tr><th>Move</th><th class="mobile-hide">Queued At</th><th></th></tr></thead>
     <tbody>
       {% for m in my_queued %}
       <tr>
         <td>{{ describe_move(m) }}</td>
-        <td style="color:var(--muted);font-size:0.8rem;">{{ m.queued_at[:16] | replace('T',' ') }} UTC</td>
+        <td class="mobile-hide" style="color:var(--muted);font-size:0.8rem;">{{ m.queued_at[:16] | replace('T',' ') }} UTC</td>
         <td>
           <form method="post" action="{{ url_for('cancel_queued_move') }}" style="margin:0;">
             <input type="hidden" name="move_id" value="{{ m.id }}">
@@ -34,6 +35,7 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
 </div>
 {% endif %}
 
@@ -41,14 +43,15 @@
 {% if is_admin and all_queued %}
 <div class="card" style="margin-bottom:20px;border-top-color:var(--blue);">
   <h2 style="margin-bottom:4px;">All Queued Moves (Admin)</h2>
+  <div class="table-wrap">
   <table>
-    <thead><tr><th>Team</th><th>Move</th><th>Queued At</th><th></th></tr></thead>
+    <thead><tr><th>Team</th><th>Move</th><th class="mobile-hide">Queued At</th><th></th></tr></thead>
     <tbody>
       {% for m in all_queued %}
       <tr>
         <td style="color:var(--text);">{{ m.team_name }}</td>
         <td>{{ describe_move(m) }}</td>
-        <td style="color:var(--muted);font-size:0.8rem;">{{ m.queued_at[:16] | replace('T',' ') }} UTC</td>
+        <td class="mobile-hide" style="color:var(--muted);font-size:0.8rem;">{{ m.queued_at[:16] | replace('T',' ') }} UTC</td>
         <td>
           <form method="post" action="{{ url_for('cancel_queued_move') }}" style="margin:0;">
             <input type="hidden" name="move_id" value="{{ m.id }}">
@@ -59,6 +62,7 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
 </div>
 {% endif %}
 
@@ -87,18 +91,20 @@
   <p style="color:#8bacc8;font-size:0.85rem;margin-bottom:10px;">
     Rank 1 = highest priority (worst standings). Priority resets to bottom after a successful claim.
   </p>
+  <div class="table-wrap">
   <table>
-    <thead><tr><th>#</th><th>Fantasy Team</th><th>Owner</th></tr></thead>
+    <thead><tr><th>#</th><th>Fantasy Team</th><th class="mobile-hide">Owner</th></tr></thead>
     <tbody>
       {% for row in priority %}
       <tr {% if row.id == my_team_id %}style="background:#131929;"{% endif %}>
         <td style="color:{% if loop.first %}#c89b3c{% else %}#555{% endif %};font-weight:{% if loop.first %}700{% else %}400{% endif %};">{{ row.priority_rank }}</td>
         <td>{{ row.team_name }}{% if row.id == my_team_id %} <span style="color:#8bacc8;font-size:0.8rem;">(you)</span>{% endif %}</td>
-        <td style="color:#8bacc8;">{{ row.owner_name }}</td>
+        <td class="mobile-hide" style="color:#8bacc8;">{{ row.owner_name }}</td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
+  </div>
 </div>
 {% else %}
 <div class="card" style="margin-bottom:20px;">
@@ -111,17 +117,18 @@
 <div class="card" style="margin-bottom:20px;">
   <h2 style="margin-bottom:12px;">Your Pending Claims</h2>
   {% if my_claims %}
+  <div class="table-wrap">
   <table>
-    <thead><tr><th>Claim</th><th>Pro Team</th><th>Role</th><th>Target Slot</th><th>Dropping</th><th>Submitted</th><th></th></tr></thead>
+    <thead><tr><th>Claim</th><th class="mobile-hide">Pro Team</th><th>Role</th><th>Target Slot</th><th class="mobile-hide">Dropping</th><th class="mobile-hide">Submitted</th><th></th></tr></thead>
     <tbody>
       {% for c in my_claims %}
       <tr>
         <td>{{ c.display_name }}</td>
-        <td style="color:#8bacc8;font-size:0.85rem;">{{ c.pro_team or (c.team_pick and 'Pro Team') or '—' }}</td>
+        <td class="mobile-hide" style="color:#8bacc8;font-size:0.85rem;">{{ c.pro_team or (c.team_pick and 'Pro Team') or '—' }}</td>
         <td><span class="badge role-{{ c.role or 'Team' }}">{{ c.role or 'Team' }}</span></td>
         <td><span class="badge role-{{ c.target_slot }}">{{ c.target_slot }}</span></td>
-        <td style="color:#8bacc8;">{{ c.drop_display_name or '—' }}</td>
-        <td style="color:#555;font-size:0.82rem;">{{ c.submitted_at[:16] }}</td>
+        <td class="mobile-hide" style="color:#8bacc8;">{{ c.drop_display_name or '—' }}</td>
+        <td class="mobile-hide" style="color:#555;font-size:0.82rem;">{{ c.submitted_at[:16] }}</td>
         <td>
           <form method="post" action="{{ url_for('waiver_cancel_claim') }}" style="display:inline;">
             <input type="hidden" name="claim_id" value="{{ c.id }}">
@@ -132,6 +139,7 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
   {% else %}
   <p style="color:#555;">No pending claims.</p>
   {% endif %}
@@ -142,10 +150,11 @@
 <div class="card" style="margin-bottom:20px;">
   <h2 style="margin-bottom:12px;">On Waivers</h2>
   {% if active_waivers %}
+  <div class="table-wrap">
   <table>
     <thead>
       <tr>
-        <th>Player / Team</th><th>Pro Team</th><th>Role</th><th>Dropped By</th><th>Expires</th>
+        <th>Player / Team</th><th class="mobile-hide">Pro Team</th><th>Role</th><th class="mobile-hide">Dropped By</th><th class="mobile-hide">Expires</th>
         {% if can_edit %}<th>Claim</th>{% endif %}
       </tr>
     </thead>
@@ -155,13 +164,13 @@
         {% if w.team_pick %}
         {# ── Team-pick waiver row ── #}
         <td><strong>{{ w.team_pick }}</strong></td>
-        <td style="color:#8bacc8;font-size:0.85rem;">Pro Team</td>
+        <td class="mobile-hide" style="color:#8bacc8;font-size:0.85rem;">Pro Team</td>
         <td><span class="badge role-Team">Team</span></td>
-        <td style="color:#8bacc8;font-size:0.85rem;">{{ w.dropped_by_team_name }}</td>
-        <td style="color:#555;font-size:0.82rem;">{{ w.expires_at[:16] }} UTC</td>
+        <td class="mobile-hide" style="color:#8bacc8;font-size:0.85rem;">{{ w.dropped_by_team_name }}</td>
+        <td class="mobile-hide" style="color:#555;font-size:0.82rem;">{{ w.expires_at[:16] }} UTC</td>
         {% if can_edit %}
         <td>
-          <form method="post" action="{{ url_for('waiver_claim') }}" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+          <form method="post" action="{{ url_for('waiver_claim') }}" class="mobile-stack">
             <input type="hidden" name="claim_type" value="team">
             <input type="hidden" name="team_pick" value="{{ w.team_pick }}">
             {% if my_team_pick %}
@@ -185,13 +194,13 @@
             {% else %}<span class="form-neutral">—</span>{% endif %}
           {% endif %}
         </td>
-        <td style="color:#8bacc8;font-size:0.85rem;">{{ w.pro_team }}</td>
+        <td class="mobile-hide" style="color:#8bacc8;font-size:0.85rem;">{{ w.pro_team }}</td>
         <td><span class="badge role-{{ w.role }}">{{ w.role }}</span></td>
-        <td style="color:#8bacc8;font-size:0.85rem;">{{ w.dropped_by_team_name }}</td>
-        <td style="color:#555;font-size:0.82rem;">{{ w.expires_at[:16] }} UTC</td>
+        <td class="mobile-hide" style="color:#8bacc8;font-size:0.85rem;">{{ w.dropped_by_team_name }}</td>
+        <td class="mobile-hide" style="color:#555;font-size:0.82rem;">{{ w.expires_at[:16] }} UTC</td>
         {% if can_edit %}
         <td>
-          <form method="post" action="{{ url_for('waiver_claim') }}" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+          <form method="post" action="{{ url_for('waiver_claim') }}" class="mobile-stack">
             <input type="hidden" name="player_id" value="{{ w.player_id }}">
             <select name="target_slot" style="width:auto;margin:0;padding:5px 8px;font-size:0.82rem;">
               {% for slot in compatible_slots.get(w.role, []) %}
@@ -217,6 +226,7 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
   {% else %}
   <p style="color:#555;">No players currently on waivers.</p>
   {% endif %}
@@ -226,10 +236,11 @@
 <div class="card">
   <h2 style="margin-bottom:12px;">Free Agents <span style="color:#555;font-size:0.85rem;font-weight:400;">(instant pickup)</span></h2>
   {% if free_agents %}
+  <div class="table-wrap">
   <table>
     <thead>
       <tr>
-        <th>Player</th><th>Pro Team</th><th>Role</th>
+        <th>Player</th><th class="mobile-hide">Pro Team</th><th>Role</th>
         {% if can_edit %}<th>Add</th>{% endif %}
       </tr>
     </thead>
@@ -245,11 +256,11 @@
             {% else %}<span class="form-neutral">—</span>{% endif %}
           {% endif %}
         </td>
-        <td style="color:#8bacc8;font-size:0.85rem;">{{ p.team_name }}</td>
+        <td class="mobile-hide" style="color:#8bacc8;font-size:0.85rem;">{{ p.team_name }}</td>
         <td><span class="badge role-{{ p.role }}">{{ p.role }}</span></td>
         {% if can_edit %}
         <td>
-          <form method="post" action="{{ url_for('waiver_pickup') }}" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+          <form method="post" action="{{ url_for('waiver_pickup') }}" class="mobile-stack">
             <input type="hidden" name="player_id" value="{{ p.id }}">
             <select name="target_slot" style="width:auto;margin:0;padding:5px 8px;font-size:0.82rem;">
               {% for slot in compatible_slots.get(p.role, []) %}
@@ -274,6 +285,7 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
   {% else %}
   <p style="color:#555;">No free agents available.</p>
   {% endif %}
@@ -283,6 +295,7 @@
   <h2 style="margin-top:24px;margin-bottom:10px;font-size:1rem;">
     Free Pro Teams <span style="color:#555;font-size:0.85rem;font-weight:400;">(instant add to Team slot)</span>
   </h2>
+  <div class="table-wrap">
   <table>
     <thead>
       <tr>
@@ -297,7 +310,7 @@
         <td><span class="badge role-Team">Team</span></td>
         {% if can_edit %}
         <td>
-          <form method="post" action="{{ url_for('waiver_pickup') }}" style="display:flex;gap:6px;align-items:center;">
+          <form method="post" action="{{ url_for('waiver_pickup') }}" class="mobile-stack">
             <input type="hidden" name="pickup_type" value="team">
             <input type="hidden" name="team_pick" value="{{ t }}">
             {% if my_team_pick %}
@@ -314,6 +327,7 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
   {% endif %}
 </div>
 
@@ -321,14 +335,15 @@
 <div class="card" style="margin-top:20px;">
   <h2 style="margin-bottom:12px;">Recent Transactions</h2>
   {% if tx_history %}
+  <div class="table-wrap">
   <table style="font-size:0.85rem;">
     <thead>
-      <tr><th>Date</th><th>Team</th><th>Action</th><th>Player</th><th>Role</th><th>Details</th></tr>
+      <tr><th class="mobile-hide">Date</th><th>Team</th><th>Action</th><th>Player</th><th class="mobile-hide">Role</th><th class="mobile-hide">Details</th></tr>
     </thead>
     <tbody>
       {% for row in tx_history %}
       <tr>
-        <td style="color:#555;white-space:nowrap;font-size:0.8rem;">{{ row.event_date[:10] }}</td>
+        <td class="mobile-hide" style="color:#555;white-space:nowrap;font-size:0.8rem;">{{ row.event_date[:10] }}</td>
         <td style="color:#c8d6e5;">{{ row.team_name }}<br><span style="color:#8bacc8;font-size:0.78rem;">{{ row.owner_name }}</span></td>
         <td>
           {% if row.event_type == 'pickup' %}
@@ -338,14 +353,15 @@
           {% endif %}
         </td>
         <td>{{ row.player_name }}</td>
-        <td><span class="badge role-{{ row.role }}">{{ row.role }}</span></td>
-        <td style="color:#8bacc8;font-size:0.8rem;">
+        <td class="mobile-hide"><span class="badge role-{{ row.role }}">{{ row.role }}</span></td>
+        <td class="mobile-hide" style="color:#8bacc8;font-size:0.8rem;">
           {% if row.related_player_name %}dropped {{ row.related_player_name }}{% endif %}
         </td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
+  </div>
   {% else %}
   <p style="color:#555;">No transactions yet.</p>
   {% endif %}

@@ -18,7 +18,7 @@
 {% if rankings %}
 {% for row in rankings %}
 {% set movement = row.previous_rank - row.rank if row.previous_rank else 0 %}
-<div class="card" style="margin-bottom:12px;display:flex;align-items:center;gap:16px;padding:16px 20px;">
+<div class="card power-ranking-card" style="margin-bottom:12px;display:flex;align-items:center;gap:16px;padding:16px 20px;flex-wrap:wrap;">
 
   {# Rank number #}
   <div style="font-size:2rem;font-weight:700;color:{% if row.rank == 1 %}#c89b3c{% else %}#555{% endif %};min-width:40px;text-align:center;">

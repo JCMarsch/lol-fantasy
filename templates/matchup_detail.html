@@ -8,7 +8,7 @@
 </div>
 
 {# Score header #}
-<div style="display:grid;grid-template-columns:1fr auto 1fr;gap:16px;margin-bottom:12px;align-items:center;">
+<div class="responsive-grid-3" style="margin-bottom:12px;">
   <div class="card" style="text-align:center;padding:16px;">
     <a href="{{ url_for('team_detail', team_name=matchup.home_team_name) }}" style="color:#c8d6e5;text-decoration:none;">
       <div style="font-size:1rem;color:#8bacc8;margin-bottom:6px;">{{ matchup.home_team_name }}</div>
@@ -55,7 +55,7 @@
 {% endif %}
 
 {# Side-by-side breakdown #}
-<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+<div class="responsive-grid-2">
 
   {% for team_label, team_rows, proj_total, live_total in [
         (matchup.home_team_name, home_scores, proj_home_remaining, live_home),
@@ -63,6 +63,7 @@
      ] %}
   <div class="card">
     <h2 style="margin-bottom:12px;">{{ team_label }}</h2>
+    <div class="table-wrap">
     <table>
       <thead>
         <tr>
@@ -115,6 +116,7 @@
         {% endfor %}
       </tbody>
     </table>
+    </div>
     {% if matchup.status != 'completed' %}
     <div style="margin-top:10px;padding-top:8px;border-top:1px solid #2a2d35;font-size:0.85rem;color:var(--muted);display:flex;justify-content:space-between;">
       <span>Live: <strong style="color:#c89b3c;">{{ live_total }}</strong></span>

@@ -58,13 +58,14 @@
 {% set ns3 = namespace(current_team=None) %}
 {% for row in score_rows %}
   {% if row.team_name != ns3.current_team %}
-    {% if ns3.current_team is not none %}</tbody></table></div>{% endif %}
+    {% if ns3.current_team is not none %}</tbody></table></div></div>{% endif %}
     {% set ns3.current_team = row.team_name %}
     <div class="card" style="margin-bottom:16px;">
     <h2 style="margin-bottom:12px;font-size:1rem;">
       {{ row.team_name }}
       <small style="color:#8bacc8;font-weight:400;"> — {{ row.owner_name }}</small>
     </h2>
+    <div class="table-wrap">
     <table>
       <thead><tr><th>Slot</th><th>Player / Team</th><th>Points</th></tr></thead>
       <tbody>
@@ -83,7 +84,7 @@
         </td>
       </tr>
 {% endfor %}
-</tbody></table></div>
+</tbody></table></div></div>
 
 {% else %}
 <div class="card">
