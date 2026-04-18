@@ -19,3 +19,8 @@ env/
 # IDE
 .vscode/
 .idea/
+
+# Audit snapshots
+audit_snapshot.db
+audit_snapshot.db-shm
+audit_snapshot.db-wal
