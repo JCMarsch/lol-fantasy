@@ -16,6 +16,7 @@ import trades as trade_engine
 import queued_moves as move_queue
 import notifications as notif
 import lolesports_schedule as lolesports_mod
+import splits as split_detector
 from scheduler import start_scheduler, recalculate_scores_for_date
 from auth import login_required, admin_required, get_current_user, is_team_owner
 from scoring import calc_player_points, calculate_form, calculate_scores
@@ -207,14 +208,27 @@ def players():
     year         = request.args.get("year") or None
     role         = request.args.get("role") or None
     week_key     = request.args.get("week", "all")
+    split_param  = request.args.get("split")
     week_options = db.get_weeks_with_data()
+    split_options = split_detector.get_splits()
 
+    # Week filter wins if set; otherwise fall back to split filter (defaults to current).
     filter_start = filter_end = None
+    split_label = None
+    selected_split_key = "all"
+
     if week_key != "all":
         for w in week_options:
             if f"{w['iso_year']}-{w['iso_week']}" == week_key:
                 filter_start, filter_end = w["start_date"], w["end_date"]
                 break
+    elif year is None:
+        # Only apply a split filter when no explicit year is chosen.
+        active_split, selected_split_key = split_detector.resolve_split_filter(split_param)
+        if active_split:
+            filter_start = active_split["start_date"]
+            filter_end   = active_split["end_date"]
+            split_label  = active_split["name"]
 
     if filter_start and filter_end:
         all_players    = db.get_players_with_stats_for_range(filter_start, filter_end, role)
@@ -236,6 +250,8 @@ def players():
     return render_template("players.html", players=all_players,
                            years=years, selected_year=year, selected_role=role,
                            week_options=week_options, selected_week_key=week_key,
+                           split_options=split_options, selected_split_key=selected_split_key,
+                           split_label=split_label,
                            pro_team_stats=pro_team_stats)
 
 
@@ -327,7 +343,20 @@ def player_detail(player_name):
         flash(f"Player '{player_name}' not found.")
         return redirect(url_for("players"))
 
-    raw_log = db.get_player_game_log(player_name)
+    split_options = split_detector.get_splits()
+    active_split, selected_split_key = split_detector.resolve_split_filter(
+        request.args.get("split")
+    )
+    split_label = active_split["name"] if active_split else "All-time"
+
+    if active_split:
+        raw_log = db.get_player_game_log(
+            player_name,
+            start_date=active_split["start_date"],
+            end_date=active_split["end_date"],
+        )
+    else:
+        raw_log = db.get_player_game_log(player_name)
 
     game_log = []
     for g in raw_log:
@@ -373,11 +402,16 @@ def player_detail(player_name):
         "avg_assists": round(sum(g["assists"] for g in game_log) / games, 1) if games else 0,
         "avg_cs":      round(sum(g["cs"]      for g in game_log) / games, 1) if games else 0,
         "total_points": round(sum(g["fantasy_points"] for g in game_log), 2),
+        "pts_per_game": round(sum(g["fantasy_points"] for g in game_log) / games, 2) if games else 0,
     }
 
-    form = db.get_player_form(player_name)
+    # Lifetime form table only makes sense in the All-time view.
+    form = db.get_player_form(player_name) if active_split is None else None
     return render_template("player_detail.html", player=player,
-                           game_log=game_log, summary=summary, form=form)
+                           game_log=game_log, summary=summary, form=form,
+                           split_options=split_options,
+                           selected_split_key=selected_split_key,
+                           split_label=split_label)
 
 
 @app.route("/pro-team/<team_name>")

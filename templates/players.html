@@ -59,6 +59,15 @@
 
 {# ── Filters ───────────────────────────────────────────────────────────────── #}
 <form method="get" action="{{ url_for('players') }}" class="filters">
+  {% if split_options %}
+  <select name="split" onchange="this.form.submit()">
+    {% for s in split_options|reverse %}
+    <option value="{{ s.key }}" {% if selected_split_key == s.key %}selected{% endif %}>{{ s.name }}</option>
+    {% endfor %}
+    <option value="all" {% if selected_split_key == 'all' %}selected{% endif %}>All-time</option>
+  </select>
+  {% endif %}
+
   <select name="week" onchange="this.form.submit()">
     <option value="all" {% if selected_week_key == 'all' %}selected{% endif %}>All weeks</option>
     {% for w in week_options %}
@@ -116,7 +125,7 @@
       <th class="sortable mobile-hide" data-col="8" data-type="number" title="Average CS">CS</th>
       <th class="sortable mobile-hide" data-col="9" data-type="number" title="Win rate %">W%</th>
       <th class="sortable" data-col="10" data-type="number" title="Fantasy points per game">Pts/G</th>
-      <th class="sortable" data-col="11" data-type="number" title="Total fantasy points">Total Pts</th>
+      <th class="sortable" data-col="11" data-type="number" title="{{ split_label + ' fantasy points' if split_label else 'Total fantasy points' }}">{{ split_label + ' Pts' if split_label else 'Total Pts' }}</th>
     </tr>
   </thead>
   <tbody>
