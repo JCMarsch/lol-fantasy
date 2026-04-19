@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}Playoffs — LoL Fantasy{% endblock %}
+{% block content %}
+
+<div class="page-header">
+  <h2>Playoff Bracket</h2>
+  <div class="subtitle">Upper bracket · Lower bracket</div>
+</div>
+
+{% macro render_bracket(bracket_name, rounds_dict, label) %}
+<div class="card" style="margin-bottom:24px;border-color:{% if bracket_name == 'upper' %}var(--gold-dim){% else %}#5b9df0{% endif %};">
+  <h2 style="margin-bottom:20px;color:{% if bracket_name == 'upper' %}var(--gold){% else %}var(--blue){% endif %};">
+    {{ label }}
+  </h2>
+  {% if rounds_dict %}
+    {% for round_num in rounds_dict.keys()|sort %}
+    {% set round_matchups = rounds_dict[round_num] %}
+    <div style="margin-bottom:20px;">
+      <div style="font-size:0.75rem;font-weight:600;letter-spacing:0.8px;text-transform:uppercase;
+                  color:var(--muted);margin-bottom:10px;">
+        Round {{ round_num }}{% if loop.last %} — Final{% endif %}
+      </div>
+      {% for m in round_matchups %}
+      {% set wn = m.week_number %}
+      {% set ws = week_scores.get(wn, {}) %}
+      {% set home_pts = ws.get(m.home_team_id, 0.0) if m.home_team_id else 0 %}
+      {% set away_pts = ws.get(m.away_team_id, 0.0) if m.away_team_id else 0 %}
+      <div class="matchup-card" style="
+        border-color:{% if m.status == 'completed' %}var(--border){% else %}var(--gold-dim){% endif %};
+        {% if m.status == 'completed' %}opacity:0.85;{% endif %}
+      ">
+        <!-- Home team -->
+        <div class="matchup-side" style="flex:1;">
+          {% if m.home_team_name %}
+          <a href="{{ url_for('team_detail', team_name=m.home_team_name) }}"
+             style="color:inherit;text-decoration:none;font-weight:{% if m.winner_team_id == m.home_team_id %}700{% else %}400{% endif %};
+                    {% if m.status == 'completed' and m.winner_team_id != m.home_team_id %}color:var(--muted);{% endif %}">
+            {{ m.home_team_name }}
+            {% if m.winner_team_id == m.home_team_id %}
+            <span style="color:var(--gold);font-size:0.8rem;margin-left:4px;">★</span>
+            {% endif %}
+          </a>
+          {% else %}
+          <span style="color:var(--muted);font-style:italic;">TBD</span>
+          {% endif %}
+        </div>
+
+        <!-- Score / VS -->
+        <div class="matchup-score" style="min-width:90px;text-align:center;">
+          {% if m.status == 'completed' %}
+          <span style="color:{% if m.winner_team_id == m.home_team_id %}var(--green){% else %}var(--muted){% endif %};">
+            {{ "%.1f"|format(m.home_points or 0) }}
+          </span>
+          <span style="color:var(--muted);font-size:0.8rem;margin:0 4px;">–</span>
+          <span style="color:{% if m.winner_team_id == m.away_team_id %}var(--green){% else %}var(--muted){% endif %};">
+            {{ "%.1f"|format(m.away_points or 0) }}
+          </span>
+          {% else %}
+          <span style="color:var(--muted);font-size:0.8rem;">
+            {{ "%.1f"|format(home_pts) }} – {{ "%.1f"|format(away_pts) }}
+          </span>
+          {% endif %}
+        </div>
+
+        <!-- Away team -->
+        <div class="matchup-side" style="flex:1;justify-content:flex-end;text-align:right;">
+          {% if m.away_team_name %}
+          <a href="{{ url_for('team_detail', team_name=m.away_team_name) }}"
+             style="color:inherit;text-decoration:none;font-weight:{% if m.winner_team_id == m.away_team_id %}700{% else %}400{% endif %};
+                    {% if m.status == 'completed' and m.winner_team_id != m.away_team_id %}color:var(--muted);{% endif %}">
+            {% if m.winner_team_id == m.away_team_id %}
+            <span style="color:var(--gold);font-size:0.8rem;margin-right:4px;">★</span>
+            {% endif %}
+            {{ m.away_team_name }}
+          </a>
+          {% else %}
+          <span style="color:var(--muted);font-style:italic;">TBD</span>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% endfor %}
+  {% else %}
+  <p style="color:var(--muted);font-size:0.88rem;">No bracket matchups yet.</p>
+  {% endif %}
+</div>
+{% endmacro %}
+
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;">
+  {{ render_bracket('upper', bracket_data.upper, 'Upper Bracket') }}
+  {{ render_bracket('lower', bracket_data.lower, 'Lower Bracket') }}
+</div>
+
+{% if session.get('is_admin') %}
+<div style="margin-top:8px;text-align:right;">
+  <a href="{{ url_for('admin') }}" style="color:var(--muted);font-size:0.82rem;">← Back to Admin</a>
+</div>
+{% endif %}
+
+{% endblock %}

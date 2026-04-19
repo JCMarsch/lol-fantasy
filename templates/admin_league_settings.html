@@ -131,6 +131,48 @@
     </div>
   </div>
 
+  {# ── Playoffs ──────────────────────────────────────────────────────────── #}
+  <div class="card" style="margin-bottom:20px;border-color:#9b59b6;">
+    <h2 style="margin-bottom:4px;color:#9b59b6;">Playoffs</h2>
+    <p style="color:var(--muted);font-size:0.82rem;margin-bottom:18px;">
+      Enabling playoffs generates Round 1 bracket matchups from the current standings. Disabling
+      removes all pending bracket matchups (not allowed if any bracket match has been completed).
+    </p>
+
+    {% if playoff_suggestion %}
+    <div style="background:var(--surface2);border:1px solid var(--border);border-left:3px solid #9b59b6;
+                border-radius:4px;padding:12px 16px;margin-bottom:18px;font-size:0.85rem;">
+      <strong style="color:#9b59b6;">Season length suggestion</strong>
+      <div style="margin-top:8px;display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;color:var(--text);">
+        <span>Remaining LCK weeks: <strong>{{ playoff_suggestion.remaining_weeks }}</strong></span>
+        <span>Fantasy teams: <strong>{{ playoff_suggestion.num_teams }}</strong></span>
+        <span>Bracket size: <strong>{{ playoff_suggestion.bracket_size }}</strong> per side</span>
+        <span>Playoff weeks needed: <strong>{{ playoff_suggestion.playoff_weeks }}</strong></span>
+      </div>
+      <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">
+        Suggested: last regular season week = <strong>Week {{ playoff_suggestion.last_regular_week }}</strong>,
+        playoffs start <strong>Week {{ playoff_suggestion.playoff_start_week }}</strong>
+      </div>
+    </div>
+    {% endif %}
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:16px;">
+      <div style="display:flex;align-items:center;gap:10px;padding-top:8px;">
+        <input type="checkbox" name="playoffs_enabled" id="playoffs_enabled" style="width:auto;"
+               {{ 'checked' if settings.playoffs_enabled == '1' }}>
+        <label for="playoffs_enabled" style="margin:0;text-transform:none;font-size:0.9rem;cursor:pointer;">
+          Enable playoffs
+        </label>
+      </div>
+      <div>
+        <label>Playoff start week <span style="color:var(--muted);font-weight:400;">(ISO week #)</span></label>
+        <input type="number" name="playoff_start_week" min="1" max="53"
+               value="{{ settings.playoff_start_week }}"
+               placeholder="{{ playoff_suggestion.playoff_start_week if playoff_suggestion else '' }}">
+      </div>
+    </div>
+  </div>
+
   {# ── Data Source ───────────────────────────────────────────────────────── #}
   <div class="card" style="margin-bottom:28px;">
     <h2 style="margin-bottom:4px;">Data Source</h2>

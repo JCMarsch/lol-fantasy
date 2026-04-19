@@ -5,7 +5,9 @@ Schedule: double round-robin for 6 teams (10 rounds × 3 matchups = 30 games).
 Week number uses ISO week number (date.isocalendar()[1]).
 """
 
+import math
 from datetime import date, timedelta
+from functools import cmp_to_key
 
 import database as db
 
@@ -290,3 +292,137 @@ def get_schedule_grouped():
         grouped[wn].append(entry)
 
     return sorted(grouped.items())
+
+
+# ── Standings ranking with tiebreakers ───────────────────────────────────────
+
+def rank_standings(rows):
+    """
+    Sort standings rows by:
+      1. Win % (regular-season only) DESC
+      2. Total season points DESC
+      3. H2H wins vs the tied opponent DESC
+      4. H2H points margin vs the tied opponent DESC
+    """
+    if not rows:
+        return rows
+
+    records = {row["id"]: db.get_team_record(row["id"]) for row in rows}
+
+    def _win_pct(team_id):
+        rec = records[team_id]
+        total = rec["wins"] + rec["losses"] + rec["draws"]
+        return rec["wins"] / total if total > 0 else 0.0
+
+    def _compare(row_a, row_b):
+        a_id, b_id = row_a["id"], row_b["id"]
+
+        wp_a, wp_b = _win_pct(a_id), _win_pct(b_id)
+        if abs(wp_a - wp_b) > 1e-9:
+            return -1 if wp_a > wp_b else 1
+
+        if abs(row_a["total_points"] - row_b["total_points"]) > 1e-9:
+            return -1 if row_a["total_points"] > row_b["total_points"] else 1
+
+        h2h = db.get_h2h_record(a_id, b_id)
+        if h2h["wins_a"] != h2h["wins_b"]:
+            return -1 if h2h["wins_a"] > h2h["wins_b"] else 1
+
+        margin_a = h2h["pts_a"] - h2h["pts_b"]
+        if abs(margin_a) > 1e-9:
+            return -1 if margin_a > 0 else 1
+
+        return 0
+
+    return sorted(rows, key=cmp_to_key(_compare))
+
+
+# ── Playoff bracket generation ────────────────────────────────────────────────
+
+def generate_playoff_bracket(start_week, seeded_team_ids):
+    """
+    Generate Round 1 playoff matchups for upper + lower brackets.
+    Upper bracket: top ceil(N/2) seeds. Lower bracket: remainder.
+    Odd-sized brackets: top seed in each bracket gets a bye (skips round 1,
+    inserted directly into round 2 when advance_playoff_round is called).
+
+    Returns total matchups created.
+    """
+    n = len(seeded_team_ids)
+    if n < 2:
+        return 0
+    half = math.ceil(n / 2)
+    upper = seeded_team_ids[:half]
+    lower = seeded_team_ids[half:]
+    count = _gen_bracket_half(start_week, upper, "upper")
+    count += _gen_bracket_half(start_week, lower, "lower")
+    return count
+
+
+def _gen_bracket_half(start_week, seeds, bracket):
+    n = len(seeds)
+    if n < 2:
+        return 0
+    count = 0
+    if n % 2 == 1:
+        # Top seed gets a bye — store it so advance_playoff_round can inject it
+        db.set_league_settings({f"playoff_bye_{bracket}": str(seeds[0])})
+        playing = seeds[1:]
+        m = len(playing)
+        pairs = [(playing[i], playing[m - 1 - i]) for i in range(m // 2)]
+    else:
+        pairs = [(seeds[i], seeds[n - 1 - i]) for i in range(n // 2)]
+
+    for home_id, away_id in pairs:
+        db.insert_playoff_matchup(start_week, home_id, away_id, bracket, 1)
+        count += 1
+    return count
+
+
+def advance_playoff_round(bracket, round_number):
+    """
+    After all matchups in (bracket, round_number) are completed, generate
+    the next round's matchups. Includes bye seeds on the bye → round 2 transition.
+
+    Returns number of new matchups created, or 0 if this was the final round.
+    Raises ValueError if any current-round match is unfinished.
+    """
+    current = sorted(
+        db.get_playoff_matchups_for_round(bracket, round_number),
+        key=lambda m: m["id"],
+    )
+    if not current:
+        raise ValueError(f"No {bracket} bracket round {round_number} matchups found.")
+
+    for m in current:
+        if m["status"] != "completed":
+            raise ValueError(
+                f"Round {round_number} {bracket} bracket has unfinished matches — "
+                "finalise the week first."
+            )
+
+    winners = []
+    for m in current:
+        winner = m["winner_team_id"] or m["home_team_id"]
+        winners.append(winner)
+
+    # Inject bye seed at front when advancing from round 1 → 2
+    if round_number == 1:
+        settings = db.get_league_settings()
+        bye_key = f"playoff_bye_{bracket}"
+        if settings.get(bye_key):
+            winners.insert(0, int(settings[bye_key]))
+
+    n = len(winners)
+    if n < 2:
+        return 0  # Final round completed
+
+    # Pair: best vs worst within winners list
+    next_week = current[0]["week_number"] + 1
+    next_round = round_number + 1
+    pairs = [(winners[i], winners[n - 1 - i]) for i in range(n // 2)]
+
+    for home_id, away_id in pairs:
+        db.insert_playoff_matchup(next_week, home_id, away_id, bracket, next_round)
+
+    return len(pairs)

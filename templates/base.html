@@ -475,6 +475,9 @@
       <a href="{{ url_for('schedule') }}" class="{{ 'nav-active' if request.endpoint == 'schedule' else '' }}">Schedule</a>
       <a href="{{ url_for('lck_results') }}" class="{{ 'nav-active' if request.endpoint in ('lck_results','lck_game_detail','lck_schedule','lck_standings') else '' }}">LCK</a>
       <a href="{{ url_for('power_rankings') }}" class="{{ 'nav-active' if request.endpoint == 'power_rankings' else '' }}">Rankings</a>
+      {% if league_settings and league_settings.playoffs_enabled == '1' %}
+      <a href="{{ url_for('playoffs') }}" class="nav-highlight {{ 'nav-active' if request.endpoint == 'playoffs' else '' }}">Playoffs</a>
+      {% endif %}
       <a href="{{ url_for('scores') }}" class="{{ 'nav-active' if request.endpoint == 'scores' else '' }}">Daily Scores</a>
       {% if draft_complete %}
       <a href="{{ url_for('season_recap') }}" class="{{ 'nav-active' if request.endpoint == 'season_recap' else '' }}">Season Recap</a>

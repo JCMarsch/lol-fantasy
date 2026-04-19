@@ -5,7 +5,7 @@
 <div class="page-header" style="display:flex;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;gap:8px;">
   <div>
     <h2>Standings</h2>
-    <div class="subtitle">Season 2026 — Regular Season</div>
+    <div class="subtitle">Season 2026 — Ranked by W/L · Points · H2H</div>
   </div>
   {% if last_updated %}
   <span style="color:var(--muted);font-size:0.82rem;">Updated {{ last_updated }}</span>
@@ -22,8 +22,8 @@
         <th style="width:36px;text-align:center;">▲</th>
         <th>Fantasy Team</th>
         <th class="mobile-hide">Owner</th>
-        <th style="text-align:center;" class="mobile-hide">W</th>
-        <th style="text-align:center;" class="mobile-hide">L</th>
+        <th style="text-align:center;">W</th>
+        <th style="text-align:center;">L</th>
         <th style="text-align:center;" class="mobile-hide">D</th>
         <th style="text-align:right;">This Week</th>
         <th style="text-align:right;">Season Pts</th>
@@ -49,8 +49,8 @@
           </div>
         </td>
         <td class="mobile-hide" style="color:var(--muted);">{{ row.owner_name }}</td>
-        <td class="mobile-hide" style="text-align:center;color:var(--green);font-weight:600;">{{ rec.get('wins',0) }}</td>
-        <td class="mobile-hide" style="text-align:center;color:var(--red);">{{ rec.get('losses',0) }}</td>
+        <td style="text-align:center;color:var(--green);font-weight:600;">{{ rec.get('wins',0) }}</td>
+        <td style="text-align:center;color:var(--red);">{{ rec.get('losses',0) }}</td>
         <td class="mobile-hide" style="text-align:center;color:var(--muted);">{{ rec.get('draws',0) }}</td>
         <td style="text-align:right;color:var(--blue);">{{ row.week_points }}</td>
         <td style="text-align:right;font-weight:700;color:var(--gold);">{{ row.total_points }}</td>

@@ -398,6 +398,15 @@ def init_db():
         )
         c.execute("DROP TABLE waiver_claims_old")
 
+    # Migration: matchups — add playoff columns
+    m_cols = [r[1] for r in c.execute("PRAGMA table_info(matchups)").fetchall()]
+    if "match_type" not in m_cols:
+        c.execute("ALTER TABLE matchups ADD COLUMN match_type TEXT NOT NULL DEFAULT 'regular'")
+    if "bracket" not in m_cols:
+        c.execute("ALTER TABLE matchups ADD COLUMN bracket TEXT DEFAULT NULL")
+    if "playoff_round" not in m_cols:
+        c.execute("ALTER TABLE matchups ADD COLUMN playoff_round INTEGER DEFAULT NULL")
+
     conn.commit()
     conn.close()
 
@@ -737,6 +746,9 @@ _LEAGUE_SETTINGS_DEFAULTS = {
     "waiver_window_hours": "24",
     # Season
     "season_start_date":   "",
+    # Playoffs
+    "playoffs_enabled":    "0",
+    "playoff_start_week":  "",
     # Data source
     "csv_url":             "https://drive.google.com/uc?export=download&id=1hnpbrUpBMS1TZI7IovfpKeZfWJH1Aptm",
 }
@@ -1717,7 +1729,7 @@ def insert_matchup(week_number, home_team_id, away_team_id):
 
 
 def get_all_matchups():
-    """All matchups joined with home/away team names, ordered by week then id."""
+    """Regular-season matchups joined with team names, ordered by week then id."""
     conn = get_db()
     rows = conn.execute(
         """
@@ -1729,6 +1741,7 @@ def get_all_matchups():
         JOIN fantasy_teams ht ON m.home_team_id = ht.id
         JOIN fantasy_teams at ON m.away_team_id = at.id
         LEFT JOIN fantasy_teams wt ON m.winner_team_id = wt.id
+        WHERE m.match_type = 'regular'
         ORDER BY m.week_number, m.id
         """
     ).fetchall()
@@ -1757,6 +1770,7 @@ def get_matchup_by_id(matchup_id):
 
 
 def get_matchups_for_week(week_number):
+    """Regular-season matchups for a specific week."""
     conn = get_db()
     rows = conn.execute(
         """
@@ -1768,7 +1782,7 @@ def get_matchups_for_week(week_number):
         JOIN fantasy_teams ht ON m.home_team_id = ht.id
         JOIN fantasy_teams at ON m.away_team_id = at.id
         LEFT JOIN fantasy_teams wt ON m.winner_team_id = wt.id
-        WHERE m.week_number = ?
+        WHERE m.week_number = ? AND m.match_type = 'regular'
         ORDER BY m.id
         """,
         (week_number,),
@@ -1794,13 +1808,14 @@ def finalize_matchup(matchup_id, home_points, away_points, winner_team_id):
 
 
 def get_team_record(team_id):
-    """Returns {wins, losses, draws} derived from completed matchups."""
+    """Returns {wins, losses, draws} from completed regular-season matchups only."""
     conn = get_db()
     rows = conn.execute(
         """
         SELECT home_team_id, away_team_id, winner_team_id
         FROM matchups
         WHERE status = 'completed'
+          AND match_type = 'regular'
           AND (home_team_id = ? OR away_team_id = ?)
         """,
         (team_id, team_id),
@@ -1817,6 +1832,41 @@ def get_team_record(team_id):
     return {"wins": wins, "losses": losses, "draws": draws}
 
 
+def get_h2h_record(team_a_id, team_b_id):
+    """Returns H2H stats between two teams across completed regular-season matchups."""
+    conn = get_db()
+    rows = conn.execute(
+        """
+        SELECT home_team_id, away_team_id, home_points, away_points, winner_team_id
+        FROM matchups
+        WHERE status = 'completed'
+          AND match_type = 'regular'
+          AND ((home_team_id = ? AND away_team_id = ?)
+            OR (home_team_id = ? AND away_team_id = ?))
+        """,
+        (team_a_id, team_b_id, team_b_id, team_a_id),
+    ).fetchall()
+    conn.close()
+    wins_a = wins_b = 0
+    pts_a = pts_b = 0.0
+    for r in rows:
+        if r["winner_team_id"] == team_a_id:
+            wins_a += 1
+        elif r["winner_team_id"] == team_b_id:
+            wins_b += 1
+        if r["home_team_id"] == team_a_id:
+            pts_a += r["home_points"] or 0
+            pts_b += r["away_points"] or 0
+        else:
+            pts_b += r["home_points"] or 0
+            pts_a += r["away_points"] or 0
+    return {
+        "wins_a": wins_a, "wins_b": wins_b,
+        "pts_a": round(pts_a, 2), "pts_b": round(pts_b, 2),
+        "games": len(rows),
+    }
+
+
 def has_schedule():
     """Returns True if any matchups have been generated."""
     conn = get_db()
@@ -1827,13 +1877,107 @@ def has_schedule():
 
 def get_schedule_week_offset():
     """
-    Returns the ISO week number of the first scheduled matchup.
+    Returns the ISO week number of the first scheduled regular-season matchup.
     Used to display 'Week 1, 2, 3...' instead of raw ISO week numbers.
     """
     conn = get_db()
-    row = conn.execute("SELECT MIN(week_number) AS min_w FROM matchups").fetchone()
+    row = conn.execute(
+        "SELECT MIN(week_number) AS min_w FROM matchups WHERE match_type = 'regular'"
+    ).fetchone()
     conn.close()
     return row["min_w"] or 1
+
+
+# ── Playoff helpers ───────────────────────────────────────────────────────────
+
+def insert_playoff_matchup(week_number, home_team_id, away_team_id, bracket, playoff_round):
+    """Insert one playoff matchup row. Returns the new row id."""
+    conn = get_db()
+    try:
+        cursor = conn.execute(
+            """INSERT INTO matchups
+               (week_number, home_team_id, away_team_id, status, match_type, bracket, playoff_round)
+               VALUES (?, ?, ?, 'scheduled', 'playoff', ?, ?)""",
+            (week_number, home_team_id, away_team_id, bracket, playoff_round),
+        )
+        matchup_id = cursor.lastrowid
+        conn.commit()
+    finally:
+        conn.close()
+    return matchup_id
+
+
+def get_playoff_matchups():
+    """All playoff matchups joined with team names, ordered by bracket / round / id."""
+    conn = get_db()
+    rows = conn.execute(
+        """
+        SELECT m.*,
+               ht.team_name AS home_team_name,
+               at.team_name AS away_team_name,
+               wt.team_name AS winner_team_name
+        FROM matchups m
+        LEFT JOIN fantasy_teams ht ON m.home_team_id = ht.id
+        LEFT JOIN fantasy_teams at ON m.away_team_id = at.id
+        LEFT JOIN fantasy_teams wt ON m.winner_team_id = wt.id
+        WHERE m.match_type = 'playoff'
+        ORDER BY m.bracket DESC, m.playoff_round, m.id
+        """
+    ).fetchall()
+    conn.close()
+    return rows
+
+
+def get_playoff_matchups_for_round(bracket, playoff_round):
+    """Playoff matchups for a specific bracket + round, ordered by id."""
+    conn = get_db()
+    rows = conn.execute(
+        """
+        SELECT m.*,
+               ht.team_name AS home_team_name,
+               at.team_name AS away_team_name,
+               wt.team_name AS winner_team_name
+        FROM matchups m
+        LEFT JOIN fantasy_teams ht ON m.home_team_id = ht.id
+        LEFT JOIN fantasy_teams at ON m.away_team_id = at.id
+        LEFT JOIN fantasy_teams wt ON m.winner_team_id = wt.id
+        WHERE m.match_type = 'playoff' AND m.bracket = ? AND m.playoff_round = ?
+        ORDER BY m.id
+        """,
+        (bracket, playoff_round),
+    ).fetchall()
+    conn.close()
+    return rows
+
+
+def update_playoff_matchup_teams(matchup_id, home_team_id, away_team_id):
+    conn = get_db()
+    try:
+        conn.execute(
+            "UPDATE matchups SET home_team_id = ?, away_team_id = ? WHERE id = ?",
+            (home_team_id, away_team_id, matchup_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def delete_all_playoff_matchups():
+    conn = get_db()
+    try:
+        conn.execute("DELETE FROM matchups WHERE match_type = 'playoff'")
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def count_completed_playoff_matchups():
+    conn = get_db()
+    count = conn.execute(
+        "SELECT COUNT(*) FROM matchups WHERE match_type = 'playoff' AND status = 'completed'"
+    ).fetchone()[0]
+    conn.close()
+    return count
 
 
 # ── Week Scores ───────────────────────────────────────────────────────────────

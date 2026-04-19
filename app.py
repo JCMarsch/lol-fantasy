@@ -102,7 +102,14 @@ def inject_globals():
     state = draft_manager.load_state()
     draft_complete = bool(state and state.get("complete"))
     team_logos = db.get_all_team_logos()
-    return {"unread_notifications": count, "draft_complete": draft_complete, "team_logos": team_logos, "ddragon_version": _DDRAGON_VERSION}
+    league_settings = db.get_league_settings()
+    return {
+        "unread_notifications": count,
+        "draft_complete": draft_complete,
+        "team_logos": team_logos,
+        "ddragon_version": _DDRAGON_VERSION,
+        "league_settings": league_settings,
+    }
 
 
 def _week_range():
@@ -164,7 +171,8 @@ def standings():
 
     week_start, week_end = _week_range()
     rows = db.get_standings_with_weekly(week_start, week_end, season_start)
-    standings_list = [(i + 1, row) for i, row in enumerate(rows)]
+    ranked = matchup_engine.rank_standings(rows)
+    standings_list = [(i + 1, row) for i, row in enumerate(ranked)]
     last_updated = db.get_last_updated()
     records = {row["id"]: db.get_team_record(row["id"]) for _, row in standings_list}
 
@@ -172,7 +180,8 @@ def standings():
     today = date.today()
     prev_week_end = str(today - timedelta(days=today.weekday() + 1))  # last Sunday
     prev_rows  = db.get_standings_prev_week(prev_week_end, season_start)
-    prev_ranks = {r["id"]: (i + 1) for i, r in enumerate(prev_rows)}
+    prev_ranked = matchup_engine.rank_standings(list(prev_rows))
+    prev_ranks = {r["id"]: (i + 1) for i, r in enumerate(prev_ranked)}
     movement = {row["id"]: prev_ranks.get(row["id"], rank) - rank
                 for rank, (_, row) in enumerate(standings_list, 1)}
 
@@ -284,6 +293,13 @@ def team_detail(team_name):
     all_form = db.get_all_player_form()
     player_game_stats = db.get_roster_player_stats(team["id"], filter_start, filter_end)
     team_tx_history   = db.get_transaction_history(team_id=team["id"], limit=30)
+
+    other_teams = [t for t in db.get_all_fantasy_teams() if t["id"] != team["id"]]
+    h2h_records = [
+        {"opponent": t, "record": db.get_h2h_record(team["id"], t["id"])}
+        for t in other_teams
+    ]
+
     return render_template(
         "team_detail.html",
         team=team,
@@ -299,6 +315,7 @@ def team_detail(team_name):
         player_game_stats=player_game_stats,
         team_tx_history=team_tx_history,
         games_this_week=games_this_week,
+        h2h_records=h2h_records,
     )
 
 
@@ -1430,6 +1447,9 @@ def admin():
 def admin_league_settings():
     if request.method == "POST":
         f = request.form
+        old_settings = db.get_league_settings()
+
+        playoffs_enabled = "1" if f.get("playoffs_enabled") else "0"
         settings = {
             "kill_pts":            f.get("kill_pts", "3.0"),
             "death_pts":           f.get("death_pts", "-1.0"),
@@ -1446,10 +1466,39 @@ def admin_league_settings():
             "unlock_hour_utc":     f.get("unlock_hour_utc", "22"),
             "waiver_window_hours": f.get("waiver_window_hours", "24"),
             "season_start_date":   f.get("season_start_date", ""),
+            "playoffs_enabled":    playoffs_enabled,
+            "playoff_start_week":  f.get("playoff_start_week", ""),
             "csv_url":             f.get("csv_url", ""),
         }
+
+        was_enabled = old_settings.get("playoffs_enabled") == "1"
+        now_enabled = playoffs_enabled == "1"
+
         db.set_league_settings(settings)
         scoring_module.apply_weights(settings)
+
+        # Handle playoff toggle transitions
+        if now_enabled and not was_enabled:
+            start_week_str = settings["playoff_start_week"]
+            if start_week_str:
+                start_week = int(start_week_str)
+            else:
+                start_week = matchup_engine.get_current_week_number() + 1
+            week_start, week_end = _week_range()
+            season_start = settings.get("season_start_date") or None
+            rows = db.get_standings_with_weekly(week_start, week_end, season_start)
+            ranked = matchup_engine.rank_standings(list(rows))
+            seeded_ids = [r["id"] for r in ranked]
+            n = matchup_engine.generate_playoff_bracket(start_week, seeded_ids)
+            flash(f"Playoffs enabled — {n} Round 1 bracket matchup(s) generated from current standings.")
+        elif was_enabled and not now_enabled:
+            completed = db.count_completed_playoff_matchups()
+            if completed > 0:
+                db.set_league_settings({"playoffs_enabled": "1"})
+                flash("Cannot disable playoffs — completed bracket matches exist. Use Full Season Reset to start over.", "error")
+            else:
+                db.delete_all_playoff_matchups()
+                flash("Playoffs disabled — pending bracket removed.")
 
         if f.get("recalculate"):
             conn = db.get_db()
@@ -1460,12 +1509,40 @@ def admin_league_settings():
             for d in dates:
                 calculate_scores(d)
             flash(f"Settings saved and scores recalculated across {len(dates)} date(s).")
-        else:
+        elif not (now_enabled and not was_enabled) and not (was_enabled and not now_enabled):
             flash("League settings saved.")
         return redirect(url_for("admin_league_settings"))
 
     settings = db.get_league_settings()
-    return render_template("admin_league_settings.html", settings=settings)
+
+    # Season length suggester
+    import math as _math
+    from datetime import date as _date
+    playoff_suggestion = None
+    try:
+        upcoming = db.get_upcoming_pro_schedule(lolesports_mod.LCK_LEAGUE_ID, limit=200)
+        iso_weeks = sorted({
+            _date.fromisoformat(r["start_time"][:10]).isocalendar()[1]
+            for r in upcoming
+        })
+        num_teams = len(db.get_all_fantasy_teams())
+        if iso_weeks and num_teams >= 2:
+            bracket_size = _math.ceil(num_teams / 2)
+            playoff_weeks = max(1, _math.ceil(_math.log2(bracket_size))) if bracket_size > 1 else 1
+            last_regular_week = iso_weeks[-1] - playoff_weeks
+            playoff_suggestion = {
+                "remaining_weeks": len(iso_weeks),
+                "num_teams": num_teams,
+                "bracket_size": bracket_size,
+                "playoff_weeks": playoff_weeks,
+                "last_regular_week": last_regular_week,
+                "playoff_start_week": last_regular_week + 1,
+            }
+    except Exception:
+        pass
+
+    return render_template("admin_league_settings.html", settings=settings,
+                           playoff_suggestion=playoff_suggestion)
 
 
 @app.route("/admin/refresh", methods=["POST"])
@@ -1971,6 +2048,68 @@ def admin_finalize_week():
     else:
         flash(f"No matchups to finalise for week {week_num} (already done or none scheduled).")
     return redirect(url_for("admin"))
+
+
+@app.route("/admin/advance-playoff-round", methods=["POST"])
+@admin_required
+def admin_advance_playoff_round():
+    bracket = request.form.get("bracket")
+    try:
+        round_number = int(request.form.get("round_number", 1))
+    except (TypeError, ValueError):
+        flash("Invalid round number.", "error")
+        return redirect(url_for("admin"))
+    if bracket not in ("upper", "lower"):
+        flash("Invalid bracket.", "error")
+        return redirect(url_for("admin"))
+    try:
+        # Finalise the current round's week scores first
+        matchups = db.get_playoff_matchups_for_round(bracket, round_number)
+        if matchups:
+            matchup_engine.update_week_scores(matchups[0]["week_number"])
+            scores = db.get_week_scores(matchups[0]["week_number"])
+            for m in matchups:
+                if m["status"] == "completed":
+                    continue
+                home_pts = scores.get(m["home_team_id"], 0.0)
+                away_pts = scores.get(m["away_team_id"], 0.0)
+                winner_id = (m["home_team_id"] if home_pts > away_pts
+                             else m["away_team_id"] if away_pts > home_pts
+                             else m["home_team_id"])
+                db.finalize_matchup(m["id"], home_pts, away_pts, winner_id)
+        n = matchup_engine.advance_playoff_round(bracket, round_number)
+        if n:
+            flash(f"{bracket.capitalize()} bracket Round {round_number} finalised — Round {round_number + 1} matchups created.")
+        else:
+            flash(f"{bracket.capitalize()} bracket Round {round_number} finalised — playoffs complete!")
+    except ValueError as exc:
+        flash(str(exc), "error")
+    return redirect(url_for("admin"))
+
+
+@app.route("/playoffs")
+@login_required
+def playoffs():
+    settings = db.get_league_settings()
+    if settings.get("playoffs_enabled") != "1":
+        flash("Playoffs have not been enabled yet.")
+        return redirect(url_for("standings"))
+    matchups = db.get_playoff_matchups()
+    # Group by bracket → round → list of matchups
+    bracket_data = {"upper": {}, "lower": {}}
+    for m in matchups:
+        b = m["bracket"] or "upper"
+        r = m["playoff_round"] or 1
+        bracket_data[b].setdefault(r, []).append(m)
+    # Attach live week scores
+    week_scores_cache = {}
+    for m in matchups:
+        wn = m["week_number"]
+        if wn not in week_scores_cache:
+            week_scores_cache[wn] = db.get_week_scores(wn)
+    return render_template("playoffs.html",
+                           bracket_data=bracket_data,
+                           week_scores=week_scores_cache)
 
 
 @app.route("/admin/process-waivers", methods=["POST"])
