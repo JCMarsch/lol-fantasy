@@ -185,28 +185,56 @@
 
   </div>
 
-  {# Acquisition breakdown #}
+  {# Acquisition breakdown — pie charts #}
   {% set acq_pairs = [
       (debrief.home_team_name, debrief.home_acq_totals, debrief.home_acq_counts),
       (debrief.away_team_name, debrief.away_acq_totals, debrief.away_acq_counts)
   ] %}
   <div style="margin-bottom:24px;">
     <div style="font-size:0.7rem;font-weight:600;letter-spacing:0.8px;text-transform:uppercase;
-                color:var(--muted);margin-bottom:10px;">Points by Acquisition Type</div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+                color:var(--muted);margin-bottom:12px;">Points by Acquisition Type</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
       {% for team_label, totals, counts in acq_pairs %}
-      <div style="background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:12px;">
-        <div style="font-size:0.78rem;color:var(--muted);margin-bottom:8px;">{{ team_label }}</div>
-        {% for atype, color, label in [('draft','var(--gold)','Drafted'),('waiver','var(--blue)','Waiver'),('trade','#9b59b6','Traded')] %}
-        {% if counts[atype] > 0 %}
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;font-size:0.82rem;">
-          <span style="color:{{ color }};">{{ label }}</span>
-          <span><strong style="color:var(--text);">{{ '%.1f'|format(totals[atype]) }}</strong>
-            <span style="color:var(--muted);font-size:0.72rem;">({{ counts[atype] }} player{{ 's' if counts[atype] != 1 }})</span>
-          </span>
+      {% set grand_total = totals['draft'] + totals['waiver'] + totals['trade'] %}
+      {% if grand_total > 0 %}
+        {% set pct_draft  = (totals['draft']  / grand_total * 100) | round(1) %}
+        {% set pct_waiver = (totals['waiver'] / grand_total * 100) | round(1) %}
+        {% set pct_trade  = (totals['trade']  / grand_total * 100) | round(1) %}
+        {# conic-gradient stops #}
+        {% set stop1 = pct_draft %}
+        {% set stop2 = pct_draft + pct_waiver %}
+      {% else %}
+        {% set pct_draft = 100 %}{% set pct_waiver = 0 %}{% set pct_trade = 0 %}
+        {% set stop1 = 100 %}{% set stop2 = 100 %}
+      {% endif %}
+      <div style="background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:14px;
+                  display:flex;align-items:center;gap:16px;flex-wrap:wrap;">
+        {# Pie #}
+        <div style="width:80px;height:80px;border-radius:50%;flex-shrink:0;
+                    background:conic-gradient(
+                      #c8aa6e 0% {{ stop1 }}%,
+                      #5b9df0 {{ stop1 }}% {{ stop2 }}%,
+                      #9b59b6 {{ stop2 }}% 100%
+                    );"></div>
+        {# Legend #}
+        <div style="flex:1;min-width:0;">
+          <div style="font-size:0.8rem;font-weight:600;color:var(--text);margin-bottom:8px;
+                      white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{{ team_label }}</div>
+          {% for atype, color, label, pct in [
+              ('draft',  '#c8aa6e', 'Drafted', pct_draft),
+              ('waiver', '#5b9df0', 'Waiver',  pct_waiver),
+              ('trade',  '#9b59b6', 'Traded',  pct_trade)
+          ] %}
+          {% if counts[atype] > 0 %}
+          <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;font-size:0.78rem;">
+            <span style="width:8px;height:8px;border-radius:50%;background:{{ color }};flex-shrink:0;"></span>
+            <span style="color:var(--muted);">{{ label }}</span>
+            <span style="color:var(--text);font-weight:600;margin-left:auto;">{{ '%.1f'|format(totals[atype]) }}</span>
+            <span style="color:var(--muted);font-size:0.7rem;">{{ pct }}%</span>
+          </div>
+          {% endif %}
+          {% endfor %}
         </div>
-        {% endif %}
-        {% endfor %}
       </div>
       {% endfor %}
     </div>
