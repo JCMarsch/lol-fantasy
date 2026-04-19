@@ -2050,42 +2050,6 @@ def admin_finalize_week():
     return redirect(url_for("admin"))
 
 
-@app.route("/admin/advance-playoff-round", methods=["POST"])
-@admin_required
-def admin_advance_playoff_round():
-    bracket = request.form.get("bracket")
-    try:
-        round_number = int(request.form.get("round_number", 1))
-    except (TypeError, ValueError):
-        flash("Invalid round number.", "error")
-        return redirect(url_for("admin"))
-    if bracket not in ("upper", "lower"):
-        flash("Invalid bracket.", "error")
-        return redirect(url_for("admin"))
-    try:
-        # Finalise the current round's week scores first
-        matchups = db.get_playoff_matchups_for_round(bracket, round_number)
-        if matchups:
-            matchup_engine.update_week_scores(matchups[0]["week_number"])
-            scores = db.get_week_scores(matchups[0]["week_number"])
-            for m in matchups:
-                if m["status"] == "completed":
-                    continue
-                home_pts = scores.get(m["home_team_id"], 0.0)
-                away_pts = scores.get(m["away_team_id"], 0.0)
-                winner_id = (m["home_team_id"] if home_pts > away_pts
-                             else m["away_team_id"] if away_pts > home_pts
-                             else m["home_team_id"])
-                db.finalize_matchup(m["id"], home_pts, away_pts, winner_id)
-        n = matchup_engine.advance_playoff_round(bracket, round_number)
-        if n:
-            flash(f"{bracket.capitalize()} bracket Round {round_number} finalised — Round {round_number + 1} matchups created.")
-        else:
-            flash(f"{bracket.capitalize()} bracket Round {round_number} finalised — playoffs complete!")
-    except ValueError as exc:
-        flash(str(exc), "error")
-    return redirect(url_for("admin"))
-
 
 @app.route("/playoffs")
 @login_required

@@ -294,35 +294,12 @@
   <div class="card" style="border-color:#9b59b6;">
     <h2 style="color:#9b59b6;">Playoff Bracket</h2>
     <p style="color:#8bacc8;font-size:0.88rem;margin-bottom:14px;">
-      Finalise a completed playoff round and generate the next round's matchups.
-      Make sure the round's week has enough game data before advancing.
+      Playoff rounds advance automatically when each week is finalised.
     </p>
-    <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end;">
-      <form method="post" action="{{ url_for('admin_advance_playoff_round') }}"
-            style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;">
-        <div>
-          <label>Bracket</label>
-          <select name="bracket" style="width:120px;margin-bottom:0;">
-            <option value="upper">Upper</option>
-            <option value="lower">Lower</option>
-          </select>
-        </div>
-        <div>
-          <label>Round #</label>
-          <input type="number" name="round_number" value="1" min="1" max="10"
-                 style="width:80px;margin-bottom:0;">
-        </div>
-        <button class="btn" type="submit"
-                style="background:#1a1a2a;color:#9b59b6;border:1px solid #9b59b6;"
-                onclick="return confirm('Finalise this round and advance the bracket?')">
-          Advance Round
-        </button>
-      </form>
-      <a href="{{ url_for('playoffs') }}" class="btn"
-         style="background:#1a1a2a;color:#9b59b6;border:1px solid #9b59b6;">
-        View Bracket
-      </a>
-    </div>
+    <a href="{{ url_for('playoffs') }}" class="btn"
+       style="background:#1a1a2a;color:#9b59b6;border:1px solid #9b59b6;">
+      View Bracket
+    </a>
   </div>
   {% endif %}
 

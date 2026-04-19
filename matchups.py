@@ -128,6 +128,7 @@ def finalize_week(week_number):
 
     if finalised:
         _refresh_waiver_priority_from_record()
+        _auto_advance_playoff_round(week_number)
 
         # Notify both teams in each finalised matchup
         try:
@@ -160,6 +161,37 @@ def finalize_week(week_number):
             pass  # never let notifications break finalization
 
     return finalised
+
+
+def _auto_advance_playoff_round(week_number):
+    """Finalize any playoff matchups in week_number and auto-advance the bracket."""
+    playoff_matchups = db.get_playoff_matchups_for_week(week_number)
+    if not playoff_matchups:
+        return
+
+    scores = db.get_week_scores(week_number)
+    rounds_advanced = set()
+    for m in playoff_matchups:
+        if m["status"] == "completed":
+            continue
+        home_pts = scores.get(m["home_team_id"], 0.0)
+        away_pts = scores.get(m["away_team_id"], 0.0)
+        if home_pts > away_pts:
+            winner_id = m["home_team_id"]
+        elif away_pts > home_pts:
+            winner_id = m["away_team_id"]
+        else:
+            winner_id = m["home_team_id"]  # tiebreak: home wins
+        db.finalize_matchup(m["id"], home_pts, away_pts, winner_id)
+        rounds_advanced.add((m["bracket"], m["playoff_round"]))
+
+    for bracket, rnd in rounds_advanced:
+        round_matchups = db.get_playoff_matchups_for_round(bracket, rnd)
+        if all(r["status"] == "completed" for r in round_matchups):
+            try:
+                advance_playoff_round(bracket, rnd)
+            except Exception:
+                pass
 
 
 def _refresh_waiver_priority_from_record():

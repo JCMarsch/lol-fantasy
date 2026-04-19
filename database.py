@@ -1950,6 +1950,28 @@ def get_playoff_matchups_for_round(bracket, playoff_round):
     return rows
 
 
+def get_playoff_matchups_for_week(week_number):
+    """All playoff matchups for a specific week number."""
+    conn = get_db()
+    rows = conn.execute(
+        """
+        SELECT m.*,
+               ht.team_name AS home_team_name,
+               at.team_name AS away_team_name,
+               wt.team_name AS winner_team_name
+        FROM matchups m
+        LEFT JOIN fantasy_teams ht ON m.home_team_id = ht.id
+        LEFT JOIN fantasy_teams at ON m.away_team_id = at.id
+        LEFT JOIN fantasy_teams wt ON m.winner_team_id = wt.id
+        WHERE m.match_type = 'playoff' AND m.week_number = ?
+        ORDER BY m.id
+        """,
+        (week_number,),
+    ).fetchall()
+    conn.close()
+    return rows
+
+
 def update_playoff_matchup_teams(matchup_id, home_team_id, away_team_id):
     conn = get_db()
     try:
