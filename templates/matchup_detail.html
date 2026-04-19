@@ -158,22 +158,22 @@
         {% if debrief.mvp.delta is not none %}<div style="font-size:0.72rem;color:{% if debrief.mvp.delta >= 0 %}var(--green){% else %}var(--red){% endif %};">{{ '+' if debrief.mvp.delta >= 0 }}{{ '%.1f'|format(debrief.mvp.delta) }} vs avg</div>{% endif %}
       </div>
       {% endif %}
-      {% if debrief.overperformer and debrief.overperformer.delta is not none and debrief.overperformer.delta > 0 %}
+      {% if debrief.overperformer and debrief.overperformer.delta is not none %}
       <div style="background:var(--bg);border:1px solid var(--border);border-top:2px solid var(--green);border-radius:6px;padding:12px;">
         <div style="font-size:0.65rem;font-weight:600;letter-spacing:0.8px;text-transform:uppercase;color:var(--green);margin-bottom:5px;">Overperformer</div>
         <div style="font-weight:700;font-size:0.9rem;"><a href="{{ url_for('player_detail', player_name=debrief.overperformer.player_name) }}" style="color:var(--text);text-decoration:none;">{{ debrief.overperformer.player_name }}</a></div>
         <div style="color:var(--muted);font-size:0.75rem;">{{ debrief.overperformer.team_name }}</div>
-        <div style="font-size:1.25rem;font-weight:700;color:var(--green);margin-top:4px;">+{{ '%.1f'|format(debrief.overperformer.delta) }} vs avg</div>
-        <div style="font-size:0.72rem;color:var(--muted);">{{ '%.1f'|format(debrief.overperformer.pts) }} pts (avg {{ '%.1f'|format(debrief.overperformer.season_avg) }})</div>
+        <div style="font-size:1.25rem;font-weight:700;color:var(--green);margin-top:4px;">+{{ '%.1f'|format(debrief.overperformer.delta) }} vs exp</div>
+        <div style="font-size:0.72rem;color:var(--muted);">{{ '%.1f'|format(debrief.overperformer.pts) }} pts (exp {{ '%.1f'|format(debrief.overperformer.expected) }})</div>
       </div>
       {% endif %}
-      {% if debrief.underperformer and debrief.underperformer.delta is not none and debrief.underperformer.delta < 0 %}
+      {% if debrief.underperformer and debrief.underperformer.delta is not none %}
       <div style="background:var(--bg);border:1px solid var(--border);border-top:2px solid var(--red);border-radius:6px;padding:12px;">
         <div style="font-size:0.65rem;font-weight:600;letter-spacing:0.8px;text-transform:uppercase;color:var(--red);margin-bottom:5px;">Underperformer</div>
         <div style="font-weight:700;font-size:0.9rem;"><a href="{{ url_for('player_detail', player_name=debrief.underperformer.player_name) }}" style="color:var(--text);text-decoration:none;">{{ debrief.underperformer.player_name }}</a></div>
         <div style="color:var(--muted);font-size:0.75rem;">{{ debrief.underperformer.team_name }}</div>
-        <div style="font-size:1.25rem;font-weight:700;color:var(--red);margin-top:4px;">{{ '%.1f'|format(debrief.underperformer.delta) }} vs avg</div>
-        <div style="font-size:0.72rem;color:var(--muted);">{{ '%.1f'|format(debrief.underperformer.pts) }} pts (avg {{ '%.1f'|format(debrief.underperformer.season_avg) }})</div>
+        <div style="font-size:1.25rem;font-weight:700;color:var(--red);margin-top:4px;">{{ '%.1f'|format(debrief.underperformer.delta) }} vs exp</div>
+        <div style="font-size:0.72rem;color:var(--muted);">{{ '%.1f'|format(debrief.underperformer.pts) }} pts (exp {{ '%.1f'|format(debrief.underperformer.expected) }})</div>
       </div>
       {% endif %}
       <div style="background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:12px;text-align:center;">
@@ -345,20 +345,14 @@ function buildBreakdownChart(view) {
 
   if (view === 'slot') {
     var hm = bySlot(homeEnriched), am = bySlot(awayEnriched);
-    labels    = SLOT_ORDER.filter(function(s) { return hm[s] || am[s]; });
-    homeData  = labels.map(function(s) { return hm[s] ? hm[s].pts : 0; });
-    awayData  = labels.map(function(s) { return am[s] ? am[s].pts : 0; });
-    homeColors = labels.map(function(s) {
-      var p = hm[s]; if (!p) return 'rgba(200,170,110,0.4)';
-      return p.delta > 3 ? '#2ecc71' : p.delta < -3 ? '#e74c3c' : '#c8aa6e';
-    });
-    awayColors = labels.map(function(s) {
-      var p = am[s]; if (!p) return 'rgba(91,157,240,0.4)';
-      return p.delta > 3 ? '#27ae60' : p.delta < -3 ? '#c0392b' : '#5b9df0';
-    });
+    labels   = SLOT_ORDER.filter(function(s) { return hm[s] || am[s]; });
+    homeData = labels.map(function(s) { return hm[s] ? hm[s].pts : 0; });
+    awayData = labels.map(function(s) { return am[s] ? am[s].pts : 0; });
+    homeColors = labels.map(function(s) { return hm[s] ? '#c8aa6e' : 'rgba(200,170,110,0.2)'; });
+    awayColors = labels.map(function(s) { return am[s] ? '#5b9df0' : 'rgba(91,157,240,0.2)'; });
   } else {
     var all = homeEnriched.concat(awayEnriched).filter(function(p) { return p.player_name; });
-    all.sort(function(a, b) { return view === 'delta' ? b.delta - a.delta : b.pts - a.pts; });
+    all.sort(function(a, b) { return view === 'delta' ? (b.delta||0) - (a.delta||0) : b.pts - a.pts; });
     labels    = all.map(function(p) { return p.player_name; });
     homeData  = all.map(function(p) {
       return homeEnriched.find(function(h) { return h.player_name === p.player_name; }) ? p.pts : 0;
@@ -367,12 +361,10 @@ function buildBreakdownChart(view) {
       return awayEnriched.find(function(a) { return a.player_name === p.player_name; }) ? p.pts : 0;
     });
     homeColors = all.map(function(p) {
-      if (!homeEnriched.find(function(h) { return h.player_name === p.player_name; })) return 'transparent';
-      return p.delta > 3 ? '#2ecc71' : p.delta < -3 ? '#e74c3c' : '#c8aa6e';
+      return homeEnriched.find(function(h) { return h.player_name === p.player_name; }) ? '#c8aa6e' : 'transparent';
     });
     awayColors = all.map(function(p) {
-      if (!awayEnriched.find(function(a) { return a.player_name === p.player_name; })) return 'transparent';
-      return p.delta > 3 ? '#27ae60' : p.delta < -3 ? '#c0392b' : '#5b9df0';
+      return awayEnriched.find(function(a) { return a.player_name === p.player_name; }) ? '#5b9df0' : 'transparent';
     });
   }
 
@@ -398,7 +390,7 @@ function buildBreakdownChart(view) {
               var p = enriched.find(function(e) { return e.player_name === item.label || e.slot === item.label; });
               if (!p || item.raw === 0) return null;
               var line = (isHome ? HOME_NAME : AWAY_NAME) + ' · ' + item.raw.toFixed(1) + ' pts';
-              if (p.season_avg > 0) line += '  (avg ' + p.season_avg.toFixed(1) + ', ' + (p.delta >= 0 ? '+' : '') + p.delta.toFixed(1) + ' vs avg)';
+              if (p.expected != null) line += '  (exp ' + p.expected.toFixed(1) + ', ' + (p.delta >= 0 ? '+' : '') + p.delta.toFixed(1) + ')';
               return line;
             }
           }
