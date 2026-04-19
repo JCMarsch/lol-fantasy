@@ -2642,18 +2642,25 @@ def update_user_weights(user_id, w_l3, w_avg, w_opp):
 
 
 def get_player_pts_bulk(player_names, week_start, week_end):
-    """Returns {player_name: {week_pts, season_pts}} for a list of players."""
+    """Returns {player_name: {week_pts, season_pts}} for a list of players.
+    Queries game_results directly so it works for free agents too."""
     if not player_names:
         return {}
     conn = get_db()
     placeholders = ",".join("?" * len(player_names))
+    score_expr = (
+        "kills * 3.0 + deaths * -1.0 + assists * 1.5 "
+        "+ (cs / 10.0) * 0.5 + CASE WHEN win THEN 2.0 ELSE 0.0 END"
+    )
     rows = conn.execute(
         f"""
         SELECT player_name,
-               ROUND(SUM(CASE WHEN date BETWEEN ? AND ? THEN points ELSE 0 END), 1) AS week_pts,
-               ROUND(SUM(points), 1) AS season_pts
-        FROM fantasy_scores
+               ROUND(SUM(CASE WHEN date BETWEEN ? AND ?
+                         THEN {score_expr} ELSE 0 END), 1) AS week_pts,
+               ROUND(SUM({score_expr}), 1) AS season_pts
+        FROM game_results
         WHERE player_name IN ({placeholders})
+          AND player_name != team_name
         GROUP BY player_name
         """,
         [week_start, week_end] + list(player_names),

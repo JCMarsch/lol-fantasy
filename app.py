@@ -264,21 +264,32 @@ def team_detail(team_name):
 
     roster_projections = {}
     for r in roster:
-        pname    = r["player_name"]
-        rd       = dict(r)
-        pro_team = rd.get("pro_team") or rd.get("team_pick") or ""
-        if pname and pro_team:
-            roster_projections[pname] = _player_projection(
-                pname, pro_team, all_form.get(pname), standings_map, cur_week_series, user_weights
-            )
+        rd = dict(r)
+        if r["slot"] == "Team":
+            team_pick = rd.get("team_pick") or ""
+            if team_pick:
+                roster_projections[team_pick] = _team_projection(
+                    team_pick, standings_map, cur_week_series
+                )
+        else:
+            pname    = r["player_name"]
+            pro_team = rd.get("pro_team") or rd.get("team_name") or ""
+            if pname and pro_team:
+                roster_projections[pname] = _player_projection(
+                    pname, pro_team, all_form.get(pname), standings_map, cur_week_series, user_weights
+                )
 
     score_rows_json = [dict(r) for r in score_rows]
-    roster_proj_json = {
-        r["player_name"]: {"slot": r["slot"],
-                           "ppw": roster_projections.get(r["player_name"], {}).get("ppw", 0),
-                           "ros": roster_projections.get(r["player_name"], {}).get("ros", 0)}
-        for r in roster if r["player_name"]
-    }
+    roster_proj_json = {}
+    for r in roster:
+        pick = r["team_pick"] if r["slot"] == "Team" else r["player_name"]
+        if pick:
+            proj = roster_projections.get(pick, {})
+            roster_proj_json[pick] = {
+                "slot": r["slot"],
+                "ppw": proj.get("ppw", 0),
+                "ros": proj.get("ros", 0),
+            }
 
     return render_template(
         "team_detail.html",
@@ -1516,6 +1527,60 @@ def _player_projection(player_name, pro_team, form, standings_map, cur_week_seri
         "ros":        round(ppg * e_ros, 1),
         "next_opp":   next_opp,
         "vs_opp_avg": vs_opp_avg,
+    }
+
+
+def _team_projection(pro_team, standings_map, cur_week_series):
+    """Projection for a fantasy Team slot (win×5 + baron×1 + dragon×1 per game avg)."""
+    conn = db.get_db()
+    row = conn.execute(
+        """SELECT ROUND(AVG(
+               CASE WHEN win THEN 5.0 ELSE 0 END
+               + COALESCE(barons, 0) * 1.0
+               + COALESCE(dragons, 0) * 1.0
+           ), 2) AS avg_pts
+           FROM game_results
+           WHERE player_name = team_name AND team_name = ?""",
+        (pro_team,),
+    ).fetchone()
+    conn.close()
+    avg_pts = float(row["avg_pts"] or 0) if row else 0.0
+
+    upcoming_all = db.get_upcoming_matches_for_team(pro_team, limit=50)
+    next_opp = None
+    if upcoming_all:
+        r0 = upcoming_all[0]
+        next_opp = r0["team_b"] if r0["team_a"] == pro_team else r0["team_a"]
+
+    def _e_games(ta, tb, best_of, wins_a=0, wins_b=0):
+        st_a = standings_map.get(ta, {})
+        st_b = standings_map.get(tb, {})
+        ma = (st_a.get("wins") or 0) + (st_a.get("losses") or 0)
+        mb = (st_b.get("wins") or 0) + (st_b.get("losses") or 0)
+        p = projections.team_win_probability(
+            st_a.get("wins") or 0, ma, st_b.get("wins") or 0, mb
+        )
+        if tb == pro_team:
+            p = 1.0 - p
+        return projections.expected_games_remaining(best_of or 3, wins_a, wins_b, p)
+
+    e_week = sum(
+        _e_games(s["team_a"], s["team_b"], s.get("best_of", 3),
+                 s.get("wins_a", 0), s.get("wins_b", 0))
+        for s in cur_week_series
+        if pro_team in (s["team_a"], s["team_b"])
+    )
+    e_ros = sum(
+        _e_games(r["team_a"], r["team_b"], r.get("best_of") or 3)
+        for r in upcoming_all
+    )
+
+    return {
+        "ppg":        avg_pts,
+        "ppw":        round(avg_pts * e_week, 1),
+        "ros":        round(avg_pts * e_ros, 1),
+        "next_opp":   next_opp,
+        "vs_opp_avg": None,
     }
 
 
