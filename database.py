@@ -938,6 +938,36 @@ def get_games_played_this_week(week_start, week_end):
     return {r["team_name"]: r["cnt"] for r in rows}
 
 
+def get_player_week_stats(player_names, week_start, week_end):
+    """Return summed game stats for a list of players over a date range.
+
+    Returns {player_name: {kills, assists, deaths, cs, games}} for player rows only
+    (excludes team-level rows where player_name == team_name).
+    """
+    if not player_names:
+        return {}
+    conn = get_db()
+    placeholders = ",".join("?" * len(player_names))
+    rows = conn.execute(
+        f"""
+        SELECT player_name,
+               SUM(kills)   AS kills,
+               SUM(assists) AS assists,
+               SUM(deaths)  AS deaths,
+               SUM(cs)      AS cs,
+               COUNT(*)     AS games
+        FROM game_results
+        WHERE player_name IN ({placeholders})
+          AND player_name != team_name
+          AND date BETWEEN ? AND ?
+        GROUP BY player_name
+        """,
+        (*player_names, week_start, week_end),
+    ).fetchall()
+    conn.close()
+    return {r["player_name"]: dict(r) for r in rows}
+
+
 def get_games_played_this_week_by_series(week_start, week_end):
     """Count games played per series this week.
 

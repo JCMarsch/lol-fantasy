@@ -1379,7 +1379,7 @@ def lck_game_detail(base_game_id):
     )
 
 
-def _build_debrief(matchup, home_scores, away_scores, all_form, week_num, games_this_week=None):
+def _build_debrief(matchup, home_scores, away_scores, all_form, week_num, games_this_week=None, week_start=None, week_end=None):
     """
     Build a debrief dict for a completed matchup.
     Returns None if the matchup is not completed or lacks score data.
@@ -1411,6 +1411,16 @@ def _build_debrief(matchup, home_scores, away_scores, all_form, week_num, games_
 
     gtw = games_this_week or {}
 
+    # Per-player game stats for the week (kills/assists/deaths/cs)
+    all_player_names = [
+        r["player_name"] for r in list(home_scores) + list(away_scores)
+        if r["player_name"] and r["slot"] != "Team"
+    ]
+    week_game_stats = (
+        db.get_player_week_stats(all_player_names, week_start, week_end)
+        if week_start and week_end else {}
+    )
+
     def _enrich(rows, team_name):
         enriched = []
         for r in rows:
@@ -1421,14 +1431,14 @@ def _build_debrief(matchup, home_scores, away_scores, all_form, week_num, games_
             form     = all_form.get(name) if name else None
             avg      = float(form["season_avg"] or 0) if form else 0
             if avg > 0:
-                # games_this_week is keyed by pro team name; Team slot uses player_name directly
                 lookup_team = name if slot == "Team" else (pro_team or "")
-                games = gtw.get(lookup_team, 1)
+                games    = gtw.get(lookup_team, 1)
                 expected = round(avg * games, 1)
-                delta = round(pts - expected, 1)
+                delta    = round(pts - expected, 1)
             else:
                 expected = None
-                delta = None
+                delta    = None
+            gs = week_game_stats.get(name, {})
             enriched.append({
                 "player_name": name,
                 "slot": slot,
@@ -1437,6 +1447,11 @@ def _build_debrief(matchup, home_scores, away_scores, all_form, week_num, games_
                 "expected": expected,
                 "delta": delta,
                 "team_name": team_name,
+                "kills":   gs.get("kills",   0),
+                "assists": gs.get("assists",  0),
+                "deaths":  gs.get("deaths",   0),
+                "cs":      gs.get("cs",       0),
+                "games":   gs.get("games",    0),
             })
         return enriched
 
@@ -1650,7 +1665,7 @@ def matchup_detail(matchup_id):
     proj_away_remaining = _proj_remaining(away_scores)
     live_home = live_scores.get(matchup["home_team_id"], 0.0)
     live_away = live_scores.get(matchup["away_team_id"], 0.0)
-    debrief = _build_debrief(matchup, home_scores, away_scores, all_form, week_num, games_this_week)
+    debrief = _build_debrief(matchup, home_scores, away_scores, all_form, week_num, games_this_week, week_start, week_end)
 
     return render_template(
         "matchup_detail.html",
