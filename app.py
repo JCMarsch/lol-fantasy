@@ -239,7 +239,8 @@ def team_detail(team_name):
     roster_projections = {}
     for r in roster:
         pname    = r["player_name"]
-        pro_team = r.get("pro_team") or r.get("team_pick") or ""
+        rd       = dict(r)
+        pro_team = rd.get("pro_team") or rd.get("team_pick") or ""
         if pname and pro_team:
             roster_projections[pname] = _player_projection(
                 pname, pro_team, all_form.get(pname), standings_map, cur_week_series, user_weights
@@ -880,7 +881,7 @@ def waiver_wire_page():
                     "avg": (user or {}).get("pred_weight_avg", 0.3),
                     "vs_opp": (user or {}).get("pred_weight_vs_opp", 0.2)}
     waiver_projections = {}
-    for p in list(free_agents) + [dict(w) for w in active_waivers if w.get("player_name")]:
+    for p in [dict(r) for r in free_agents] + [dict(w) for w in active_waivers if w["player_name"]]:
         pname = p.get("player_name")
         pro_team = p.get("team_name") or p.get("pro_team") or ""
         if pname and pro_team and pname not in waiver_projections:
@@ -1428,6 +1429,7 @@ def _player_projection(player_name, pro_team, form, standings_map, cur_week_seri
     if not form or not pro_team:
         return {"ppg": 0.0, "ppw": 0.0, "ros": 0.0, "next_opp": None, "vs_opp_avg": None}
 
+    form = dict(form) if not isinstance(form, dict) else form
     l3  = float(form.get("last_3_avg")  or 0)
     avg = float(form.get("season_avg")  or 0)
 
