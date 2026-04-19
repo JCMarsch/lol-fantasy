@@ -1368,6 +1368,10 @@ def _build_debrief(matchup, home_scores, away_scores, all_form, week_num, games_
         db.get_team_week_stats(all_team_names, week_start, week_end)
         if week_start and week_end else {}
     )
+    per_game_players, per_game_teams = (
+        db.get_player_week_stats_per_game(all_player_names, all_team_names, week_start, week_end)
+        if week_start and week_end else ({}, {})
+    )
 
     def _enrich(rows, team_name):
         enriched = []
@@ -1397,10 +1401,11 @@ def _build_debrief(matchup, home_scores, away_scores, all_form, week_num, games_
                     "kills": 0, "assists": 0, "deaths": 0, "cs": 0,
                     "kills_avg": None, "assists_avg": None,
                     "deaths_avg": None, "cs_avg": None,
+                    "per_game": per_game_teams.get(name, []),
                 })
             else:
-                gs  = week_game_stats.get(name, {})
-                sa  = season_stat_avgs.get(name, {})
+                gs    = week_game_stats.get(name, {})
+                sa    = season_stat_avgs.get(name, {})
                 games = gs.get("games", 0)
                 enriched.append({
                     "player_name": name, "slot": slot, "pts": pts,
@@ -1416,6 +1421,7 @@ def _build_debrief(matchup, home_scores, away_scores, all_form, week_num, games_
                     "deaths_avg":  sa.get("deaths_avg"),
                     "cs_avg":      sa.get("cs_avg"),
                     "wins": None, "barons": None, "dragons": None,
+                    "per_game": per_game_players.get(name, []),
                 })
         return enriched
 

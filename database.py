@@ -984,6 +984,56 @@ def get_player_week_stats(player_names, week_start, week_end):
     return {r["player_name"]: dict(r) for r in rows}
 
 
+def get_player_week_stats_per_game(player_names, team_names, week_start, week_end):
+    """Per-game breakdown for stacked chart detail.
+
+    Returns:
+      players: {player_name: [{base_game_id, opponent_name, champion, kills, assists, deaths, cs, win, series_game_number}]}
+      teams:   {team_name:   [{base_game_id, opponent_name, wins, barons, dragons}]}
+    """
+    players, teams = {}, {}
+    if not player_names and not team_names:
+        return players, teams
+    conn = get_db()
+
+    if player_names:
+        ph = ",".join("?" * len(player_names))
+        rows = conn.execute(
+            f"""
+            SELECT player_name, base_game_id, opponent_name, champion,
+                   kills, assists, deaths, cs, win, series_game_number
+            FROM game_results
+            WHERE player_name IN ({ph})
+              AND player_name != team_name
+              AND date BETWEEN ? AND ?
+            ORDER BY player_name, base_game_id
+            """,
+            (*player_names, week_start, week_end),
+        ).fetchall()
+        for r in rows:
+            players.setdefault(r["player_name"], []).append(dict(r))
+
+    if team_names:
+        ph = ",".join("?" * len(team_names))
+        rows = conn.execute(
+            f"""
+            SELECT team_name, base_game_id, opponent_name,
+                   win AS wins, barons, dragons
+            FROM game_results
+            WHERE team_name IN ({ph})
+              AND player_name = team_name
+              AND date BETWEEN ? AND ?
+            ORDER BY team_name, base_game_id
+            """,
+            (*team_names, week_start, week_end),
+        ).fetchall()
+        for r in rows:
+            teams.setdefault(r["team_name"], []).append(dict(r))
+
+    conn.close()
+    return players, teams
+
+
 def get_player_season_stat_avgs(player_names):
     """Per-game season averages for kills/assists/deaths/cs for a list of players."""
     if not player_names:
