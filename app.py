@@ -1379,12 +1379,12 @@ def lck_game_detail(base_game_id):
     )
 
 
-def _build_debrief(matchup, home_scores, away_scores, all_form):
+def _build_debrief(matchup, home_scores, away_scores, all_form, week_num):
     """
     Build a debrief dict for a completed matchup.
     Returns None if the matchup is not completed or lacks score data.
     Includes: narrative, MVP/over/underperformer, per-player bars,
-    acquisition breakdown, slot comparison, consistency scores.
+    acquisition breakdown, slot comparison, consistency scores, league context.
     """
     if matchup["status"] != "completed":
         return None
@@ -1522,9 +1522,34 @@ def _build_debrief(matchup, home_scores, away_scores, all_form):
     winner_met, winner_total = _consistency(winner_enriched)
     loser_met,  loser_total  = _consistency(loser_enriched)
 
-    # Most games played (schedule volume proxy)
     home_games = sum(1 for p in (winner_enriched if winner_id == home_id else loser_enriched) if p["pts"] > 0)
     away_games = sum(1 for p in (winner_enriched if winner_id != home_id else loser_enriched) if p["pts"] > 0)
+
+    # League context
+    all_teams    = db.get_all_fantasy_teams()
+    week_scores  = db.get_week_scores(week_num)
+    all_scores   = sorted(
+        [{"team_id": t["id"], "team_name": t["team_name"],
+          "pts": week_scores.get(t["id"], 0.0)} for t in all_teams],
+        key=lambda x: -x["pts"]
+    )
+    home_rank = next((i+1 for i, s in enumerate(all_scores) if s["team_id"] == matchup["home_team_id"]), None)
+    away_rank = next((i+1 for i, s in enumerate(all_scores) if s["team_id"] == matchup["away_team_id"]), None)
+
+    # Schedule luck: how many matchups would each team have won vs every other team
+    home_pts_val = float(matchup["home_points"] or 0)
+    away_pts_val = float(matchup["away_points"] or 0)
+    home_luck_wins = sum(1 for s in all_scores
+                         if s["team_id"] != matchup["home_team_id"] and home_pts_val > s["pts"])
+    away_luck_wins = sum(1 for s in all_scores
+                         if s["team_id"] != matchup["away_team_id"] and away_pts_val > s["pts"])
+    num_other = len(all_scores) - 1
+
+    # Season trend: weekly scores for both teams
+    home_trend = [{"week": r["week_number"], "pts": float(r["total_points"])}
+                  for r in db.get_all_week_scores_for_team(matchup["home_team_id"])]
+    away_trend = [{"week": r["week_number"], "pts": float(r["total_points"])}
+                  for r in db.get_all_week_scores_for_team(matchup["away_team_id"])]
 
     return {
         "narrative": " ".join(lines),
@@ -1549,6 +1574,11 @@ def _build_debrief(matchup, home_scores, away_scores, all_form):
         "winner_met": winner_met, "winner_total": winner_total,
         "loser_met": loser_met,   "loser_total": loser_total,
         "home_games": home_games, "away_games": away_games,
+        "all_scores": all_scores,
+        "home_rank": home_rank, "away_rank": away_rank,
+        "home_luck_wins": home_luck_wins, "away_luck_wins": away_luck_wins,
+        "num_other": num_other,
+        "home_trend": home_trend, "away_trend": away_trend,
     }
 
 
@@ -1607,7 +1637,7 @@ def matchup_detail(matchup_id):
     proj_away_remaining = _proj_remaining(away_scores)
     live_home = live_scores.get(matchup["home_team_id"], 0.0)
     live_away = live_scores.get(matchup["away_team_id"], 0.0)
-    debrief = _build_debrief(matchup, home_scores, away_scores, all_form)
+    debrief = _build_debrief(matchup, home_scores, away_scores, all_form, week_num)
 
     return render_template(
         "matchup_detail.html",
