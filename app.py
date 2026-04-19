@@ -1,7 +1,7 @@
 from dotenv import load_dotenv
 load_dotenv()
 
-from flask import Flask, render_template, request, redirect, url_for, flash, session
+from flask import Flask, render_template, request, redirect, url_for, flash, session, send_file, abort
 from datetime import date, timedelta, datetime, timezone
 from werkzeug.security import generate_password_hash, check_password_hash
 import os
@@ -1421,7 +1421,8 @@ def power_rankings():
 def admin():
     return render_template("admin.html",
                            users=db.get_all_users(),
-                           fantasy_teams=db.get_all_fantasy_teams())
+                           fantasy_teams=db.get_all_fantasy_teams(),
+                           prod_url=os.environ.get("PROD_URL", ""))
 
 
 @app.route("/admin/league-settings", methods=["GET", "POST"])
@@ -1492,6 +1493,50 @@ def admin_refresh_lck_schedule():
     except Exception as exc:
         flash(f"LCK schedule refresh failed: {exc}", "error")
     return redirect(url_for("admin"))
+
+
+@app.route("/admin/export-db")
+def export_db():
+    """Stream the database file — used by staging to restore from prod."""
+    secret = os.environ.get("RESTORE_SECRET")
+    if not secret:
+        abort(404)
+    if request.headers.get("X-Restore-Secret") != secret:
+        abort(403)
+    db_path = os.environ.get("DATABASE_PATH", "lol_fantasy.db")
+    return send_file(db_path, as_attachment=True, download_name="lol_fantasy.db", mimetype="application/octet-stream")
+
+
+@app.route("/admin/restore-from-prod", methods=["POST"])
+@admin_required
+def admin_restore_from_prod():
+    """Download prod DB and replace the local DB — staging only."""
+    prod_url = os.environ.get("PROD_URL", "").rstrip("/")
+    secret = os.environ.get("RESTORE_SECRET")
+    if not prod_url or not secret:
+        flash("PROD_URL or RESTORE_SECRET not configured.", "error")
+        return redirect(url_for("admin"))
+    import requests as _requests, tempfile, shutil
+    try:
+        resp = _requests.get(
+            f"{prod_url}/admin/export-db",
+            headers={"X-Restore-Secret": secret},
+            timeout=60,
+            stream=True,
+        )
+        resp.raise_for_status()
+        db_path = os.environ.get("DATABASE_PATH", "lol_fantasy.db")
+        tmp_path = db_path + ".restore_tmp"
+        with open(tmp_path, "wb") as f:
+            for chunk in resp.iter_content(chunk_size=65536):
+                f.write(chunk)
+        os.replace(tmp_path, db_path)
+        flash("Database restored from production. Redirecting to login — please sign in again.")
+        session.clear()
+        return redirect(url_for("login"))
+    except Exception as exc:
+        flash(f"Restore failed: {exc}", "error")
+        return redirect(url_for("admin"))
 
 
 @app.route("/admin/fetch-images", methods=["POST"])

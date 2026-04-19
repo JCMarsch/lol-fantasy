@@ -272,6 +272,23 @@
     <a href="{{ url_for('admin_settings') }}" class="btn">Manage Email Settings</a>
   </div>
 
+  <!-- Restore from Prod (staging only) -->
+  {% if prod_url %}
+  <div class="card" style="border-color:#9b59b6;">
+    <h2 style="color:#9b59b6;">Restore from Production</h2>
+    <p style="color:#8bacc8;font-size:0.88rem;margin-bottom:14px;">
+      Replaces this database with a live copy from production. Use this to reset the sandbox
+      to the current prod state before testing. <strong style="color:#e74c3c;">All local changes will be lost.</strong>
+    </p>
+    <form method="post" action="{{ url_for('admin_restore_from_prod') }}"
+          onsubmit="return confirm('This will overwrite the entire staging database with production data. Are you sure?')">
+      <button class="btn" type="submit" style="background:#1a1a2a;color:#9b59b6;border:1px solid #9b59b6;">
+        Restore from Prod
+      </button>
+    </form>
+  </div>
+  {% endif %}
+
   <!-- Full Season Reset -->
   <div class="card" style="border-color:#e74c3c;">
     <h2 style="color:#e74c3c;">Full Season Reset</h2>
