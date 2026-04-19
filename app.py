@@ -17,6 +17,7 @@ import queued_moves as move_queue
 import notifications as notif
 import lolesports_schedule as lolesports_mod
 import splits as split_detector
+import projections
 from scheduler import start_scheduler, recalculate_scores_for_date
 from auth import login_required, admin_required, get_current_user, is_team_owner
 from scoring import calc_player_points, calculate_form, calculate_scores
@@ -1610,22 +1611,28 @@ def matchup_detail(matchup_id):
     live_scores = db.get_week_scores(week_num)
     all_form    = db.get_all_player_form()
     games_this_week = db.get_games_played_this_week(week_start, week_end)
-    games_remaining, proj_is_estimated = lolesports_mod.get_games_remaining_this_week(week_start, week_end)
 
-    def _proj_remaining(rows):
-        total = 0.0
-        for r in rows:
-            pro_team = r["pro_team"]
-            if not pro_team:
-                continue
-            form = all_form.get(r["player_name"])
-            if not form:
-                continue
-            total += float(form["last_3_avg"] or 0.0) * games_remaining.get(pro_team, 0)
-        return round(total, 1)
+    series_states, proj_is_estimated = lolesports_mod.get_series_states_for_week(week_start, week_end)
+    standings = db.get_pro_standings(lolesports_mod.LCK_LEAGUE_ID)
+    team_records = {
+        s["team_name"]: (int(s["wins"] or 0), int((s["wins"] or 0) + (s["losses"] or 0)))
+        for s in standings
+    }
+    team_form = {
+        name: projections.TeamForm(
+            avg_ppg_wins=float(row["avg_ppg_wins"] or 0.0),
+            avg_ppg_losses=float(row["avg_ppg_losses"] or 0.0),
+        )
+        for name, row in all_form.items()
+    }
+    projection = projections.project_matchup(
+        home_rows=home_scores,
+        away_rows=away_scores,
+        series_states=series_states,
+        team_form=team_form,
+        team_records=team_records,
+    )
 
-    proj_home_remaining = _proj_remaining(home_scores)
-    proj_away_remaining = _proj_remaining(away_scores)
     live_home = live_scores.get(matchup["home_team_id"], 0.0)
     live_away = live_scores.get(matchup["away_team_id"], 0.0)
     debrief = _build_debrief(matchup, home_scores, away_scores, all_form, week_num, games_this_week, week_start, week_end)
@@ -1639,11 +1646,13 @@ def matchup_detail(matchup_id):
         live_away=live_away,
         all_form=all_form,
         games_this_week=games_this_week,
-        games_remaining=games_remaining,
-        proj_home_remaining=proj_home_remaining,
-        proj_away_remaining=proj_away_remaining,
-        proj_home_final=round(live_home + proj_home_remaining, 1),
-        proj_away_final=round(live_away + proj_away_remaining, 1),
+        games_remaining=projection.per_team_expected_games,
+        per_player_proj=projection.per_player_points,
+        per_player_ppg=projection.per_player_ppg,
+        proj_home_remaining=projection.home_total,
+        proj_away_remaining=projection.away_total,
+        proj_home_final=round(live_home + projection.home_total, 1),
+        proj_away_final=round(live_away + projection.away_total, 1),
         proj_is_estimated=proj_is_estimated,
         debrief=debrief,
     )

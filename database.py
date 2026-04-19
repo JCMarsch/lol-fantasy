@@ -200,11 +200,13 @@ def init_db():
 
     c.execute("""
         CREATE TABLE IF NOT EXISTS player_form (
-            player_name    TEXT PRIMARY KEY,
-            season_avg     REAL NOT NULL DEFAULT 0.0,
-            last_3_avg     REAL NOT NULL DEFAULT 0.0,
-            form_indicator TEXT NOT NULL DEFAULT 'neutral',
-            last_updated   TEXT NOT NULL
+            player_name     TEXT PRIMARY KEY,
+            season_avg      REAL NOT NULL DEFAULT 0.0,
+            last_3_avg      REAL NOT NULL DEFAULT 0.0,
+            form_indicator  TEXT NOT NULL DEFAULT 'neutral',
+            last_updated    TEXT NOT NULL,
+            avg_ppg_wins    REAL NOT NULL DEFAULT 0.0,
+            avg_ppg_losses  REAL NOT NULL DEFAULT 0.0
         )
     """)
 
@@ -413,6 +415,13 @@ def init_db():
         c.execute("ALTER TABLE matchups ADD COLUMN bracket TEXT DEFAULT NULL")
     if "playoff_round" not in m_cols:
         c.execute("ALTER TABLE matchups ADD COLUMN playoff_round INTEGER DEFAULT NULL")
+
+    # Migration: player_form — win/loss-split averages for projections
+    pf_cols = [r[1] for r in c.execute("PRAGMA table_info(player_form)").fetchall()]
+    if "avg_ppg_wins" not in pf_cols:
+        c.execute("ALTER TABLE player_form ADD COLUMN avg_ppg_wins REAL NOT NULL DEFAULT 0.0")
+    if "avg_ppg_losses" not in pf_cols:
+        c.execute("ALTER TABLE player_form ADD COLUMN avg_ppg_losses REAL NOT NULL DEFAULT 0.0")
 
     conn.commit()
     conn.close()
@@ -1051,6 +1060,40 @@ def get_games_played_this_week_by_series(week_start, week_end):
             continue
         counts[pair] = counts.get(pair, 0) + 1
     return counts
+
+
+def get_series_scores_this_week(week_start, week_end):
+    """Per-series per-team wins played so far this week.
+
+    Returns {frozenset({team_a, team_b}): {team_a: wins, team_b: wins}}.
+    Each team row (player_name = team_name) carries that team's own win flag for
+    that game, so we tally wins per team under the unordered pair key.
+    """
+    conn = get_db()
+    rows = conn.execute(
+        """
+        SELECT team_name, opponent_name, win
+        FROM game_results
+        WHERE player_name = team_name
+          AND date BETWEEN ? AND ?
+          AND opponent_name != ''
+        """,
+        (week_start, week_end),
+    ).fetchall()
+    conn.close()
+    scores: dict[frozenset, dict[str, int]] = {}
+    for r in rows:
+        team = r["team_name"]
+        opp = r["opponent_name"]
+        if not team or not opp:
+            continue
+        key = frozenset([team, opp])
+        bucket = scores.setdefault(key, {team: 0, opp: 0})
+        bucket.setdefault(team, 0)
+        bucket.setdefault(opp, 0)
+        if r["win"]:
+            bucket[team] += 1
+    return scores
 
 
 def upsert_pro_schedule(match_id, league_id, start_time, state, team_a, team_b, best_of, last_refreshed):
@@ -2436,20 +2479,31 @@ def get_players_on_roster(team_id):
 
 # ── Player Form ───────────────────────────────────────────────────────────────
 
-def upsert_player_form(player_name, season_avg, last_3_avg, form_indicator, last_updated):
+def upsert_player_form(
+    player_name, season_avg, last_3_avg, form_indicator, last_updated,
+    avg_ppg_wins=0.0, avg_ppg_losses=0.0,
+):
     conn = get_db()
     try:
         conn.execute(
             """
-            INSERT INTO player_form (player_name, season_avg, last_3_avg, form_indicator, last_updated)
-            VALUES (?, ?, ?, ?, ?)
+            INSERT INTO player_form (
+                player_name, season_avg, last_3_avg, form_indicator, last_updated,
+                avg_ppg_wins, avg_ppg_losses
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(player_name) DO UPDATE SET
                 season_avg     = excluded.season_avg,
                 last_3_avg     = excluded.last_3_avg,
                 form_indicator = excluded.form_indicator,
-                last_updated   = excluded.last_updated
+                last_updated   = excluded.last_updated,
+                avg_ppg_wins   = excluded.avg_ppg_wins,
+                avg_ppg_losses = excluded.avg_ppg_losses
             """,
-            (player_name, season_avg, last_3_avg, form_indicator, last_updated),
+            (
+                player_name, season_avg, last_3_avg, form_indicator, last_updated,
+                avg_ppg_wins, avg_ppg_losses,
+            ),
         )
         conn.commit()
     finally:
