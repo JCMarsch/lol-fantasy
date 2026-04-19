@@ -185,6 +185,91 @@
 
   </div>
 
+  {# Acquisition breakdown #}
+  {% set acq_pairs = [
+      (debrief.home_team_name, debrief.home_acq_totals, debrief.home_acq_counts),
+      (debrief.away_team_name, debrief.away_acq_totals, debrief.away_acq_counts)
+  ] %}
+  <div style="margin-bottom:24px;">
+    <div style="font-size:0.7rem;font-weight:600;letter-spacing:0.8px;text-transform:uppercase;
+                color:var(--muted);margin-bottom:10px;">Points by Acquisition Type</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+      {% for team_label, totals, counts in acq_pairs %}
+      <div style="background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:12px;">
+        <div style="font-size:0.78rem;color:var(--muted);margin-bottom:8px;">{{ team_label }}</div>
+        {% for atype, color, label in [('draft','var(--gold)','Drafted'),('waiver','var(--blue)','Waiver'),('trade','#9b59b6','Traded')] %}
+        {% if counts[atype] > 0 %}
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;font-size:0.82rem;">
+          <span style="color:{{ color }};">{{ label }}</span>
+          <span><strong style="color:var(--text);">{{ '%.1f'|format(totals[atype]) }}</strong>
+            <span style="color:var(--muted);font-size:0.72rem;">({{ counts[atype] }} player{{ 's' if counts[atype] != 1 }})</span>
+          </span>
+        </div>
+        {% endif %}
+        {% endfor %}
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  {# Slot-by-slot comparison #}
+  {% if debrief.slot_comparison %}
+  <div style="margin-bottom:24px;">
+    <div style="font-size:0.7rem;font-weight:600;letter-spacing:0.8px;text-transform:uppercase;
+                color:var(--muted);margin-bottom:10px;">Slot Breakdown</div>
+    <div style="background:var(--bg);border:1px solid var(--border);border-radius:6px;overflow:hidden;">
+      <div style="display:grid;grid-template-columns:1fr 80px 1fr;gap:0;
+                  padding:6px 12px;border-bottom:1px solid var(--border);">
+        <span style="font-size:0.72rem;color:var(--muted);">{{ debrief.home_team_name }}</span>
+        <span></span>
+        <span style="font-size:0.72rem;color:var(--muted);text-align:right;">{{ debrief.away_team_name }}</span>
+      </div>
+      {% for s in debrief.slot_comparison %}
+      <div style="display:grid;grid-template-columns:1fr 80px 1fr;gap:0;align-items:center;
+                  padding:6px 12px;border-bottom:1px solid var(--border);font-size:0.85rem;
+                  {% if loop.last %}border-bottom:none;{% endif %}">
+        <span style="font-weight:{% if s.home_won %}700{% else %}400{% endif %};
+                     color:{% if s.home_won %}var(--gold){% elif s.away_won %}var(--muted){% else %}var(--text){% endif %};">
+          {{ '%.1f'|format(s.home_pts) }}
+        </span>
+        <span class="badge role-{{ s.slot }}" style="text-align:center;justify-self:center;">{{ s.slot }}</span>
+        <span style="text-align:right;font-weight:{% if s.away_won %}700{% else %}400{% endif %};
+                     color:{% if s.away_won %}var(--gold){% elif s.home_won %}var(--muted){% else %}var(--text){% endif %};">
+          {{ '%.1f'|format(s.away_pts) }}
+        </span>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  {# Consistency + extra stats strip #}
+  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(160px,100%),1fr));gap:10px;margin-bottom:24px;">
+    <div style="background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:10px 12px;text-align:center;">
+      <div style="font-size:0.68rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.6px;margin-bottom:4px;">
+        {{ debrief.winner_name or debrief.home_team_name }} on form
+      </div>
+      <div style="font-size:1.2rem;font-weight:700;color:var(--green);">
+        {{ debrief.winner_met }}/{{ debrief.winner_total }}
+      </div>
+      <div style="font-size:0.72rem;color:var(--muted);">players met avg</div>
+    </div>
+    <div style="background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:10px 12px;text-align:center;">
+      <div style="font-size:0.68rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.6px;margin-bottom:4px;">
+        {{ debrief.loser_name or debrief.away_team_name }} on form
+      </div>
+      <div style="font-size:1.2rem;font-weight:700;color:{% if debrief.loser_met < debrief.loser_total // 2 %}var(--red){% else %}var(--text){% endif %};">
+        {{ debrief.loser_met }}/{{ debrief.loser_total }}
+      </div>
+      <div style="font-size:0.72rem;color:var(--muted);">players met avg</div>
+    </div>
+    <div style="background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:10px 12px;text-align:center;">
+      <div style="font-size:0.68rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.6px;margin-bottom:4px;">Margin</div>
+      <div style="font-size:1.2rem;font-weight:700;color:var(--gold);">{{ debrief.margin }}</div>
+      <div style="font-size:0.72rem;color:var(--muted);">points</div>
+    </div>
+  </div>
+
   {# Side-by-side player performance bars #}
   {% for team_label, enriched in [(debrief.winner_name or matchup.home_team_name, debrief.winner_enriched),
                                    (debrief.loser_name  or matchup.away_team_name, debrief.loser_enriched)] %}

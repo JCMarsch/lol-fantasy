@@ -34,7 +34,10 @@
                     white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
             {{ p.player_name }}
           </a>
-          <span class="badge role-{{ p.role }}" style="flex-shrink:0;">{{ p.role }}</span>
+          <div style="display:flex;gap:4px;flex-shrink:0;">
+            {% if p.on_waiver %}<span style="font-size:0.65rem;background:#1a1a2a;color:var(--blue);border:1px solid var(--blue);border-radius:3px;padding:1px 5px;">Waiver</span>{% endif %}
+            <span class="badge role-{{ p.role }}">{{ p.role }}</span>
+          </div>
         </div>
         <div style="display:flex;gap:10px;font-size:0.78rem;color:var(--muted);">
           <span>Avg: <strong style="color:var(--text);">{{ '%.1f'|format(p.season_avg) }}</strong></span>
@@ -73,6 +76,53 @@
     </div>
   </div>
   {% endif %}
+</div>
+{% endif %}
+
+{# ── Roster Upgrade Suggestions ───────────────────────────────────────────── #}
+{% if roster_upgrades %}
+<div class="card" style="margin-bottom:20px;border-color:var(--gold-dim);">
+  <h2 style="margin-bottom:4px;">Upgrade Suggestions</h2>
+  <p style="color:var(--muted);font-size:0.82rem;margin-bottom:16px;">
+    Available players outperforming your current starters based on last 3 games.
+  </p>
+  <div style="display:flex;flex-direction:column;gap:8px;">
+    {% for u in roster_upgrades %}
+    <div style="background:var(--bg);border:1px solid var(--border);border-radius:6px;
+                padding:10px 14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+      <span class="badge role-{{ u.slot }}" style="flex-shrink:0;">{{ u.slot }}</span>
+      {# Current player #}
+      <div style="flex:1;min-width:120px;">
+        <div style="font-size:0.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:2px;">Your player</div>
+        <a href="{{ url_for('player_detail', player_name=u.current_name) }}"
+           style="color:var(--text);text-decoration:none;font-weight:600;font-size:0.88rem;">{{ u.current_name }}</a>
+        <div style="font-size:0.75rem;color:var(--muted);">
+          Avg <strong style="color:var(--text);">{{ '%.1f'|format(u.current_avg) }}</strong>
+          · L3 <strong style="color:var(--muted);">{{ '%.1f'|format(u.current_l3) }}</strong>
+        </div>
+      </div>
+      {# Arrow #}
+      <div style="color:var(--gold);font-size:1.1rem;flex-shrink:0;">→</div>
+      {# Upgrade #}
+      <div style="flex:1;min-width:120px;">
+        <div style="font-size:0.72rem;color:var(--green);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:2px;">
+          Available{% if u.on_waiver %} <span style="color:var(--blue);">(waiver)</span>{% endif %}
+        </div>
+        <a href="{{ url_for('player_detail', player_name=u.upgrade_name) }}"
+           style="color:var(--text);text-decoration:none;font-weight:600;font-size:0.88rem;">{{ u.upgrade_name }}</a>
+        <div style="font-size:0.75rem;color:var(--muted);">
+          Avg <strong style="color:var(--text);">{{ '%.1f'|format(u.upgrade_avg) }}</strong>
+          · L3 <strong style="color:var(--green);">{{ '%.1f'|format(u.upgrade_l3) }}</strong>
+        </div>
+      </div>
+      {# Gain #}
+      <div style="text-align:right;flex-shrink:0;">
+        <div style="font-size:0.7rem;color:var(--muted);">L3 gain</div>
+        <div style="font-size:1.1rem;font-weight:700;color:var(--green);">+{{ '%.1f'|format(u.gain) }}</div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
 </div>
 {% endif %}
 

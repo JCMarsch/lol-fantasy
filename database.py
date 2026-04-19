@@ -1615,6 +1615,68 @@ def get_free_pro_teams():
 
 # ── Waiver / Transaction History ─────────────────────────────────────────────
 
+def get_roster_acquisition_types(team_id):
+    """
+    Returns a dict mapping each current roster member to how they were acquired.
+    Keys: player_id (int) for player slots, team_pick (str) for Team slot.
+    Values: 'draft' | 'waiver' | 'trade'
+    Waiver and trade acquisitions take precedence over the original draft entry.
+    """
+    conn = get_db()
+
+    # Players picked up via waiver claims (successful)
+    waiver_rows = conn.execute(
+        """
+        SELECT wc.player_id, wc.team_pick
+        FROM waiver_claims wc
+        WHERE wc.claiming_team_id = ? AND wc.status = 'successful'
+        """,
+        (team_id,),
+    ).fetchall()
+    waiver_player_ids = {r["player_id"] for r in waiver_rows if r["player_id"]}
+    waiver_team_picks = {r["team_pick"] for r in waiver_rows if r["team_pick"]}
+
+    # Players received via completed trades
+    trade_rows = conn.execute(
+        """
+        SELECT tp.player_id, tp.team_pick
+        FROM trades t
+        JOIN trade_players tp ON tp.trade_id = t.id
+        WHERE t.status = 'accepted'
+          AND (
+            (t.receiving_team_id = ? AND tp.direction = 'offered') OR
+            (t.offering_team_id  = ? AND tp.direction = 'requested')
+          )
+        """,
+        (team_id, team_id),
+    ).fetchall()
+    conn.close()
+    trade_player_ids = {r["player_id"] for r in trade_rows if r["player_id"]}
+    trade_team_picks = {r["team_pick"] for r in trade_rows if r["team_pick"]}
+
+    # Fetch current roster
+    roster = get_roster(team_id)
+    result = {}
+    for row in roster:
+        pid  = row["player_id"]
+        pick = row["team_pick"]
+        if pid:
+            if pid in trade_player_ids:
+                result[pid] = "trade"
+            elif pid in waiver_player_ids:
+                result[pid] = "waiver"
+            else:
+                result[pid] = "draft"
+        if pick:
+            if pick in trade_team_picks:
+                result[("team", pick)] = "trade"
+            elif pick in waiver_team_picks:
+                result[("team", pick)] = "waiver"
+            else:
+                result[("team", pick)] = "draft"
+    return result
+
+
 def get_transaction_history(team_id=None, limit=60):
     """
     Returns unified list of drops and successful pickups, newest first.

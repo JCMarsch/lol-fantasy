@@ -815,14 +815,19 @@ def waiver_wire_page():
     my_queued = db.get_queued_moves_for_team(my_team_id) if my_team_id else []
     all_queued = db.get_all_pending_queued_moves() if (user and user["is_admin"]) else []
 
-    # Trending: available players (free agents + on waivers) sorted by last-3 vs season delta
-    available_names = {p["player_name"] for p in free_agents}
+    # Build available player lookup: name → role
+    available_info = {}
+    for p in free_agents:
+        available_info[p["player_name"]] = {"role": p["role"], "on_waiver": False}
     for w in active_waivers:
         if w["player_name"]:
-            available_names.add(w["player_name"])
+            available_info[w["player_name"]] = {"role": w["role"], "on_waiver": True}
+
+    # Trending: available players sorted by last-3 vs season delta
     trending = []
-    for name, f in all_form.items():
-        if name not in available_names:
+    for name, info in available_info.items():
+        f = all_form.get(name)
+        if not f:
             continue
         season_avg = float(f["season_avg"] or 0)
         last_3_avg = float(f["last_3_avg"] or 0)
@@ -832,10 +837,43 @@ def waiver_wire_page():
         trending.append({"player_name": name, "season_avg": season_avg,
                          "last_3_avg": last_3_avg, "delta": delta,
                          "form_indicator": f["form_indicator"],
-                         "role": next((p["role"] for p in free_agents if p["player_name"] == name),
-                                      next((w["role"] for w in active_waivers if w["player_name"] == name), ""))})
+                         "role": info["role"], "on_waiver": info["on_waiver"]})
     hot_pickups  = sorted([t for t in trending if t["delta"] >  2.0], key=lambda x: -x["delta"])[:6]
     cold_players = sorted([t for t in trending if t["delta"] < -2.0], key=lambda x:  x["delta"])[:4]
+
+    # Roster upgrade suggestions: for each of my roster slots, is there a better available player?
+    COMPAT = waiver_wire.COMPATIBLE_SLOTS  # e.g. {'Flex': ['Top','Jungle','Mid','ADC','Support']}
+    roster_upgrades = []
+    if my_team_id:
+        for row in my_roster:
+            if row["slot"] == "Team" or not row["player_name"]:
+                continue
+            my_form = all_form.get(row["player_name"])
+            my_l3   = float(my_form["last_3_avg"] or 0) if my_form else 0
+            my_avg  = float(my_form["season_avg"] or 0) if my_form else 0
+            # Find available players eligible for this slot
+            eligible_slots = {row["slot"]}
+            for flex_slot, roles in COMPAT.items():
+                if row["slot"] in roles:
+                    eligible_slots.add(flex_slot)
+            candidates = [t for t in trending if t["role"] in eligible_slots or t["role"] == row["slot"]]
+            if not candidates:
+                continue
+            best = max(candidates, key=lambda x: x["last_3_avg"])
+            gain = round(best["last_3_avg"] - my_l3, 1)
+            if gain >= 3.0:
+                roster_upgrades.append({
+                    "slot": row["slot"],
+                    "current_name": row["player_name"],
+                    "current_l3": my_l3,
+                    "current_avg": my_avg,
+                    "upgrade_name": best["player_name"],
+                    "upgrade_l3": best["last_3_avg"],
+                    "upgrade_avg": best["season_avg"],
+                    "gain": gain,
+                    "on_waiver": best["on_waiver"],
+                })
+    roster_upgrades.sort(key=lambda x: -x["gain"])
 
     return render_template(
         "waivers.html",
@@ -860,6 +898,7 @@ def waiver_wire_page():
         describe_move=move_queue.describe_move,
         hot_pickups=hot_pickups,
         cold_players=cold_players,
+        roster_upgrades=roster_upgrades,
     )
 
 
@@ -1344,6 +1383,8 @@ def _build_debrief(matchup, home_scores, away_scores, all_form):
     """
     Build a debrief dict for a completed matchup.
     Returns None if the matchup is not completed or lacks score data.
+    Includes: narrative, MVP/over/underperformer, per-player bars,
+    acquisition breakdown, slot comparison, consistency scores.
     """
     if matchup["status"] != "completed":
         return None
@@ -1429,6 +1470,62 @@ def _build_debrief(matchup, home_scores, away_scores, all_form):
     elif margin > 60 and winner_name:
         lines.append(f"A dominant performance — {winner_name} won by a commanding {margin} points.")
 
+    # Acquisition breakdown
+    def _acq_breakdown(enriched, team_id):
+        acq = db.get_roster_acquisition_types(team_id)
+        totals = {"draft": 0.0, "waiver": 0.0, "trade": 0.0}
+        counts = {"draft": 0, "waiver": 0, "trade": 0}
+        for p in enriched:
+            if not p["player_name"]:
+                continue
+            # match by player_id isn't available here, so look up player_id via roster
+            roster = db.get_roster(team_id)
+            pid  = next((r["player_id"] for r in roster if r["player_name"] == p["player_name"]), None)
+            pick = next((r["team_pick"] for r in roster if r["team_pick"] == p["player_name"]), None)
+            key = pid if pid else (("team", pick) if pick else None)
+            atype = acq.get(key, "draft")
+            totals[atype] = round(totals[atype] + p["pts"], 2)
+            counts[atype] += 1
+        return totals, counts
+
+    home_acq_totals, home_acq_counts = _acq_breakdown(
+        winner_enriched if winner_id == home_id else loser_enriched, matchup["home_team_id"])
+    away_acq_totals, away_acq_counts = _acq_breakdown(
+        winner_enriched if winner_id != home_id else loser_enriched, matchup["away_team_id"])
+
+    # Slot-by-slot comparison (which team won each position)
+    slot_order = ["Top", "Jungle", "Mid", "ADC", "Support", "Flex", "Team"]
+    home_by_slot = {p["slot"]: p["pts"] for p in (winner_enriched if winner_id == home_id else loser_enriched)}
+    away_by_slot = {p["slot"]: p["pts"] for p in (winner_enriched if winner_id != home_id else loser_enriched)}
+    slot_comparison = []
+    for slot in slot_order:
+        hp = home_by_slot.get(slot)
+        ap = away_by_slot.get(slot)
+        if hp is None and ap is None:
+            continue
+        hp = hp or 0.0
+        ap = ap or 0.0
+        slot_comparison.append({
+            "slot": slot,
+            "home_pts": hp,
+            "away_pts": ap,
+            "home_won": hp > ap,
+            "away_won": ap > hp,
+        })
+
+    # Consistency: players who met or beat their season average
+    def _consistency(enriched):
+        met = sum(1 for p in enriched if p["delta"] is not None and p["delta"] >= 0 and p["player_name"])
+        total = sum(1 for p in enriched if p["delta"] is not None and p["player_name"])
+        return met, total
+
+    winner_met, winner_total = _consistency(winner_enriched)
+    loser_met,  loser_total  = _consistency(loser_enriched)
+
+    # Most games played (schedule volume proxy)
+    home_games = sum(1 for p in (winner_enriched if winner_id == home_id else loser_enriched) if p["pts"] > 0)
+    away_games = sum(1 for p in (winner_enriched if winner_id != home_id else loser_enriched) if p["pts"] > 0)
+
     return {
         "narrative": " ".join(lines),
         "mvp": mvp,
@@ -1442,6 +1539,16 @@ def _build_debrief(matchup, home_scores, away_scores, all_form):
         "margin": margin,
         "winner_name": winner_name,
         "loser_name": loser_name,
+        "home_acq_totals": home_acq_totals,
+        "home_acq_counts": home_acq_counts,
+        "away_acq_totals": away_acq_totals,
+        "away_acq_counts": away_acq_counts,
+        "slot_comparison": slot_comparison,
+        "home_team_name": matchup["home_team_name"],
+        "away_team_name": matchup["away_team_name"],
+        "winner_met": winner_met, "winner_total": winner_total,
+        "loser_met": loser_met,   "loser_total": loser_total,
+        "home_games": home_games, "away_games": away_games,
     }
 
 
