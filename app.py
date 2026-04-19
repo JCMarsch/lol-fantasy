@@ -1416,8 +1416,17 @@ def _build_debrief(matchup, home_scores, away_scores, all_form, week_num, games_
         r["player_name"] for r in list(home_scores) + list(away_scores)
         if r["player_name"] and r["slot"] != "Team"
     ]
+    all_team_names = [
+        r["player_name"] for r in list(home_scores) + list(away_scores)
+        if r["player_name"] and r["slot"] == "Team"
+    ]
     week_game_stats = (
         db.get_player_week_stats(all_player_names, week_start, week_end)
+        if week_start and week_end else {}
+    )
+    season_stat_avgs = db.get_player_season_stat_avgs(all_player_names)
+    week_team_stats = (
+        db.get_team_week_stats(all_team_names, week_start, week_end)
         if week_start and week_end else {}
     )
 
@@ -1438,21 +1447,37 @@ def _build_debrief(matchup, home_scores, away_scores, all_form, week_num, games_
             else:
                 expected = None
                 delta    = None
-            gs = week_game_stats.get(name, {})
-            enriched.append({
-                "player_name": name,
-                "slot": slot,
-                "pts": pts,
-                "season_avg": avg,
-                "expected": expected,
-                "delta": delta,
-                "team_name": team_name,
-                "kills":   gs.get("kills",   0),
-                "assists": gs.get("assists",  0),
-                "deaths":  gs.get("deaths",   0),
-                "cs":      gs.get("cs",       0),
-                "games":   gs.get("games",    0),
-            })
+            if slot == "Team":
+                ts = week_team_stats.get(name, {})
+                enriched.append({
+                    "player_name": name, "slot": slot, "pts": pts,
+                    "season_avg": avg, "expected": expected, "delta": delta,
+                    "team_name": team_name,
+                    "wins": ts.get("wins", 0), "barons": ts.get("barons", 0),
+                    "dragons": ts.get("dragons", 0), "games": ts.get("games", 0),
+                    "kills": 0, "assists": 0, "deaths": 0, "cs": 0,
+                    "kills_avg": None, "assists_avg": None,
+                    "deaths_avg": None, "cs_avg": None,
+                })
+            else:
+                gs  = week_game_stats.get(name, {})
+                sa  = season_stat_avgs.get(name, {})
+                games = gs.get("games", 0)
+                enriched.append({
+                    "player_name": name, "slot": slot, "pts": pts,
+                    "season_avg": avg, "expected": expected, "delta": delta,
+                    "team_name": team_name,
+                    "kills":   gs.get("kills",   0),
+                    "assists": gs.get("assists",  0),
+                    "deaths":  gs.get("deaths",   0),
+                    "cs":      gs.get("cs",       0),
+                    "games":   games,
+                    "kills_avg":   sa.get("kills_avg"),
+                    "assists_avg": sa.get("assists_avg"),
+                    "deaths_avg":  sa.get("deaths_avg"),
+                    "cs_avg":      sa.get("cs_avg"),
+                    "wins": None, "barons": None, "dragons": None,
+                })
         return enriched
 
     winner_enriched = _enrich(winner_rows, winner_name)

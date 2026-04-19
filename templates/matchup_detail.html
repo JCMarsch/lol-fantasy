@@ -196,11 +196,18 @@
 
   {# ── Tab 2: Breakdown ────────────────────────────────────────────────────── #}
   <div id="tab-breakdown-panel" style="display:none;">
-    <div style="display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap;">
-      {% for vid, vlabel in [('pts','Total Pts'),('avg','Avg Pts'),('delta','vs Expected'),('kills','Kills'),('assists','Assists'),('deaths','Deaths'),('cs','CS'),('kda','KDA')] %}
-      <button onclick="setBreakdownView('{{ vid }}')" id="bv-{{ vid }}"
-        style="padding:4px 11px;border-radius:4px;border:1px solid {% if vid == 'pts' %}var(--gold);background:var(--gold);color:#09090f{% else %}var(--border);background:transparent;color:var(--muted){% endif %};font-size:0.76rem;cursor:pointer;transition:all 0.15s;">{{ vlabel }}</button>
+    {# Stat toggles #}
+    <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px;">
+      {% for vid, vlabel in [('pts','Pts'),('avg','Avg Pts'),('kills','Kills'),('assists','Assists'),('deaths','Deaths'),('cs','CS'),('kda','KDA'),('wins','Wins'),('dragons','Dragons'),('barons','Barons')] %}
+      <button onclick="setBreakdownStat('{{ vid }}')" id="bv-{{ vid }}"
+        style="padding:4px 10px;border-radius:4px;border:1px solid {% if vid == 'pts' %}var(--gold);background:var(--gold);color:#09090f{% else %}var(--border);background:transparent;color:var(--muted){% endif %};font-size:0.75rem;cursor:pointer;transition:all 0.15s;">{{ vlabel }}</button>
       {% endfor %}
+    </div>
+    {# vs Expected modifier #}
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:14px;">
+      <button onclick="toggleVsExpected()" id="bv-vsexp"
+        style="padding:4px 10px;border-radius:4px;border:1px solid var(--border);background:transparent;color:var(--muted);font-size:0.75rem;cursor:pointer;transition:all 0.15s;">vs Expected</button>
+      <span id="bv-vsexp-hint" style="font-size:0.72rem;color:var(--muted);display:none;"></span>
     </div>
     <div style="position:relative;height:300px;">
       <canvas id="breakdownChart"></canvas>
@@ -304,7 +311,7 @@ function showTab(id) {
     btn.style.color         = t === id ? 'var(--gold)'     : 'var(--muted)';
     btn.style.borderColor   = t === id ? 'var(--gold-dim)' : 'transparent';
   });
-  if (id === 'breakdown' && !window._breakdownBuilt) buildBreakdownChart('slot');
+  if (id === 'breakdown' && !window._breakdownBuilt) buildBreakdownChart();
   if (id === 'origin'    && !window._originBuilt)    buildOriginCharts();
   if (id === 'context'   && !window._trendBuilt)     buildTrendChart();
 }
@@ -322,7 +329,11 @@ var homeEnriched = {{ (debrief.winner_enriched if matchup.winner_team_id == matc
 var awayEnriched = {{ (debrief.winner_enriched if matchup.winner_team_id == matchup.away_team_id else debrief.loser_enriched) | tojson }};
 
 var SLOT_ORDER = ['Top','Jungle','Mid','ADC','Support','Flex','Team'];
-var BV_IDS = ['pts','avg','delta','kills','assists','deaths','cs','kda'];
+var STAT_IDS   = ['pts','avg','kills','assists','deaths','cs','kda','wins','dragons','barons'];
+var TEAM_STATS = ['wins','dragons','barons'];
+
+var _currentStat   = 'pts';
+var _vsExpActive   = false;
 
 function bySlot(enriched) {
   var m = {};
@@ -330,29 +341,43 @@ function bySlot(enriched) {
   return m;
 }
 
-function _statVal(p, view) {
+function _rawVal(p, stat) {
   if (!p || !p.player_name) return 0;
-  if (view === 'pts')     return p.pts;
-  if (view === 'avg')     return p.season_avg || 0;
-  if (view === 'delta')   return p.delta != null ? p.delta : 0;
-  if (view === 'kills')   return p.kills   || 0;
-  if (view === 'assists') return p.assists || 0;
-  if (view === 'deaths')  return p.deaths  || 0;
-  if (view === 'cs')      return p.cs      || 0;
-  if (view === 'kda') {
-    var d = p.deaths || 0;
-    return d === 0 ? (p.kills + p.assists) : ((p.kills + p.assists) / d);
-  }
+  if (stat === 'pts')     return p.pts;
+  if (stat === 'avg')     return p.season_avg || 0;
+  if (stat === 'kills')   return p.kills   || 0;
+  if (stat === 'assists') return p.assists || 0;
+  if (stat === 'deaths')  return p.deaths  || 0;
+  if (stat === 'cs')      return p.cs      || 0;
+  if (stat === 'kda')     { var d = p.deaths||0; return d===0 ? (p.kills+p.assists) : (p.kills+p.assists)/d; }
+  if (stat === 'wins')    return p.slot === 'Team' ? (p.wins    || 0) : 0;
+  if (stat === 'dragons') return p.slot === 'Team' ? (p.dragons || 0) : 0;
+  if (stat === 'barons')  return p.slot === 'Team' ? (p.barons  || 0) : 0;
   return 0;
 }
 
-function _yLabel(view) {
-  return {pts:'Points',avg:'Avg pts/game',delta:'vs Expected (pts)',
-          kills:'Kills',assists:'Assists',deaths:'Deaths',cs:'CS',kda:'KDA'}[view] || view;
+function _expectedVal(p, stat, games) {
+  if (!p || !p.player_name || p.slot === 'Team') return null;
+  if (stat === 'pts')     return p.expected;
+  if (stat === 'avg')     return p.season_avg || null;
+  if (stat === 'kills')   return p.kills_avg   != null ? +(p.kills_avg   * games).toFixed(1) : null;
+  if (stat === 'assists') return p.assists_avg != null ? +(p.assists_avg * games).toFixed(1) : null;
+  if (stat === 'deaths')  return p.deaths_avg  != null ? +(p.deaths_avg  * games).toFixed(1) : null;
+  if (stat === 'cs')      return p.cs_avg      != null ? +(p.cs_avg      * games).toFixed(1) : null;
+  return null;
+}
+
+function _yLabel(stat, vsExp) {
+  var base = {pts:'Points',avg:'Avg pts/game',kills:'Kills',assists:'Assists',
+              deaths:'Deaths',cs:'CS',kda:'KDA',wins:'Wins',dragons:'Dragons',barons:'Barons'}[stat] || stat;
+  return vsExp ? base + ' vs Expected' : base;
 }
 
 var _breakdownChart = null;
-function buildBreakdownChart(view) {
+function buildBreakdownChart() {
+  var stat  = _currentStat;
+  var vsExp = _vsExpActive && TEAM_STATS.indexOf(stat) === -1 && stat !== 'kda' && stat !== 'avg';
+
   window._breakdownBuilt = true;
   if (_breakdownChart) _breakdownChart.destroy();
   var ctx = document.getElementById('breakdownChart').getContext('2d');
@@ -360,24 +385,26 @@ function buildBreakdownChart(view) {
   var hm = bySlot(homeEnriched), am = bySlot(awayEnriched);
   var labels = SLOT_ORDER.filter(function(s) { return hm[s] || am[s]; });
 
-  // For Team slot hide stat-only views that don't apply
-  var homeData = labels.map(function(s) {
-    if (s === 'Team' && ['kills','assists','deaths','cs','kda'].indexOf(view) !== -1) return 0;
-    return _statVal(hm[s], view);
-  });
-  var awayData = labels.map(function(s) {
-    if (s === 'Team' && ['kills','assists','deaths','cs','kda'].indexOf(view) !== -1) return 0;
-    return _statVal(am[s], view);
-  });
+  function getVal(p, slot) {
+    var raw = _rawVal(p, stat);
+    if (vsExp) {
+      var games = p && p.games ? p.games : 1;
+      var exp = _expectedVal(p, stat, games);
+      return exp != null ? +(raw - exp).toFixed(2) : 0;
+    }
+    return raw;
+  }
 
-  // delta view: colour bars by sign; all others: team colour
+  var homeData = labels.map(function(s) { return getVal(hm[s], s); });
+  var awayData = labels.map(function(s) { return getVal(am[s], s); });
+
   var homeColors, awayColors;
-  if (view === 'delta') {
+  if (vsExp) {
     homeColors = homeData.map(function(v) { return v >= 0 ? '#2ecc71' : '#e74c3c'; });
     awayColors = awayData.map(function(v) { return v >= 0 ? '#27ae60' : '#c0392b'; });
   } else {
-    homeColors = labels.map(function(s) { return hm[s] ? '#c8aa6e' : 'rgba(200,170,110,0.15)'; });
-    awayColors = labels.map(function(s) { return am[s] ? '#5b9df0' : 'rgba(91,157,240,0.15)'; });
+    homeColors = labels.map(function(s) { return hm[s] && hm[s].player_name ? '#c8aa6e' : 'rgba(200,170,110,0.15)'; });
+    awayColors = labels.map(function(s) { return am[s] && am[s].player_name ? '#5b9df0' : 'rgba(91,157,240,0.15)'; });
   }
 
   _breakdownChart = new Chart(ctx, {
@@ -402,27 +429,31 @@ function buildBreakdownChart(view) {
               var parts = [];
               if (hp && hp.player_name) parts.push(HOME_NAME + ': ' + hp.player_name);
               if (ap && ap.player_name) parts.push(AWAY_NAME + ': ' + ap.player_name);
-              return parts.length ? parts : slot;
+              return parts.length ? parts : [slot];
             },
             label: function(item) {
-              if (item.raw === 0 && item.raw !== undefined) {
-                var slot = item.label;
-                var p = item.datasetIndex === 0 ? hm[slot] : am[slot];
-                if (!p || !p.player_name) return null;
-              }
               var slot = item.label;
               var p = item.datasetIndex === 0 ? hm[slot] : am[slot];
               if (!p || !p.player_name) return null;
-              var name = item.datasetIndex === 0 ? HOME_NAME : AWAY_NAME;
+              var teamLabel = item.datasetIndex === 0 ? HOME_NAME : AWAY_NAME;
               var v = item.raw;
-              var suffix = view === 'kda' ? v.toFixed(2)
-                         : view === 'delta' ? (v >= 0 ? '+' : '') + v.toFixed(1)
-                         : Number.isInteger(v) ? v : v.toFixed(1);
-              var line = name + ' · ' + suffix;
-              if (view === 'pts' && p.expected != null)
+              var fmt = vsExp ? (v >= 0 ? '+' : '') + v.toFixed(1)
+                      : stat === 'kda' ? v.toFixed(2)
+                      : Number.isInteger(v) ? String(v) : v.toFixed(1);
+              var line = teamLabel + ' · ' + fmt;
+              // extra context
+              if (stat === 'pts' && !vsExp && p.expected != null)
                 line += '  (exp ' + p.expected.toFixed(1) + ', ' + (p.delta >= 0 ? '+' : '') + p.delta.toFixed(1) + ')';
-              if (view === 'kda' && p.kills != null)
+              if (stat === 'kda' && p.kills != null)
                 line += '  (' + p.kills + '/' + p.deaths + '/' + p.assists + ')';
+              if (slot === 'Team' && ['wins','dragons','barons'].indexOf(stat) !== -1) {
+                line += '  (' + p.games + ' games)';
+              }
+              if (vsExp) {
+                var games = p.games || 1;
+                var exp = _expectedVal(p, stat, games);
+                if (exp != null) line += '  (actual ' + _rawVal(p, stat).toFixed(1) + ', exp ' + exp.toFixed(1) + ')';
+              }
               return line;
             }
           }
@@ -430,21 +461,51 @@ function buildBreakdownChart(view) {
       },
       scales: {
         x: { grid: { color: 'rgba(30,34,51,0.8)' }, ticks: { font: { size: 11 } } },
-        y: { grid: { color: 'rgba(30,34,51,0.8)' }, beginAtZero: view !== 'delta',
-             title: { display: true, text: _yLabel(view), color: '#607080', font: { size: 10 } } }
+        y: { grid: { color: 'rgba(30,34,51,0.8)' }, beginAtZero: !vsExp,
+             title: { display: true, text: _yLabel(stat, vsExp), color: '#607080', font: { size: 10 } } }
       }
     }
   });
 }
 
-function setBreakdownView(view) {
-  BV_IDS.forEach(function(v) {
+function setBreakdownStat(stat) {
+  _currentStat = stat;
+  // vs Expected doesn't apply to team stats, kda, or avg
+  var vsExpAvail = TEAM_STATS.indexOf(stat) === -1 && stat !== 'kda' && stat !== 'avg';
+  var vsExpBtn = document.getElementById('bv-vsexp');
+  var vsExpHint = document.getElementById('bv-vsexp-hint');
+  vsExpBtn.style.opacity = vsExpAvail ? '1' : '0.35';
+  vsExpBtn.style.pointerEvents = vsExpAvail ? '' : 'none';
+  if (!vsExpAvail) {
+    _vsExpActive = false;
+    vsExpBtn.style.background  = 'transparent';
+    vsExpBtn.style.color       = 'var(--muted)';
+    vsExpBtn.style.borderColor = 'var(--border)';
+    vsExpHint.style.display = 'none';
+  }
+  STAT_IDS.forEach(function(v) {
     var btn = document.getElementById('bv-' + v);
-    btn.style.background  = v === view ? 'var(--gold)' : 'transparent';
-    btn.style.color       = v === view ? '#09090f'     : 'var(--muted)';
-    btn.style.borderColor = v === view ? 'var(--gold)' : 'var(--border)';
+    btn.style.background  = v === stat ? 'var(--gold)' : 'transparent';
+    btn.style.color       = v === stat ? '#09090f'     : 'var(--muted)';
+    btn.style.borderColor = v === stat ? 'var(--gold)' : 'var(--border)';
   });
-  buildBreakdownChart(view);
+  buildBreakdownChart();
+}
+
+function toggleVsExpected() {
+  _vsExpActive = !_vsExpActive;
+  var btn  = document.getElementById('bv-vsexp');
+  var hint = document.getElementById('bv-vsexp-hint');
+  btn.style.background  = _vsExpActive ? '#4a3f6b'       : 'transparent';
+  btn.style.color       = _vsExpActive ? '#c8a8ff'        : 'var(--muted)';
+  btn.style.borderColor = _vsExpActive ? '#9b59b6'        : 'var(--border)';
+  if (_vsExpActive) {
+    hint.textContent    = 'Showing delta from season average × games played';
+    hint.style.display  = 'inline';
+  } else {
+    hint.style.display  = 'none';
+  }
+  buildBreakdownChart();
 }
 
 // ── Origin doughnut charts ────────────────────────────────────────────────────

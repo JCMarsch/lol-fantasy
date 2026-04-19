@@ -968,6 +968,55 @@ def get_player_week_stats(player_names, week_start, week_end):
     return {r["player_name"]: dict(r) for r in rows}
 
 
+def get_player_season_stat_avgs(player_names):
+    """Per-game season averages for kills/assists/deaths/cs for a list of players."""
+    if not player_names:
+        return {}
+    conn = get_db()
+    placeholders = ",".join("?" * len(player_names))
+    rows = conn.execute(
+        f"""
+        SELECT player_name,
+               ROUND(AVG(kills),   2) AS kills_avg,
+               ROUND(AVG(assists), 2) AS assists_avg,
+               ROUND(AVG(deaths),  2) AS deaths_avg,
+               ROUND(AVG(cs),      2) AS cs_avg
+        FROM game_results
+        WHERE player_name IN ({placeholders})
+          AND player_name != team_name
+        GROUP BY player_name
+        """,
+        player_names,
+    ).fetchall()
+    conn.close()
+    return {r["player_name"]: dict(r) for r in rows}
+
+
+def get_team_week_stats(team_names, week_start, week_end):
+    """Summed wins/barons/dragons and game count for team-level rows over a date range."""
+    if not team_names:
+        return {}
+    conn = get_db()
+    placeholders = ",".join("?" * len(team_names))
+    rows = conn.execute(
+        f"""
+        SELECT team_name,
+               SUM(win)     AS wins,
+               SUM(barons)  AS barons,
+               SUM(dragons) AS dragons,
+               COUNT(*)     AS games
+        FROM game_results
+        WHERE team_name IN ({placeholders})
+          AND player_name = team_name
+          AND date BETWEEN ? AND ?
+        GROUP BY team_name
+        """,
+        (*team_names, week_start, week_end),
+    ).fetchall()
+    conn.close()
+    return {r["team_name"]: dict(r) for r in rows}
+
+
 def get_games_played_this_week_by_series(week_start, week_end):
     """Count games played per series this week.
 
