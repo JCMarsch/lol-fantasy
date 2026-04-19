@@ -45,7 +45,7 @@
   –
   <strong style="color:#c8d6e5;">{{ proj_away_final }}</strong>
   {% if proj_is_estimated %}
-  <span style="color:var(--muted);font-size:0.8rem;" title="LCK schedule unavailable — assuming 2 BO3 series per team per week">(estimated)</span>
+  <span style="color:var(--muted);font-size:0.8rem;" title="LCK schedule unavailable — projecting from already-played series only">(estimated)</span>
   {% endif %}
 </div>
 {% endif %}
@@ -79,7 +79,8 @@
         {% set pf = all_form.get(row.player_name) %}
         {% set gr = games_remaining.get(row.pro_team, 0) if row.pro_team else 0 %}
         {% set gw = games_this_week.get(row.pro_team, 0) if row.pro_team else 0 %}
-        {% set proj_left = (pf.last_3_avg * gr) if (pf and pf.last_3_avg and gr) else 0 %}
+        {% set proj_left = per_player_proj.get(row.player_name, 0) %}
+        {% set ppg = per_player_ppg.get(row.player_name, 0) %}
         <tr {% if row.player_name and not gr and not gw %}style="opacity:0.45;"{% endif %}>
           <td><span class="badge role-{{ row.slot }}">{{ row.slot }}</span></td>
           <td>
@@ -108,7 +109,7 @@
             {% if proj_left %}+{{ '%.1f'|format(proj_left) }}{% else %}—{% endif %}
           </td>
           <td style="text-align:right;color:var(--muted);font-size:0.8rem;">
-            {% if pf and pf.last_3_avg %}(~{{ '%.1f'|format(pf.last_3_avg) }}){% else %}—{% endif %}
+            {% if ppg %}(~{{ '%.1f'|format(ppg) }}){% else %}—{% endif %}
           </td>
         </tr>
         {% else %}

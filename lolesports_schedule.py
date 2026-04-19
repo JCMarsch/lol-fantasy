@@ -1,11 +1,12 @@
-"""LCK schedule fetcher + games-remaining helper.
+"""LCK schedule fetcher + series-state helper.
 
 Pulls the LCK schedule from the public lolesports API (same one powering
 lolesports.com), persists series into the pro_schedule table, and exposes a
-games-remaining-this-week helper used by the matchup view.
+series-states-this-week helper used by the projection math in projections.py.
 
-Falls back to a 2×BO3-per-team heuristic when the schedule table is empty or
-stale, so the UI keeps rendering projections even if the API is unreachable.
+Falls back to a synthetic 2×BO3-per-team heuristic when the schedule table is
+empty or stale, so the UI keeps rendering projections even if the API is
+unreachable.
 """
 
 import logging
@@ -14,6 +15,7 @@ from datetime import datetime, timedelta, timezone
 import requests
 
 import database as db
+from projections import SeriesState
 from team_aliases import to_oe_name
 
 logger = logging.getLogger(__name__)
@@ -27,7 +29,6 @@ _STANDINGS_URL    = "https://esports-api.lolesports.com/persisted/gw/getStanding
 _TIMEOUT = 10
 _STALE_AFTER_HOURS = 24
 _DEFAULT_BO = 3
-_ASSUMED_GAMES_PER_WEEK = 6  # 2 BO3 series × 3 games
 
 # {league_id: (tournament_id, fetched_at_datetime)} — re-resolved every 24h per process
 _TOURNAMENT_CACHE: dict[str, tuple[str, datetime]] = {}
@@ -117,45 +118,64 @@ def _schedule_is_fresh() -> bool:
     return (datetime.now(timezone.utc) - last_dt) < timedelta(hours=_STALE_AFTER_HOURS)
 
 
-def get_games_remaining_this_week(week_start_utc: str, week_end_utc: str):
-    """Returns (remaining: {team_name: int}, is_estimated: bool).
+def get_series_states_for_week(week_start_utc: str, week_end_utc: str) -> tuple[list[SeriesState], bool]:
+    """Return (series_states, is_estimated) for the given week window.
 
-    When the schedule table is fresh, computes remaining per-team by summing
-    (best_of - games_played_in_that_series) across scheduled series that aren't
-    completed. This is an *upper bound* — a BO3 could end 2-0, shaving off one
-    game we haven't accounted for; the state will flip to 'completed' once the
-    API catches up, which then removes those games from the count.
+    When the schedule is fresh, builds one SeriesState per scheduled non-completed
+    series with its current (wins_a, wins_b) score derived from game_results.
 
-    When the schedule is stale/empty, falls back to the 2×BO3 heuristic
-    (up to 6 games per team per week) and flags is_estimated=True so the UI
-    can surface that.
+    When the schedule is stale/empty, synthesises placeholder series for each pro
+    team that's already played some games this week, so projections still render.
+    `is_estimated=True` flags the fallback so the UI can caveat.
     """
     if not _schedule_is_fresh():
-        played = db.get_games_played_this_week(week_start_utc, week_end_utc)
-        remaining = {team: max(0, _ASSUMED_GAMES_PER_WEEK - cnt) for team, cnt in played.items()}
-        return remaining, True
+        return _synthesise_series_from_played(week_start_utc, week_end_utc), True
 
     # pro_schedule.start_time is ISO8601; expand date-only bounds so a match at
     # 20:00 on the final day of the week still falls inside the window.
     sched_lower = week_start_utc if "T" in week_start_utc else f"{week_start_utc}T00:00:00Z"
     sched_upper = week_end_utc   if "T" in week_end_utc   else f"{week_end_utc}T23:59:59Z"
     schedule_rows = db.get_pro_schedule_between(sched_lower, sched_upper)
-    played_by_series = db.get_games_played_this_week_by_series(week_start_utc, week_end_utc)
+    series_scores = db.get_series_scores_this_week(week_start_utc, week_end_utc)
 
-    remaining: dict[str, int] = {}
+    states: list[SeriesState] = []
     for row in schedule_rows:
         if row["state"] == "completed":
             continue
         team_a = row["team_a"]
         team_b = row["team_b"]
         best_of = row["best_of"] or _DEFAULT_BO
-        played_in_series = played_by_series.get(frozenset([team_a, team_b]), 0)
-        games_left = max(0, best_of - played_in_series)
-        if games_left == 0:
+        score = series_scores.get(frozenset([team_a, team_b]), {})
+        states.append(SeriesState(
+            team_a=team_a,
+            team_b=team_b,
+            wins_a=int(score.get(team_a, 0)),
+            wins_b=int(score.get(team_b, 0)),
+            best_of=best_of,
+        ))
+    return states, False
+
+
+def _synthesise_series_from_played(week_start_utc: str, week_end_utc: str) -> list[SeriesState]:
+    """Fallback when the schedule table is stale/empty.
+
+    For every pair of teams that has played at least one game this week,
+    emit a placeholder SeriesState with their current score and best_of=3,
+    so projections can still be computed off historical form.
+    """
+    series_scores = db.get_series_scores_this_week(week_start_utc, week_end_utc)
+    states: list[SeriesState] = []
+    for pair, score in series_scores.items():
+        teams = sorted(pair)  # deterministic team_a/team_b ordering
+        if len(teams) != 2:
             continue
-        remaining[team_a] = remaining.get(team_a, 0) + games_left
-        remaining[team_b] = remaining.get(team_b, 0) + games_left
-    return remaining, False
+        a, b = teams
+        states.append(SeriesState(
+            team_a=a, team_b=b,
+            wins_a=int(score.get(a, 0)), wins_b=int(score.get(b, 0)),
+            best_of=_DEFAULT_BO,
+        ))
+    return states
 
 
 def _fetch_current_tournament_id(league_id: str = LCK_LEAGUE_ID) -> str | None:

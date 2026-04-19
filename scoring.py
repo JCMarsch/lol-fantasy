@@ -295,6 +295,13 @@ def calculate_form():
         last_3      = per_game[:3]
         last_3_avg  = round(sum(last_3) / len(last_3), 2)
 
+        wins_pts   = [pts for pts, g in zip(per_game, log) if g["win"]]
+        losses_pts = [pts for pts, g in zip(per_game, log) if not g["win"]]
+        # Fall back to season_avg when a player has no wins/losses yet so the
+        # projection's blend still produces a sensible number on day 1.
+        avg_ppg_wins   = round(sum(wins_pts)   / len(wins_pts),   2) if wins_pts   else season_avg
+        avg_ppg_losses = round(sum(losses_pts) / len(losses_pts), 2) if losses_pts else season_avg
+
         if season_avg > 0 and last_3_avg > season_avg * 1.15:
             indicator = "up"
         elif season_avg > 0 and last_3_avg < season_avg * 0.85:
@@ -302,4 +309,7 @@ def calculate_form():
         else:
             indicator = "neutral"
 
-        db.upsert_player_form(name, season_avg, last_3_avg, indicator, now_str)
+        db.upsert_player_form(
+            name, season_avg, last_3_avg, indicator, now_str,
+            avg_ppg_wins, avg_ppg_losses,
+        )
