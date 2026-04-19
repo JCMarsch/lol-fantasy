@@ -277,7 +277,12 @@
         overflow: unset;
       }
       .nav-wrap::after { display: none; }
-      .nav-wrap.nav-open { display: block; }
+      .nav-wrap.nav-open {
+        display: block;
+        max-height: calc(100vh - 56px);
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+      }
       nav {
         flex-direction: column;
         border-top: 1px solid var(--border);
@@ -435,7 +440,7 @@
       form input, form select, form textarea { font-size: 1rem; padding: 10px; }
 
       /* Nav polish — denser list with better tap targets when expanded. */
-      nav a { padding: 14px 16px; font-size: 0.95rem; }
+      nav a { padding: 10px 16px; font-size: 0.88rem; }
       .nav-user { font-size: 0.9rem; gap: 12px; padding-left: 12px; }
       .nav-user a, .nav-user form button { padding: 8px 4px; }
     }
