@@ -17,7 +17,7 @@ def login_required(f):
     def decorated(*args, **kwargs):
         if "user_id" not in session:
             flash("Please log in to continue.")
-            return redirect(url_for("login"))
+            return redirect(url_for("auth.login"))
         return f(*args, **kwargs)
     return decorated
 
@@ -27,7 +27,7 @@ def admin_required(f):
     def decorated(*args, **kwargs):
         if "user_id" not in session:
             flash("Please log in to continue.")
-            return redirect(url_for("login"))
+            return redirect(url_for("auth.login"))
         if not session.get("is_admin"):
             flash("Admin access required.")
             return redirect(url_for("standings"))

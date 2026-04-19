@@ -500,11 +500,11 @@
           🔔{% if unread_notifications > 0 %}<span class="notif-badge">{{ unread_notifications }}</span>{% endif %}
         </a>
         <a href="{{ url_for('account') }}" style="color:var(--muted);text-decoration:none;">{{ session['username'] }}</a>
-        <form method="post" action="{{ url_for('logout') }}" style="margin:0;">
+        <form method="post" action="{{ url_for('auth.logout') }}" style="margin:0;">
           <button type="submit" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:0.82rem;padding:0;font-family:inherit;">Log out</button>
         </form>
       {% else %}
-        <a href="{{ url_for('login') }}" style="color:var(--gold);text-decoration:none;">Log in</a>
+        <a href="{{ url_for('auth.login') }}" style="color:var(--gold);text-decoration:none;">Log in</a>
       {% endif %}
     </div>
   </header>
