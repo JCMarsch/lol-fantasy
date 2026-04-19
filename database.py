@@ -3,6 +3,13 @@ import os
 
 DB_PATH = os.environ.get("DATABASE_PATH") or os.path.join(os.path.dirname(__file__), "lol_fantasy.db")
 
+# Canonical LoL roster order: Top, Jungle, Mid, ADC, Support, Flex, Team.
+_SLOT_ORDER_CASE = (
+    "CASE {col} WHEN 'Top' THEN 0 WHEN 'Jungle' THEN 1 WHEN 'Mid' THEN 2 "
+    "WHEN 'ADC' THEN 3 WHEN 'Support' THEN 4 WHEN 'Flex' THEN 5 "
+    "WHEN 'Team' THEN 6 ELSE 99 END"
+)
+
 
 def get_db():
     conn = sqlite3.connect(DB_PATH, timeout=20)
@@ -575,12 +582,12 @@ def upsert_player(player_name, team_name, role, image_url=None, region="LCK"):
 def get_roster(fantasy_team_id):
     conn = get_db()
     rows = conn.execute(
-        """
+        f"""
         SELECT dp.slot, dp.player_id, dp.team_pick, p.player_name, p.team_name, p.role, p.image_url
         FROM draft_picks dp
         LEFT JOIN players p ON dp.player_id = p.id
         WHERE dp.fantasy_team_id = ?
-        ORDER BY dp.slot
+        ORDER BY {_SLOT_ORDER_CASE.format(col='dp.slot')}
         """,
         (fantasy_team_id,),
     ).fetchall()
@@ -851,12 +858,12 @@ def upsert_fantasy_score(date, fantasy_team_id, player_name, slot, points):
 def get_scores_for_date(date):
     conn = get_db()
     rows = conn.execute(
-        """
+        f"""
         SELECT fs.*, ft.team_name, ft.owner_name
         FROM fantasy_scores fs
         JOIN fantasy_teams ft ON fs.fantasy_team_id = ft.id
         WHERE fs.date = ?
-        ORDER BY ft.team_name, fs.slot
+        ORDER BY ft.team_name, {_SLOT_ORDER_CASE.format(col='fs.slot')}
         """,
         (date,),
     ).fetchall()
@@ -1182,11 +1189,11 @@ def get_team_scores_by_date(fantasy_team_id):
     """All fantasy score rows for a team, newest date first."""
     conn = get_db()
     rows = conn.execute(
-        """
+        f"""
         SELECT date, slot, player_name, points
         FROM fantasy_scores
         WHERE fantasy_team_id = ?
-        ORDER BY date DESC, slot
+        ORDER BY date DESC, {_SLOT_ORDER_CASE.format(col='slot')}
         """,
         (fantasy_team_id,),
     ).fetchall()
@@ -2400,12 +2407,12 @@ def get_players_on_roster(team_id):
     """Player rows currently on a team (non-null player slots)."""
     conn = get_db()
     rows = conn.execute(
-        """
+        f"""
         SELECT dp.slot, dp.player_id, p.player_name, p.role, p.team_name AS pro_team
         FROM draft_picks dp
         JOIN players p ON dp.player_id = p.id
         WHERE dp.fantasy_team_id = ? AND dp.player_id IS NOT NULL AND dp.slot != 'Team'
-        ORDER BY dp.slot
+        ORDER BY {_SLOT_ORDER_CASE.format(col='dp.slot')}
         """,
         (team_id,),
     ).fetchall()
