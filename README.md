@@ -60,6 +60,14 @@ python app.py
 
 Visit `http://localhost:5000`. On first run the DB is created automatically.
 
+### Running tests
+
+```bash
+pytest
+```
+
+Tests cover pure logic (scoring, draft snake order, matchup scheduling, fetcher helpers, roster lock window, champion name normalisation). They don't require the DB or a running server.
+
 **First-run steps:**
 
 1. Run the fetcher once to populate players and game results:

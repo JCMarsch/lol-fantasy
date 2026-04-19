@@ -20,22 +20,17 @@ import splits as split_detector
 from scheduler import start_scheduler, recalculate_scores_for_date
 from auth import login_required, admin_required, get_current_user, is_team_owner
 from scoring import calc_player_points, calculate_form, calculate_scores
+from helpers import SLOTS, _SLOT_RANK, _sort_roster, _champ_key, _week_range, is_roster_locked
+from blueprints.auth import auth_bp
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "change-me-before-sharing")
+app.register_blueprint(auth_bp)
 
 db.init_db()
 # Apply any saved scoring weight overrides from DB
 scoring_module.apply_weights(db.get_league_settings())
 start_scheduler(app)
-
-SLOTS = ["Top", "Jungle", "Mid", "ADC", "Support", "Flex", "Team"]
-_SLOT_RANK = {s: i for i, s in enumerate(SLOTS)}
-
-
-def _sort_roster(rows):
-    """Sort roster/score rows into canonical slot order."""
-    return sorted(rows, key=lambda r: _SLOT_RANK.get(r["slot"], 99))
 
 
 # ── Data Dragon champion icon helpers ────────────────────────────────────────
@@ -50,48 +45,6 @@ try:
         _DDRAGON_VERSION = _dd.json()[0]
 except Exception:
     pass
-
-# Champions whose Data Dragon image key differs from plain name-normalisation
-_CHAMP_ALIASES: dict = {
-    "Nunu & Willump":  "Nunu",
-    "Nunu&Willump":    "Nunu",
-    "Wukong":          "MonkeyKing",
-    "Renata Glasc":    "Renata",
-    "RenataGlasc":     "Renata",
-    "Fiddlesticks":    "FiddleSticks",
-}
-
-
-def _champ_key(name: str) -> str:
-    """Return the Data Dragon image-filename key for a champion name."""
-    if not name:
-        return ""
-    if name in _CHAMP_ALIASES:
-        return _CHAMP_ALIASES[name]
-    key = name.replace("'", "").replace(" ", "").replace(".", "").replace("&", "")
-    return _CHAMP_ALIASES.get(key, key)
-
-
-def is_roster_locked():
-    """
-    Returns True during the lock window: Tue 22:00 UTC → Sun 22:00 UTC (11pm BST each end).
-    Moves submitted during this window are queued and execute at Tue 23:59 UTC (just before Wed LCK games).
-    """
-    settings     = db.get_league_settings()
-    lock_day     = int(settings.get("lock_day", 1))        # 0=Mon … 6=Sun, default Tuesday
-    lock_hour    = int(settings.get("lock_hour_utc", 22))  # default 22:00 UTC = 23:00 BST
-    unlock_hour  = int(settings.get("unlock_hour_utc", 22))
-    unlock_day   = 6   # always Sunday
-    now  = datetime.now(timezone.utc)
-    dow  = now.weekday()
-    hour = now.hour
-    if dow == lock_day and hour >= lock_hour:
-        return True
-    if lock_day < dow < unlock_day:
-        return True
-    if dow == unlock_day and hour < unlock_hour:
-        return True
-    return False
 
 
 @app.context_processor
@@ -111,55 +64,6 @@ def inject_globals():
         "ddragon_version": _DDRAGON_VERSION,
         "league_settings": league_settings,
     }
-
-
-def _week_range():
-    today = date.today()
-    start = today - timedelta(days=today.weekday())  # Monday
-    end   = start + timedelta(days=6)                # Sunday
-    return str(start), str(end)
-
-
-# ── Auth ──────────────────────────────────────────────────────────────────────
-
-@app.route("/login", methods=["GET", "POST"])
-def login():
-    if request.method == "POST":
-        username = request.form["username"].strip()
-        password = request.form["password"]
-        user = db.get_user_by_username(username)
-        if user and check_password_hash(user["password_hash"], password):
-            session["user_id"]         = user["id"]
-            session["username"]        = user["username"]
-            session["is_admin"]        = bool(user["is_admin"])
-            session["fantasy_team_id"] = user["fantasy_team_id"]
-            return redirect(url_for("standings"))
-        flash("Invalid username or password.")
-    return render_template("login.html")
-
-
-@app.route("/logout", methods=["POST"])
-def logout():
-    session.clear()
-    return redirect(url_for("login"))
-
-
-@app.route("/setup", methods=["GET", "POST"])
-def setup():
-    """One-time admin bootstrap — disabled once any user exists."""
-    if db.get_user_count() > 0:
-        flash("Setup already complete.")
-        return redirect(url_for("login"))
-    if request.method == "POST":
-        username = request.form["username"].strip()
-        password = request.form["password"]
-        if not username or not password:
-            flash("Username and password required.")
-        else:
-            db.create_user(username, generate_password_hash(password), is_admin=True)
-            flash("Admin account created — please log in.")
-            return redirect(url_for("login"))
-    return render_template("setup.html")
 
 
 # ── Pages ─────────────────────────────────────────────────────────────────────
@@ -1966,7 +1870,7 @@ def admin_restore_from_prod():
         os.replace(tmp_path, db_path)
         flash("Database restored from production. Redirecting to login — please sign in again.")
         session.clear()
-        return redirect(url_for("login"))
+        return redirect(url_for("auth.login"))
     except Exception as exc:
         flash(f"Restore failed: {exc}", "error")
         return redirect(url_for("admin"))
