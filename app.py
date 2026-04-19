@@ -814,6 +814,29 @@ def waiver_wire_page():
     roster_locked = is_roster_locked()
     my_queued = db.get_queued_moves_for_team(my_team_id) if my_team_id else []
     all_queued = db.get_all_pending_queued_moves() if (user and user["is_admin"]) else []
+
+    # Trending: available players (free agents + on waivers) sorted by last-3 vs season delta
+    available_names = {p["player_name"] for p in free_agents}
+    for w in active_waivers:
+        if w["player_name"]:
+            available_names.add(w["player_name"])
+    trending = []
+    for name, f in all_form.items():
+        if name not in available_names:
+            continue
+        season_avg = float(f["season_avg"] or 0)
+        last_3_avg = float(f["last_3_avg"] or 0)
+        if season_avg <= 0:
+            continue
+        delta = round(last_3_avg - season_avg, 2)
+        trending.append({"player_name": name, "season_avg": season_avg,
+                         "last_3_avg": last_3_avg, "delta": delta,
+                         "form_indicator": f["form_indicator"],
+                         "role": next((p["role"] for p in free_agents if p["player_name"] == name),
+                                      next((w["role"] for w in active_waivers if w["player_name"] == name), ""))})
+    hot_pickups  = sorted([t for t in trending if t["delta"] >  2.0], key=lambda x: -x["delta"])[:6]
+    cold_players = sorted([t for t in trending if t["delta"] < -2.0], key=lambda x:  x["delta"])[:4]
+
     return render_template(
         "waivers.html",
         active_waivers=active_waivers,
@@ -835,6 +858,8 @@ def waiver_wire_page():
         my_queued=my_queued,
         all_queued=all_queued,
         describe_move=move_queue.describe_move,
+        hot_pickups=hot_pickups,
+        cold_players=cold_players,
     )
 
 

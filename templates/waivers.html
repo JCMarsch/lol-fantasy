@@ -12,6 +12,70 @@
 </div>
 {% endif %}
 
+{# ── Trending / Hot Pickups ───────────────────────────────────────────────── #}
+{% if hot_pickups or cold_players %}
+<div class="card" style="margin-bottom:20px;">
+  <h2 style="margin-bottom:4px;">Trending Available Players</h2>
+  <p style="color:var(--muted);font-size:0.82rem;margin-bottom:16px;">
+    Based on last 3 games vs season average — players currently on waivers or free agency only.
+  </p>
+
+  {% if hot_pickups %}
+  <div style="margin-bottom:16px;">
+    <div style="font-size:0.7rem;font-weight:600;letter-spacing:0.8px;text-transform:uppercase;
+                color:var(--green);margin-bottom:10px;">🔥 Hot Pickups</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(200px,100%),1fr));gap:8px;">
+      {% for p in hot_pickups %}
+      <div style="background:var(--bg);border:1px solid var(--border);border-left:3px solid var(--green);
+                  border-radius:6px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+          <a href="{{ url_for('player_detail', player_name=p.player_name) }}"
+             style="color:var(--text);text-decoration:none;font-weight:600;font-size:0.88rem;
+                    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+            {{ p.player_name }}
+          </a>
+          <span class="badge role-{{ p.role }}" style="flex-shrink:0;">{{ p.role }}</span>
+        </div>
+        <div style="display:flex;gap:10px;font-size:0.78rem;color:var(--muted);">
+          <span>Avg: <strong style="color:var(--text);">{{ '%.1f'|format(p.season_avg) }}</strong></span>
+          <span>L3: <strong style="color:var(--green);">{{ '%.1f'|format(p.last_3_avg) }}</strong></span>
+          <span style="color:var(--green);font-weight:700;">+{{ '%.1f'|format(p.delta) }}</span>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  {% if cold_players %}
+  <div>
+    <div style="font-size:0.7rem;font-weight:600;letter-spacing:0.8px;text-transform:uppercase;
+                color:var(--red);margin-bottom:10px;">📉 Cooling Off</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(200px,100%),1fr));gap:8px;">
+      {% for p in cold_players %}
+      <div style="background:var(--bg);border:1px solid var(--border);border-left:3px solid var(--red);
+                  border-radius:6px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+          <a href="{{ url_for('player_detail', player_name=p.player_name) }}"
+             style="color:var(--text);text-decoration:none;font-weight:600;font-size:0.88rem;
+                    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+            {{ p.player_name }}
+          </a>
+          <span class="badge role-{{ p.role }}" style="flex-shrink:0;">{{ p.role }}</span>
+        </div>
+        <div style="display:flex;gap:10px;font-size:0.78rem;color:var(--muted);">
+          <span>Avg: <strong style="color:var(--text);">{{ '%.1f'|format(p.season_avg) }}</strong></span>
+          <span>L3: <strong style="color:var(--red);">{{ '%.1f'|format(p.last_3_avg) }}</strong></span>
+          <span style="color:var(--red);font-weight:700;">{{ '%.1f'|format(p.delta) }}</span>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+
 {# ── Queued Moves (own team) ──────────────────────────────────────────────── #}
 {% if my_queued %}
 <div class="card" style="margin-bottom:20px;border-top-color:var(--gold);">
