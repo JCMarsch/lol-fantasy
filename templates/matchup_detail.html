@@ -324,14 +324,8 @@ Chart.defaults.font.family = "'Inter', 'Segoe UI', sans-serif";
 // ── Breakdown data ────────────────────────────────────────────────────────────
 var HOME_NAME = {{ debrief.home_team_name | tojson }};
 var AWAY_NAME = {{ debrief.away_team_name | tojson }};
-
-var homeEnriched = {{ debrief.winner_enriched if debrief.winner_name == debrief.home_team_name else debrief.loser_enriched | tojson }};
-var awayEnriched = {{ debrief.loser_enriched  if debrief.winner_name == debrief.home_team_name else debrief.winner_enriched | tojson }};
-
-// Re-map so home is always matchup.home, away is always matchup.away
-homeEnriched = {{ (debrief.home_acq_totals | tojson) and '' or '' }}; // placeholder — override below
-homeEnriched = JSON.parse('{{ (debrief.winner_enriched if matchup.winner_team_id == matchup.home_team_id else debrief.loser_enriched) | tojson | safe }}');
-awayEnriched = JSON.parse('{{ (debrief.winner_enriched if matchup.winner_team_id == matchup.away_team_id else debrief.loser_enriched) | tojson | safe }}');
+var homeEnriched = {{ (debrief.winner_enriched if matchup.winner_team_id == matchup.home_team_id else debrief.loser_enriched) | tojson }};
+var awayEnriched = {{ (debrief.winner_enriched if matchup.winner_team_id == matchup.away_team_id else debrief.loser_enriched) | tojson }};
 
 var SLOT_ORDER = ['Top','Jungle','Mid','ADC','Support','Flex','Team'];
 
