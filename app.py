@@ -1340,6 +1340,111 @@ def lck_game_detail(base_game_id):
     )
 
 
+def _build_debrief(matchup, home_scores, away_scores, all_form):
+    """
+    Build a debrief dict for a completed matchup.
+    Returns None if the matchup is not completed or lacks score data.
+    """
+    if matchup["status"] != "completed":
+        return None
+
+    home_pts = float(matchup["home_points"] or 0)
+    away_pts = float(matchup["away_points"] or 0)
+    winner_id = matchup["winner_team_id"]
+    home_id   = matchup["home_team_id"]
+
+    if winner_id == home_id:
+        winner_name, loser_name = matchup["home_team_name"], matchup["away_team_name"]
+        winner_pts, loser_pts   = home_pts, away_pts
+        winner_rows, loser_rows = home_scores, away_scores
+    elif winner_id:
+        winner_name, loser_name = matchup["away_team_name"], matchup["home_team_name"]
+        winner_pts, loser_pts   = away_pts, home_pts
+        winner_rows, loser_rows = away_scores, home_scores
+    else:
+        winner_name = loser_name = None
+        winner_pts, loser_pts   = home_pts, away_pts
+        winner_rows, loser_rows = home_scores, away_scores
+
+    margin = round(winner_pts - loser_pts, 1)
+
+    def _enrich(rows, team_name):
+        enriched = []
+        for r in rows:
+            name = r["player_name"]
+            pts  = float(r["pts"] or 0)
+            form = all_form.get(name) if name else None
+            avg  = float(form["season_avg"] or 0) if form else 0
+            delta = round(pts - avg, 1) if avg > 0 else None
+            enriched.append({
+                "player_name": name,
+                "slot": r["slot"],
+                "pts": pts,
+                "season_avg": avg,
+                "delta": delta,
+                "team_name": team_name,
+            })
+        return enriched
+
+    winner_enriched = _enrich(winner_rows, winner_name)
+    loser_enriched  = _enrich(loser_rows,  loser_name)
+    all_enriched    = winner_enriched + loser_enriched
+
+    scored = [p for p in all_enriched if p["pts"] > 0]
+    mvp    = max(scored, key=lambda p: p["pts"]) if scored else None
+
+    with_delta = [p for p in all_enriched if p["delta"] is not None]
+    overperformer  = max(with_delta, key=lambda p:  p["delta"]) if with_delta else None
+    underperformer = min(with_delta, key=lambda p:  p["delta"]) if with_delta else None
+
+    winner_top = max(winner_enriched, key=lambda p: p["pts"]) if winner_enriched else None
+    loser_top  = max(loser_enriched,  key=lambda p: p["pts"]) if loser_enriched  else None
+    loser_worst = (min([p for p in loser_enriched if p["delta"] is not None],
+                       key=lambda p: p["delta"])
+                   if any(p["delta"] is not None for p in loser_enriched) else None)
+
+    # Build narrative
+    lines = []
+    if winner_name:
+        lines.append(f"{winner_name} defeated {loser_name} {winner_pts:.1f}–{loser_pts:.1f} (margin: +{margin}).")
+    else:
+        lines.append(f"It finished a draw — {matchup['home_team_name']} {home_pts:.1f}–{away_pts:.1f} {matchup['away_team_name']}.")
+
+    if winner_top and winner_top["pts"] > 0:
+        delta_str = (f", {'+' if winner_top['delta'] >= 0 else ''}{winner_top['delta']:.1f} vs avg"
+                     if winner_top["delta"] is not None else "")
+        lines.append(f"{winner_name} were led by {winner_top['player_name']} ({winner_top['pts']:.1f} pts{delta_str}).")
+
+    if loser_worst and loser_worst["delta"] is not None and loser_worst["delta"] < -3:
+        lines.append(f"{loser_worst['player_name']} struggled for {loser_name}, putting up just "
+                     f"{loser_worst['pts']:.1f} pts ({loser_worst['delta']:.1f} vs avg).")
+
+    if overperformer and overperformer["delta"] is not None and overperformer["delta"] > 5:
+        lines.append(f"Standout of the week: {overperformer['player_name']} "
+                     f"({overperformer['pts']:.1f} pts, {'+' if overperformer['delta'] >= 0 else ''}"
+                     f"{overperformer['delta']:.1f} above average).")
+
+    if margin < 15 and winner_name:
+        lines.append(f"It was a close one — just {margin} points separated the two sides.")
+    elif margin > 60 and winner_name:
+        lines.append(f"A dominant performance — {winner_name} won by a commanding {margin} points.")
+
+    return {
+        "narrative": " ".join(lines),
+        "mvp": mvp,
+        "overperformer": overperformer,
+        "underperformer": underperformer,
+        "winner_top": winner_top,
+        "loser_top": loser_top,
+        "loser_worst": loser_worst,
+        "winner_enriched": winner_enriched,
+        "loser_enriched": loser_enriched,
+        "margin": margin,
+        "winner_name": winner_name,
+        "loser_name": loser_name,
+    }
+
+
 @app.route("/matchup/<int:matchup_id>")
 @login_required
 def matchup_detail(matchup_id):
@@ -1395,6 +1500,7 @@ def matchup_detail(matchup_id):
     proj_away_remaining = _proj_remaining(away_scores)
     live_home = live_scores.get(matchup["home_team_id"], 0.0)
     live_away = live_scores.get(matchup["away_team_id"], 0.0)
+    debrief = _build_debrief(matchup, home_scores, away_scores, all_form)
 
     return render_template(
         "matchup_detail.html",
@@ -1411,6 +1517,7 @@ def matchup_detail(matchup_id):
         proj_home_final=round(live_home + proj_home_remaining, 1),
         proj_away_final=round(live_away + proj_away_remaining, 1),
         proj_is_estimated=proj_is_estimated,
+        debrief=debrief,
     )
 
 
