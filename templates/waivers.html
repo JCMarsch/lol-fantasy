@@ -361,14 +361,20 @@
   <table>
     <thead>
       <tr>
-        <th>Player</th><th class="mobile-hide">Pro Team</th><th>Role</th>
-        <th>Proj Wk</th><th class="mobile-hide">Proj ROS</th>
+        <th class="sortable" data-col="0" data-type="text">Player</th>
+        <th class="sortable mobile-hide" data-col="1" data-type="text">Pro Team</th>
+        <th class="sortable" data-col="2" data-type="text">Role</th>
+        <th class="sortable" data-col="3" data-type="number">Proj Wk</th>
+        <th class="sortable mobile-hide" data-col="4" data-type="number">Proj ROS</th>
+        <th class="sortable" data-col="5" data-type="number">Pts Wk</th>
+        <th class="sortable mobile-hide" data-col="6" data-type="number">Pts Season</th>
         {% if can_edit %}<th>Add</th>{% endif %}
       </tr>
     </thead>
-    <tbody>
+    <tbody id="fa-tbody">
       {% for p in free_agents %}
       {% set proj = waiver_projections.get(p.player_name) %}
+      {% set pts = player_pts.get(p.player_name) %}
       <tr>
         <td>
           <a href="{{ url_for('player_detail', player_name=p.player_name) }}" style="color:inherit;text-decoration:none;">{{ p.player_name }}</a>
@@ -381,8 +387,10 @@
         </td>
         <td class="mobile-hide" style="color:#8bacc8;font-size:0.85rem;">{{ p.team_name }}</td>
         <td><span class="badge role-{{ p.role }}">{{ p.role }}</span></td>
-        <td style="color:var(--green);font-weight:600;">{% if proj %}{{ proj.ppw }}{% else %}—{% endif %}</td>
-        <td class="mobile-hide" style="color:var(--muted);">{% if proj %}{{ proj.ros }}{% else %}—{% endif %}</td>
+        <td style="color:var(--green);font-weight:600;">{% if proj and proj.ppw %}{{ proj.ppw }}{% else %}—{% endif %}</td>
+        <td class="mobile-hide" style="color:var(--muted);">{% if proj and proj.ros %}{{ proj.ros }}{% else %}—{% endif %}</td>
+        <td style="color:var(--text);">{% if pts %}{{ pts.week_pts }}{% else %}—{% endif %}</td>
+        <td class="mobile-hide" style="color:var(--muted);">{% if pts %}{{ pts.season_pts }}{% else %}—{% endif %}</td>
         {% if can_edit %}
         <td>
           <form method="post" action="{{ url_for('waiver_pickup') }}" class="mobile-stack">
@@ -492,4 +500,48 @@
   {% endif %}
 </div>
 
+<style>
+  th.sortable { cursor:pointer; user-select:none; white-space:nowrap; }
+  th.sortable:hover { color:var(--gold); }
+  th.sortable.sort-active { color:var(--gold); }
+  .sort-icon { margin-left:3px; font-size:0.7rem; opacity:0.5; }
+  th.sortable.sort-active .sort-icon { opacity:1; }
+</style>
+<script>
+(function() {
+  const tbody = document.getElementById('fa-tbody');
+  if (!tbody) return;
+  Array.from(tbody.rows).forEach((r, i) => r.dataset.orig = i);
+  let activeCol = null, dir = null;
+  const ths = tbody.closest('table').querySelectorAll('th.sortable');
+  ths.forEach(th => {
+    const icon = document.createElement('span');
+    icon.className = 'sort-icon'; icon.textContent = '↕';
+    th.appendChild(icon);
+    th.addEventListener('click', () => {
+      const col = +th.dataset.col;
+      if (activeCol === col) {
+        dir = dir === 'desc' ? 'asc' : dir === 'asc' ? null : 'desc';
+        if (dir === null) activeCol = null;
+      } else { activeCol = col; dir = 'desc'; }
+      ths.forEach(h => { h.classList.remove('sort-active'); h.querySelector('.sort-icon').textContent = '↕'; });
+      if (dir === null) {
+        Array.from(tbody.rows).sort((a, b) => a.dataset.orig - b.dataset.orig).forEach(r => tbody.appendChild(r));
+        return;
+      }
+      th.classList.add('sort-active');
+      th.querySelector('.sort-icon').textContent = dir === 'desc' ? '↓' : '↑';
+      const isNum = th.dataset.type === 'number';
+      Array.from(tbody.rows).sort((a, b) => {
+        const aT = (a.cells[col]?.textContent.trim() ?? '').replace('%','');
+        const bT = (b.cells[col]?.textContent.trim() ?? '').replace('%','');
+        if (aT === '—' || aT === '') return 1;
+        if (bT === '—' || bT === '') return -1;
+        if (isNum) return dir === 'desc' ? parseFloat(bT) - parseFloat(aT) : parseFloat(aT) - parseFloat(bT);
+        return dir === 'desc' ? bT.localeCompare(aT) : aT.localeCompare(bT);
+      }).forEach(r => tbody.appendChild(r));
+    });
+  });
+})();
+</script>
 {% endblock %}

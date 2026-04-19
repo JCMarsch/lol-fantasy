@@ -196,6 +196,7 @@
         <th class="mobile-hide" style="text-align:center;">Games This Wk</th>
         <th class="mobile-hide" style="text-align:right;">PPG (L3)</th>
         <th class="mobile-hide" style="text-align:right;color:var(--gold);">Proj Wk</th>
+        <th class="mobile-hide" style="text-align:right;color:var(--muted);">Proj ROS</th>
         <th style="text-align:right;">{% if selected_week_key != 'all' %}Week{% else %}Season{% endif %} Pts</th>
         {% if can_edit %}<th></th>{% endif %}
       </tr>
@@ -224,6 +225,9 @@
         <td class="mobile-hide" style="text-align:right;color:var(--gold);">
           {% set tproj = roster_projections.get(pick) %}
           {% if tproj and tproj.ppw > 0 %}{{ tproj.ppw }}{% else %}—{% endif %}
+        </td>
+        <td class="mobile-hide" style="text-align:right;color:var(--muted);">
+          {% if tproj and tproj.ros > 0 %}{{ tproj.ros }}{% else %}—{% endif %}
         </td>
         <td style="text-align:right;font-weight:600;">{{ player_totals.get(pick, 0) if pick else 0 }}</td>
         {% if can_edit %}
@@ -276,9 +280,10 @@ window.addEventListener('DOMContentLoaded', function() {
   <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:14px;">
     <h2 style="margin:0;">Score History{% if selected_week_key != 'all' %} <span style="color:#8bacc8;font-size:0.8rem;font-weight:400;">(filtered)</span>{% endif %}</h2>
     <div style="display:flex;gap:5px;flex-wrap:wrap;">
-      <button onclick="setScoreMode('game')"  id="sm-game"  style="padding:3px 10px;border-radius:4px;border:1px solid var(--gold);background:var(--gold);color:#09090f;font-size:0.76rem;cursor:pointer;transition:all 0.15s;">By Game</button>
-      <button onclick="setScoreMode('week')"  id="sm-week"  style="padding:3px 10px;border-radius:4px;border:1px solid var(--border);background:transparent;color:var(--muted);font-size:0.76rem;cursor:pointer;transition:all 0.15s;">By Week</button>
-      <button onclick="setScoreMode('table')" id="sm-table" style="padding:3px 10px;border-radius:4px;border:1px solid var(--border);background:transparent;color:var(--muted);font-size:0.76rem;cursor:pointer;transition:all 0.15s;">Table</button>
+      <button onclick="setScoreMode('game')"    id="sm-game"    style="padding:3px 10px;border-radius:4px;border:1px solid var(--gold);background:var(--gold);color:#09090f;font-size:0.76rem;cursor:pointer;transition:all 0.15s;">By Game</button>
+      <button onclick="setScoreMode('week')"    id="sm-week"    style="padding:3px 10px;border-radius:4px;border:1px solid var(--border);background:transparent;color:var(--muted);font-size:0.76rem;cursor:pointer;transition:all 0.15s;">By Week</button>
+      <button onclick="setScoreMode('table')"   id="sm-table"   style="padding:3px 10px;border-radius:4px;border:1px solid var(--border);background:transparent;color:var(--muted);font-size:0.76rem;cursor:pointer;transition:all 0.15s;">Table</button>
+      <button onclick="setScoreMode('projros')" id="sm-projros" style="padding:3px 10px;border-radius:4px;border:1px solid var(--border);background:transparent;color:var(--muted);font-size:0.76rem;cursor:pointer;transition:all 0.15s;">Proj ROS</button>
     </div>
   </div>
   {% if score_dates %}
@@ -316,6 +321,7 @@ window.addEventListener('DOMContentLoaded', function() {
 
 <script>
 var SCORE_ROWS = {{ score_rows_json | tojson }};
+var ROSTER_PROJ = {{ roster_proj_json | tojson }};
 var SLOT_COLORS = {Top:'#f0a500',Jungle:'#2ecc71',Mid:'#5b9df0',
                    ADC:'#e74c3c',Support:'#9b59b6',Flex:'#aaaaaa',Team:'#1abc9c'};
 Chart.defaults.color = '#607080';
@@ -333,12 +339,62 @@ function _isoWeek(dateStr) {
 var _scoreChart = null;
 var _scoreMode = 'game';
 
+function _legendClickHandler(e, legendItem, legend) {
+  var chart = legend.chart;
+  var idx = legendItem.datasetIndex;
+  var total = chart.data.datasets.length;
+  var visibleIdxs = [];
+  chart.data.datasets.forEach(function(_, i) { if (chart.isDatasetVisible(i)) visibleIdxs.push(i); });
+
+  if (visibleIdxs.length === total) {
+    // All visible → solo this one
+    chart.data.datasets.forEach(function(_, i) { if (i !== idx) chart.hide(i); });
+  } else if (visibleIdxs.length === 1 && visibleIdxs[0] === idx) {
+    // Only this one showing → show all
+    chart.data.datasets.forEach(function(_, i) { chart.show(i); });
+  } else if (!chart.isDatasetVisible(idx)) {
+    // Not visible → add
+    chart.show(idx);
+  }
+  // already visible + others showing → no-op (don't remove)
+}
+
 function buildScoreChart() {
   if (_scoreChart) _scoreChart.destroy();
   var ctx = document.getElementById('scoreHistoryChart');
   if (!ctx) return;
 
-  // Gather players in slot order
+  if (_scoreMode === 'projros') {
+    // Bar chart: player → projected ROS
+    var slotOrder = ['Top','Jungle','Mid','ADC','Support','Flex','Team'];
+    var entries = Object.entries(ROSTER_PROJ)
+      .filter(function(kv) { return kv[1].ros > 0; })
+      .sort(function(a, b) {
+        return slotOrder.indexOf(a[1].slot) - slotOrder.indexOf(b[1].slot);
+      });
+    var labels = entries.map(function(kv) { return kv[0]; });
+    var colors = entries.map(function(kv) { return SLOT_COLORS[kv[1].slot] || '#888'; });
+    var data   = entries.map(function(kv) { return kv[1].ros; });
+    _scoreChart = new Chart(ctx.getContext('2d'), {
+      type: 'bar',
+      data: { labels: labels, datasets: [{ label: 'Proj ROS', data: data,
+               backgroundColor: colors, borderColor: colors, borderWidth: 1 }] },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: { callbacks: { label: function(c) { return 'Proj ROS: ' + c.raw; } } }
+        },
+        scales: {
+          x: { grid: { color: 'rgba(30,34,51,0.8)' }, ticks: { font: { size: 10 } } },
+          y: { grid: { color: 'rgba(30,34,51,0.8)' }, beginAtZero: true,
+               title: { display: true, text: 'Projected pts (rest of season)', color: '#607080', font: { size: 10 } } }
+        }
+      }
+    });
+    return;
+  }
+
   var slotOrder = ['Top','Jungle','Mid','ADC','Support','Flex','Team'];
   var players = [];
   var seen = {};
@@ -348,14 +404,11 @@ function buildScoreChart() {
       players.push({name: r.player_name, slot: r.slot});
     }
   });
-  players.sort(function(a,b) {
-    return slotOrder.indexOf(a.slot) - slotOrder.indexOf(b.slot);
-  });
+  players.sort(function(a, b) { return slotOrder.indexOf(a.slot) - slotOrder.indexOf(b.slot); });
 
   var labels, datasets;
 
   if (_scoreMode === 'game') {
-    // x = unique dates ascending
     var datesSet = {};
     SCORE_ROWS.forEach(function(r) { datesSet[r.date] = true; });
     labels = Object.keys(datesSet).sort();
@@ -364,36 +417,24 @@ function buildScoreChart() {
       SCORE_ROWS.forEach(function(r) {
         if (r.player_name === p.name) byDate[r.date] = (byDate[r.date] || 0) + r.points;
       });
-      return {
-        label: p.name,
+      return { label: p.name,
         data: labels.map(function(d) { return byDate[d] != null ? +byDate[d].toFixed(2) : null; }),
-        borderColor: SLOT_COLORS[p.slot] || '#888',
-        backgroundColor: 'transparent',
-        tension: 0.3, pointRadius: 3, pointHoverRadius: 5,
-        spanGaps: true
-      };
+        borderColor: SLOT_COLORS[p.slot] || '#888', backgroundColor: 'transparent',
+        tension: 0.3, pointRadius: 3, pointHoverRadius: 5, spanGaps: true };
     });
   } else {
-    // by week: sum pts per player per ISO week
     var weekSet = {};
     SCORE_ROWS.forEach(function(r) { weekSet[_isoWeek(r.date)] = true; });
     labels = Object.keys(weekSet).sort();
     datasets = players.map(function(p) {
       var byWeek = {};
       SCORE_ROWS.forEach(function(r) {
-        if (r.player_name === p.name) {
-          var wk = _isoWeek(r.date);
-          byWeek[wk] = (byWeek[wk] || 0) + r.points;
-        }
+        if (r.player_name === p.name) { var wk = _isoWeek(r.date); byWeek[wk] = (byWeek[wk] || 0) + r.points; }
       });
-      return {
-        label: p.name,
+      return { label: p.name,
         data: labels.map(function(w) { return byWeek[w] != null ? +byWeek[w].toFixed(2) : null; }),
-        borderColor: SLOT_COLORS[p.slot] || '#888',
-        backgroundColor: 'transparent',
-        tension: 0.3, pointRadius: 4, pointHoverRadius: 6,
-        spanGaps: true
-      };
+        borderColor: SLOT_COLORS[p.slot] || '#888', backgroundColor: 'transparent',
+        tension: 0.3, pointRadius: 4, pointHoverRadius: 6, spanGaps: true };
     });
   }
 
@@ -403,7 +444,11 @@ function buildScoreChart() {
     options: {
       responsive: true, maintainAspectRatio: false,
       plugins: {
-        legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10 }, padding: 8 } },
+        legend: {
+          position: 'bottom',
+          labels: { boxWidth: 10, font: { size: 10 }, padding: 8 },
+          onClick: _legendClickHandler
+        },
         tooltip: { mode: 'index', intersect: false }
       },
       scales: {
@@ -417,7 +462,7 @@ function buildScoreChart() {
 
 function setScoreMode(mode) {
   _scoreMode = mode;
-  ['game','week','table'].forEach(function(m) {
+  ['game','week','table','projros'].forEach(function(m) {
     var btn = document.getElementById('sm-' + m);
     btn.style.background  = m === mode ? 'var(--gold)' : 'transparent';
     btn.style.color       = m === mode ? '#09090f'     : 'var(--muted)';
@@ -428,8 +473,7 @@ function setScoreMode(mode) {
   if (mode !== 'table') buildScoreChart();
 }
 
-// Build chart on load
-if (SCORE_ROWS.length) buildScoreChart();
+if (SCORE_ROWS.length || Object.keys(ROSTER_PROJ).length) buildScoreChart();
 </script>
 
 {# Transaction history #}

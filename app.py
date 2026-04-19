@@ -152,12 +152,38 @@ def players():
     )
 
     years = db.get_game_result_years()
+
+    # Build projections for all players
+    week_start_p, week_end_p = _week_range()
+    user = get_current_user()
+    user_weights = {"l3": (user or {}).get("pred_weight_l3", 0.5),
+                    "avg": (user or {}).get("pred_weight_avg", 0.3),
+                    "vs_opp": (user or {}).get("pred_weight_vs_opp", 0.2)}
+    try:
+        lck_standings_p = db.get_pro_standings("98767991299243165")
+        standings_map_p = {r["team_name"]: {"wins": r.get("wins", 0), "losses": r.get("losses", 0)}
+                           for r in (lck_standings_p or [])}
+        cur_week_series_p = lolesports_mod.get_series_states_for_week(week_start_p, week_end_p)
+        cur_week_series_p = [s._asdict() if hasattr(s, "_asdict") else dict(s)
+                             for s in (cur_week_series_p or [])]
+    except Exception:
+        standings_map_p, cur_week_series_p = {}, []
+    all_form_p = {name: dict(row) for name, row in db.get_all_player_form().items()}
+    player_projections = {}
+    for p in all_players:
+        pname = p["player_name"]
+        player_projections[pname] = _player_projection(
+            pname, p["team_name"], all_form_p.get(pname),
+            standings_map_p, cur_week_series_p, user_weights
+        )
+
     return render_template("players.html", players=all_players,
                            years=years, selected_year=year, selected_role=role,
                            week_options=week_options, selected_week_key=week_key,
                            split_options=split_options, selected_split_key=selected_split_key,
                            split_label=split_label,
-                           pro_team_stats=pro_team_stats)
+                           pro_team_stats=pro_team_stats,
+                           player_projections=player_projections)
 
 
 @app.route("/team/<team_name>")
@@ -247,6 +273,12 @@ def team_detail(team_name):
             )
 
     score_rows_json = [dict(r) for r in score_rows]
+    roster_proj_json = {
+        r["player_name"]: {"slot": r["slot"],
+                           "ppw": roster_projections.get(r["player_name"], {}).get("ppw", 0),
+                           "ros": roster_projections.get(r["player_name"], {}).get("ros", 0)}
+        for r in roster if r["player_name"]
+    }
 
     return render_template(
         "team_detail.html",
@@ -254,6 +286,7 @@ def team_detail(team_name):
         roster=roster,
         score_dates=score_dates,
         score_rows_json=score_rows_json,
+        roster_proj_json=roster_proj_json,
         player_totals=player_totals,
         total_points=total_points,
         week_points=week_points,
@@ -881,13 +914,17 @@ def waiver_wire_page():
                     "avg": (user or {}).get("pred_weight_avg", 0.3),
                     "vs_opp": (user or {}).get("pred_weight_vs_opp", 0.2)}
     waiver_projections = {}
-    for p in [dict(r) for r in free_agents] + [dict(w) for w in active_waivers if w["player_name"]]:
+    all_avail_players = [dict(r) for r in free_agents] + [dict(w) for w in active_waivers if w["player_name"]]
+    for p in all_avail_players:
         pname = p.get("player_name")
         pro_team = p.get("team_name") or p.get("pro_team") or ""
         if pname and pro_team and pname not in waiver_projections:
             waiver_projections[pname] = _player_projection(
                 pname, pro_team, all_form.get(pname), standings_map, cur_week_series, user_weights
             )
+
+    avail_names = list(waiver_projections.keys())
+    player_pts = db.get_player_pts_bulk(avail_names, week_start, week_end)
 
     return render_template(
         "waivers.html",
@@ -914,6 +951,7 @@ def waiver_wire_page():
         cold_players=cold_players,
         roster_upgrades=roster_upgrades,
         waiver_projections=waiver_projections,
+        player_pts=player_pts,
     )
 
 

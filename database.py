@@ -2641,6 +2641,29 @@ def update_user_weights(user_id, w_l3, w_avg, w_opp):
     conn.close()
 
 
+def get_player_pts_bulk(player_names, week_start, week_end):
+    """Returns {player_name: {week_pts, season_pts}} for a list of players."""
+    if not player_names:
+        return {}
+    conn = get_db()
+    placeholders = ",".join("?" * len(player_names))
+    rows = conn.execute(
+        f"""
+        SELECT player_name,
+               ROUND(SUM(CASE WHEN date BETWEEN ? AND ? THEN points ELSE 0 END), 1) AS week_pts,
+               ROUND(SUM(points), 1) AS season_pts
+        FROM fantasy_scores
+        WHERE player_name IN ({placeholders})
+        GROUP BY player_name
+        """,
+        [week_start, week_end] + list(player_names),
+    ).fetchall()
+    conn.close()
+    return {r["player_name"]: {"week_pts": r["week_pts"] or 0.0,
+                                "season_pts": r["season_pts"] or 0.0}
+            for r in rows}
+
+
 # ── Notifications ─────────────────────────────────────────────────────────────
 
 def insert_notification(fantasy_team_id, message, created_at):

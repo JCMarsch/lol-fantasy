@@ -126,6 +126,8 @@
       <th class="sortable mobile-hide" data-col="9" data-type="number" title="Win rate %">W%</th>
       <th class="sortable" data-col="10" data-type="number" title="Fantasy points per game">Pts/G</th>
       <th class="sortable" data-col="11" data-type="number" title="{{ split_label + ' fantasy points' if split_label else 'Total fantasy points' }}">{{ split_label + ' Pts' if split_label else 'Total Pts' }}</th>
+      <th class="sortable" data-col="12" data-type="number" title="Projected points this week">Proj Wk</th>
+      <th class="sortable mobile-hide" data-col="13" data-type="number" title="Projected rest-of-season points">Proj ROS</th>
     </tr>
   </thead>
   <tbody>
@@ -185,6 +187,9 @@
       <td class="stat-val mobile-hide" style="color:var(--muted);">{{ p.win_pct|int ~ '%' if p.games else '—' }}</td>
       <td class="stat-val" style="color:var(--gold);font-weight:600;">{{ p.avg_pts if p.games else '—' }}</td>
       <td class="stat-val" style="color:var(--gold);font-weight:700;">{{ p.total_pts if p.games else '—' }}</td>
+      {% set pp = player_projections.get(p.player_name) %}
+      <td class="stat-val" style="color:var(--green);font-weight:600;">{% if pp and pp.ppw > 0 %}{{ pp.ppw }}{% else %}—{% endif %}</td>
+      <td class="stat-val mobile-hide" style="color:var(--muted);">{% if pp and pp.ros > 0 %}{{ pp.ros }}{% else %}—{% endif %}</td>
     </tr>
     {% endfor %}
   </tbody>
