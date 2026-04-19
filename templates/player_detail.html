@@ -29,6 +29,24 @@
   </div>
 </div>
 
+{# ── Split selector ─────────────────────────────────────────── #}
+{% if split_options %}
+<form method="get" action="{{ url_for('player_detail', player_name=player.player_name) }}"
+      style="display:flex;gap:10px;align-items:center;margin-bottom:16px;flex-wrap:wrap;">
+  <label style="color:var(--muted);font-size:0.85rem;">View:</label>
+  <select name="split" onchange="this.form.submit()"
+          style="width:auto;margin:0;padding:6px 10px;font-size:0.88rem;">
+    {% for s in split_options|reverse %}
+    <option value="{{ s.key }}"
+      {% if selected_split_key == s.key or (selected_split_key == 'current' and loop.first) %}selected{% endif %}>
+      {{ s.name }}{% if loop.first %} (current){% endif %}
+    </option>
+    {% endfor %}
+    <option value="all" {% if selected_split_key == 'all' %}selected{% endif %}>All-time</option>
+  </select>
+</form>
+{% endif %}
+
 {# ── Stat pills ─────────────────────────────────────────────── #}
 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:28px;">
   <span class="stat-pill"><span class="sp-val">{{ summary.games }}</span><span class="sp-lbl">Games</span></span>
@@ -36,9 +54,9 @@
   <span class="stat-pill"><span class="sp-val" style="color:var(--red);">{{ summary.avg_deaths }}</span><span class="sp-lbl">Avg D</span></span>
   <span class="stat-pill"><span class="sp-val" style="color:var(--blue);">{{ summary.avg_assists }}</span><span class="sp-lbl">Avg A</span></span>
   <span class="stat-pill"><span class="sp-val">{{ summary.avg_cs }}</span><span class="sp-lbl">Avg CS</span></span>
-  <span class="stat-pill"><span class="sp-val" style="color:var(--gold);font-size:1.3rem;">{{ summary.total_points }}</span><span class="sp-lbl">Total Pts</span></span>
-  {% if form and form.season_avg %}
-  <span class="stat-pill"><span class="sp-val" style="color:var(--gold);">{{ form.season_avg }}</span><span class="sp-lbl">Pts/G</span></span>
+  <span class="stat-pill"><span class="sp-val" style="color:var(--gold);font-size:1.3rem;">{{ summary.total_points }}</span><span class="sp-lbl">{{ split_label }} Pts</span></span>
+  {% if summary.games and summary.pts_per_game %}
+  <span class="stat-pill"><span class="sp-val" style="color:var(--gold);">{{ summary.pts_per_game }}</span><span class="sp-lbl">Pts/G</span></span>
   {% endif %}
   {% if form and form.last_3_avg %}
   <span class="stat-pill">

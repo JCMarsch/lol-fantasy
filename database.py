@@ -1124,17 +1124,31 @@ def get_player_by_name(player_name):
     return row
 
 
-def get_player_game_log(player_name):
-    """All game_results rows for a player (excluding team rows), newest first."""
+def get_player_game_log(player_name, start_date=None, end_date=None):
+    """
+    All game_results rows for a player (excluding team rows), newest first.
+    Optionally restricted to [start_date, end_date] (inclusive, YYYY-MM-DD).
+    """
     conn = get_db()
-    rows = conn.execute(
-        """
-        SELECT * FROM game_results
-        WHERE player_name = ? AND player_name != team_name
-        ORDER BY date DESC, game_id ASC
-        """,
-        (player_name,),
-    ).fetchall()
+    if start_date and end_date:
+        rows = conn.execute(
+            """
+            SELECT * FROM game_results
+            WHERE player_name = ? AND player_name != team_name
+              AND date BETWEEN ? AND ?
+            ORDER BY date DESC, game_id ASC
+            """,
+            (player_name, start_date, end_date),
+        ).fetchall()
+    else:
+        rows = conn.execute(
+            """
+            SELECT * FROM game_results
+            WHERE player_name = ? AND player_name != team_name
+            ORDER BY date DESC, game_id ASC
+            """,
+            (player_name,),
+        ).fetchall()
     conn.close()
     return rows
 
