@@ -423,6 +423,15 @@ def init_db():
     if "avg_ppg_losses" not in pf_cols:
         c.execute("ALTER TABLE player_form ADD COLUMN avg_ppg_losses REAL NOT NULL DEFAULT 0.0")
 
+    # Migration: users — per-coach prediction blend weights
+    u_cols = [r[1] for r in c.execute("PRAGMA table_info(users)").fetchall()]
+    if "pred_weight_l3" not in u_cols:
+        c.execute("ALTER TABLE users ADD COLUMN pred_weight_l3  REAL NOT NULL DEFAULT 0.5")
+    if "pred_weight_avg" not in u_cols:
+        c.execute("ALTER TABLE users ADD COLUMN pred_weight_avg REAL NOT NULL DEFAULT 0.3")
+    if "pred_weight_vs_opp" not in u_cols:
+        c.execute("ALTER TABLE users ADD COLUMN pred_weight_vs_opp REAL NOT NULL DEFAULT 0.2")
+
     conn.commit()
     conn.close()
 
@@ -2575,6 +2584,61 @@ def get_all_player_form():
     rows = conn.execute("SELECT * FROM player_form").fetchall()
     conn.close()
     return {r["player_name"]: r for r in rows}
+
+
+def get_player_vs_opponent_avg(player_name, opponent_name):
+    """Average fantasy points for player in games where their pro team faced opponent_name."""
+    if not player_name or not opponent_name:
+        return None
+    conn = get_db()
+    row = conn.execute(
+        """SELECT ROUND(AVG(fs.points), 2) AS avg_pts
+           FROM fantasy_scores fs
+           JOIN game_results gr ON gr.player_name = fs.player_name AND gr.date = fs.date
+           WHERE fs.player_name = ? AND gr.opponent_name = ?""",
+        (player_name, opponent_name),
+    ).fetchone()
+    conn.close()
+    return row["avg_pts"] if row and row["avg_pts"] is not None else None
+
+
+def get_upcoming_matches_for_team(team_name, limit=50):
+    """All future scheduled pro_schedule rows involving team_name."""
+    conn = get_db()
+    rows = conn.execute(
+        """SELECT * FROM pro_schedule
+           WHERE (team_a = ? OR team_b = ?)
+             AND state != 'completed'
+             AND start_time >= datetime('now')
+           ORDER BY start_time LIMIT ?""",
+        (team_name, team_name, limit),
+    ).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
+def get_user_weights(user_id):
+    """Return prediction blend weights for a user, with defaults if missing."""
+    conn = get_db()
+    row = conn.execute(
+        "SELECT pred_weight_l3, pred_weight_avg, pred_weight_vs_opp FROM users WHERE id=?",
+        (user_id,),
+    ).fetchone()
+    conn.close()
+    if row:
+        return {"l3": row["pred_weight_l3"], "avg": row["pred_weight_avg"],
+                "vs_opp": row["pred_weight_vs_opp"]}
+    return {"l3": 0.5, "avg": 0.3, "vs_opp": 0.2}
+
+
+def update_user_weights(user_id, w_l3, w_avg, w_opp):
+    conn = get_db()
+    conn.execute(
+        "UPDATE users SET pred_weight_l3=?, pred_weight_avg=?, pred_weight_vs_opp=? WHERE id=?",
+        (w_l3, w_avg, w_opp, user_id),
+    )
+    conn.commit()
+    conn.close()
 
 
 # ── Notifications ─────────────────────────────────────────────────────────────

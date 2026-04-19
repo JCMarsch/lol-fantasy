@@ -221,11 +221,38 @@ def team_detail(team_name):
         for t in other_teams
     ]
 
+    # Projections
+    user = get_current_user()
+    user_weights = {"l3": (user or {}).get("pred_weight_l3", 0.5),
+                    "avg": (user or {}).get("pred_weight_avg", 0.3),
+                    "vs_opp": (user or {}).get("pred_weight_vs_opp", 0.2)}
+    try:
+        lck_standings = db.get_pro_standings("98767991299243165")  # LCK league ID
+        standings_map = {r["team_name"]: {"wins": r.get("wins", 0), "losses": r.get("losses", 0)}
+                         for r in (lck_standings or [])}
+        cur_week_series = lolesports_mod.get_series_states_for_week(week_start, week_end)
+        cur_week_series = [s._asdict() if hasattr(s, "_asdict") else dict(s)
+                           for s in (cur_week_series or [])]
+    except Exception:
+        standings_map, cur_week_series = {}, []
+
+    roster_projections = {}
+    for r in roster:
+        pname    = r["player_name"]
+        pro_team = r.get("pro_team") or r.get("team_pick") or ""
+        if pname and pro_team:
+            roster_projections[pname] = _player_projection(
+                pname, pro_team, all_form.get(pname), standings_map, cur_week_series, user_weights
+            )
+
+    score_rows_json = [dict(r) for r in score_rows]
+
     return render_template(
         "team_detail.html",
         team=team,
         roster=roster,
         score_dates=score_dates,
+        score_rows_json=score_rows_json,
         player_totals=player_totals,
         total_points=total_points,
         week_points=week_points,
@@ -237,6 +264,7 @@ def team_detail(team_name):
         team_tx_history=team_tx_history,
         games_this_week=games_this_week,
         h2h_records=h2h_records,
+        roster_projections=roster_projections,
     )
 
 
@@ -312,11 +340,34 @@ def player_detail(player_name):
 
     # Lifetime form table only makes sense in the All-time view.
     form = db.get_player_form(player_name) if active_split is None else None
+
+    # Projection
+    user = get_current_user()
+    user_weights = {"l3": (user or {}).get("pred_weight_l3", 0.5),
+                    "avg": (user or {}).get("pred_weight_avg", 0.3),
+                    "vs_opp": (user or {}).get("pred_weight_vs_opp", 0.2)}
+    pro_team = player.get("team_name") if player else None
+    week_start, week_end = _week_range()
+    try:
+        lck_standings = db.get_pro_standings("98767991299243165")
+        standings_map = {r["team_name"]: {"wins": r.get("wins", 0), "losses": r.get("losses", 0)}
+                         for r in (lck_standings or [])}
+        cur_week_series = lolesports_mod.get_series_states_for_week(week_start, week_end)
+        cur_week_series = [s._asdict() if hasattr(s, "_asdict") else dict(s)
+                           for s in (cur_week_series or [])]
+    except Exception:
+        standings_map, cur_week_series = {}, []
+    projection = _player_projection(
+        player_name, pro_team, form, standings_map, cur_week_series, user_weights
+    ) if pro_team else None
+
     return render_template("player_detail.html", player=player,
                            game_log=game_log, summary=summary, form=form,
                            split_options=split_options,
                            selected_split_key=selected_split_key,
-                           split_label=split_label)
+                           split_label=split_label,
+                           projection=projection,
+                           user=user)
 
 
 @app.route("/pro-team/<team_name>")
@@ -814,6 +865,29 @@ def waiver_wire_page():
                 })
     roster_upgrades.sort(key=lambda x: -x["gain"])
 
+    # Projections for available players
+    week_start, week_end = _week_range()
+    try:
+        lck_standings = db.get_pro_standings("98767991299243165")
+        standings_map = {r["team_name"]: {"wins": r.get("wins", 0), "losses": r.get("losses", 0)}
+                         for r in (lck_standings or [])}
+        cur_week_series = lolesports_mod.get_series_states_for_week(week_start, week_end)
+        cur_week_series = [s._asdict() if hasattr(s, "_asdict") else dict(s)
+                           for s in (cur_week_series or [])]
+    except Exception:
+        standings_map, cur_week_series = {}, []
+    user_weights = {"l3": (user or {}).get("pred_weight_l3", 0.5),
+                    "avg": (user or {}).get("pred_weight_avg", 0.3),
+                    "vs_opp": (user or {}).get("pred_weight_vs_opp", 0.2)}
+    waiver_projections = {}
+    for p in list(free_agents) + [dict(w) for w in active_waivers if w.get("player_name")]:
+        pname = p.get("player_name")
+        pro_team = p.get("team_name") or p.get("pro_team") or ""
+        if pname and pro_team and pname not in waiver_projections:
+            waiver_projections[pname] = _player_projection(
+                pname, pro_team, all_form.get(pname), standings_map, cur_week_series, user_weights
+            )
+
     return render_template(
         "waivers.html",
         active_waivers=active_waivers,
@@ -838,6 +912,7 @@ def waiver_wire_page():
         hot_pickups=hot_pickups,
         cold_players=cold_players,
         roster_upgrades=roster_upgrades,
+        waiver_projections=waiver_projections,
     )
 
 
@@ -1193,6 +1268,27 @@ def account():
                 else:
                     flash("Could not update team name.")
 
+        elif action == "projection_weights":
+            try:
+                w_l3  = float(request.form.get("w_l3",  0.5))
+                w_avg = float(request.form.get("w_avg", 0.3))
+                w_opp = float(request.form.get("w_opp", 0.2))
+            except ValueError:
+                flash("Invalid weight values.")
+            else:
+                total = w_l3 + w_avg + w_opp
+                if total <= 0:
+                    flash("Weights must sum to a positive number.")
+                else:
+                    w_l3 = round(w_l3 / total, 4)
+                    w_avg = round(w_avg / total, 4)
+                    w_opp = round(1.0 - w_l3 - w_avg, 4)
+                    db.update_user_weights(user["id"], w_l3, w_avg, w_opp)
+                    session["pred_weight_l3"]     = w_l3
+                    session["pred_weight_avg"]    = w_avg
+                    session["pred_weight_vs_opp"] = w_opp
+                    flash("Prediction weights updated.")
+
         return redirect(url_for("account"))
 
     team = db.get_fantasy_team(user["fantasy_team_id"]) if user.get("fantasy_team_id") else None
@@ -1316,6 +1412,71 @@ def lck_game_detail(base_game_id):
         lanes=lanes,
         base_game_id=base_game_id,
     )
+
+
+_DEFAULT_WEIGHTS = {"l3": 0.5, "avg": 0.3, "vs_opp": 0.2}
+
+
+def _player_projection(player_name, pro_team, form, standings_map, cur_week_series, weights=None):
+    """Return {ppg, ppw, ros, next_opp, vs_opp_avg} for a player.
+
+    standings_map: {team_name: {wins, losses}} from db.get_pro_standings()
+    cur_week_series: list of dicts with keys team_a, team_b, best_of, wins_a, wins_b
+                     (in-progress or upcoming series for this week)
+    """
+    w = weights or _DEFAULT_WEIGHTS
+    if not form or not pro_team:
+        return {"ppg": 0.0, "ppw": 0.0, "ros": 0.0, "next_opp": None, "vs_opp_avg": None}
+
+    l3  = float(form.get("last_3_avg")  or 0)
+    avg = float(form.get("season_avg")  or 0)
+
+    upcoming_all = db.get_upcoming_matches_for_team(pro_team, limit=50)
+    next_opp = None
+    if upcoming_all:
+        r = upcoming_all[0]
+        next_opp = r["team_b"] if r["team_a"] == pro_team else r["team_a"]
+
+    vs_opp_avg = db.get_player_vs_opponent_avg(player_name, next_opp) if next_opp else None
+
+    if vs_opp_avg is not None:
+        ppg = round(w["l3"] * l3 + w["avg"] * avg + w["vs_opp"] * vs_opp_avg, 2)
+    else:
+        total = w["l3"] + w["avg"]
+        wl = w["l3"] / total if total else 0.6
+        wa = w["avg"] / total if total else 0.4
+        ppg = round(wl * l3 + wa * avg, 2)
+
+    def _e_games(ta, tb, best_of, wins_a=0, wins_b=0):
+        st_a = standings_map.get(ta, {})
+        st_b = standings_map.get(tb, {})
+        ma = (st_a.get("wins") or 0) + (st_a.get("losses") or 0)
+        mb = (st_b.get("wins") or 0) + (st_b.get("losses") or 0)
+        p = projections.team_win_probability(
+            st_a.get("wins") or 0, ma, st_b.get("wins") or 0, mb
+        )
+        if tb == pro_team:
+            p = 1.0 - p
+        return projections.expected_games_remaining(best_of or 3, wins_a, wins_b, p)
+
+    e_week = sum(
+        _e_games(s["team_a"], s["team_b"], s.get("best_of", 3),
+                 s.get("wins_a", 0), s.get("wins_b", 0))
+        for s in cur_week_series
+        if pro_team in (s["team_a"], s["team_b"])
+    )
+    e_ros = sum(
+        _e_games(r["team_a"], r["team_b"], r.get("best_of") or 3)
+        for r in upcoming_all
+    )
+
+    return {
+        "ppg":        ppg,
+        "ppw":        round(ppg * e_week, 1),
+        "ros":        round(ppg * e_ros, 1),
+        "next_opp":   next_opp,
+        "vs_opp_avg": vs_opp_avg,
+    }
 
 
 def _build_debrief(matchup, home_scores, away_scores, all_form, week_num, games_this_week=None, week_start=None, week_end=None):

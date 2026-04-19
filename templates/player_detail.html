@@ -66,6 +66,42 @@
   {% endif %}
 </div>
 
+{# Projected Performance #}
+{% if projection %}
+<div class="card" style="border-color:var(--gold-dim);">
+  <h2 style="margin-bottom:12px;color:var(--gold);">Projected Performance</h2>
+  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(130px,100%),1fr));gap:10px;margin-bottom:12px;">
+    <div style="background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:10px;text-align:center;">
+      <div style="font-size:0.62rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.6px;margin-bottom:3px;">Proj PPG</div>
+      <div style="font-size:1.4rem;font-weight:700;color:var(--gold);">{{ projection.ppg }}</div>
+    </div>
+    <div style="background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:10px;text-align:center;">
+      <div style="font-size:0.62rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.6px;margin-bottom:3px;">Proj This Week</div>
+      <div style="font-size:1.4rem;font-weight:700;color:var(--green);">{{ projection.ppw }}</div>
+    </div>
+    <div style="background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:10px;text-align:center;">
+      <div style="font-size:0.62rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.6px;margin-bottom:3px;">Proj Rest of Season</div>
+      <div style="font-size:1.4rem;font-weight:700;color:var(--text);">{{ projection.ros }}</div>
+    </div>
+    {% if projection.next_opp %}
+    <div style="background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:10px;text-align:center;">
+      <div style="font-size:0.62rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.6px;margin-bottom:3px;">vs {{ projection.next_opp }}</div>
+      <div style="font-size:1.4rem;font-weight:700;color:var(--text);">
+        {% if projection.vs_opp_avg is not none %}{{ projection.vs_opp_avg }}{% else %}<span style="font-size:0.85rem;color:var(--muted);">No history</span>{% endif %}
+      </div>
+      {% if projection.vs_opp_avg is not none %}<div style="font-size:0.68rem;color:var(--muted);">avg pts vs opp</div>{% endif %}
+    </div>
+    {% endif %}
+  </div>
+  {% if user %}
+  <div style="font-size:0.72rem;color:var(--muted);">
+    Your weights: L3 {{ (user.pred_weight_l3 * 100)|round|int }}% · Avg {{ (user.pred_weight_avg * 100)|round|int }}% · vs Opp {{ (user.pred_weight_vs_opp * 100)|round|int }}%
+    · <a href="{{ url_for('account') }}" style="color:var(--gold);">Adjust →</a>
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+
 {# Game log #}
 <div class="card">
   <h2 style="margin-bottom:14px;">Game Log</h2>

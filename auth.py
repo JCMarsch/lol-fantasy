@@ -44,6 +44,9 @@ def get_current_user():
         "username":         session["username"],
         "is_admin":         session.get("is_admin", False),
         "fantasy_team_id":  session.get("fantasy_team_id"),
+        "pred_weight_l3":      session.get("pred_weight_l3",     0.5),
+        "pred_weight_avg":     session.get("pred_weight_avg",    0.3),
+        "pred_weight_vs_opp":  session.get("pred_weight_vs_opp", 0.2),
     }
 
 

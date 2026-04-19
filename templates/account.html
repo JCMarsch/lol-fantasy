@@ -51,4 +51,62 @@
   {% endif %}
 
 </div>
+
+{# ── Prediction Weights ───────────────────────────────────────────────────── #}
+<div class="card" style="margin-top:20px;max-width:700px;border-color:var(--gold-dim);">
+  <h2 style="margin-bottom:6px;color:var(--gold);">Prediction Weights</h2>
+  <p style="color:var(--muted);font-size:0.82rem;margin-bottom:16px;">
+    Controls how player projections are calculated. Weights are automatically normalised to sum to 1.0.
+  </p>
+  <form method="post" id="weights-form">
+    <input type="hidden" name="action" value="projection_weights">
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:14px;">
+      <div>
+        <label style="display:block;margin-bottom:4px;font-size:0.82rem;color:var(--muted);">Last 3 Games</label>
+        <input type="number" name="w_l3" id="w_l3" min="0" max="100" step="1"
+               value="{{ (user.pred_weight_l3 * 100)|round|int }}"
+               style="width:100%;" oninput="updateWeightSum()">
+      </div>
+      <div>
+        <label style="display:block;margin-bottom:4px;font-size:0.82rem;color:var(--muted);">Season Avg</label>
+        <input type="number" name="w_avg" id="w_avg" min="0" max="100" step="1"
+               value="{{ (user.pred_weight_avg * 100)|round|int }}"
+               style="width:100%;" oninput="updateWeightSum()">
+      </div>
+      <div>
+        <label style="display:block;margin-bottom:4px;font-size:0.82rem;color:var(--muted);">vs Opponent</label>
+        <input type="number" name="w_opp" id="w_opp" min="0" max="100" step="1"
+               value="{{ (user.pred_weight_vs_opp * 100)|round|int }}"
+               style="width:100%;" oninput="updateWeightSum()">
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;gap:16px;">
+      <button class="btn" type="submit">Save Weights</button>
+      <span style="font-size:0.82rem;color:var(--muted);">
+        Sum: <strong id="weight-sum-display" style="color:var(--text);">{{ ((user.pred_weight_l3 + user.pred_weight_avg + user.pred_weight_vs_opp) * 100)|round|int }}</strong>
+        <span id="weight-sum-note" style="margin-left:4px;"></span>
+      </span>
+    </div>
+  </form>
+</div>
+
+<script>
+function updateWeightSum() {
+  const l3  = parseInt(document.getElementById('w_l3').value)  || 0;
+  const avg = parseInt(document.getElementById('w_avg').value) || 0;
+  const opp = parseInt(document.getElementById('w_opp').value) || 0;
+  const sum = l3 + avg + opp;
+  document.getElementById('weight-sum-display').textContent = sum;
+  const note = document.getElementById('weight-sum-note');
+  if (sum === 0) {
+    note.textContent = '(at least one must be > 0)';
+    note.style.color = 'var(--red)';
+  } else {
+    note.textContent = sum === 100 ? '✓' : '(will be normalised)';
+    note.style.color = sum === 100 ? 'var(--green)' : 'var(--muted)';
+  }
+}
+updateWeightSum();
+</script>
+
 {% endblock %}

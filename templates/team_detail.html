@@ -145,6 +145,14 @@
         {% endif %}
       </div>
       {% endif %}
+      {% set proj = roster_projections.get(pick) %}
+      {% if proj and proj.ppw > 0 %}
+      <div style="font-size:0.76rem;color:var(--muted);margin-bottom:8px;">
+        Proj this wk: <strong style="color:var(--gold);">{{ proj.ppw }}</strong>
+        <span style="color:var(--muted);margin-left:6px;">ROS: {{ proj.ros }}</span>
+        {% if proj.next_opp %}<span style="color:var(--muted);margin-left:6px;">vs {{ proj.next_opp }}</span>{% endif %}
+      </div>
+      {% endif %}
       <div style="display:flex;align-items:center;justify-content:space-between;">
         <span style="font-size:0.8rem;color:var(--muted);">
           {% if selected_week_key != 'all' %}Week{% else %}Season{% endif %} pts:
@@ -187,6 +195,7 @@
         <th class="mobile-hide">Pro Team</th>
         <th class="mobile-hide" style="text-align:center;">Games This Wk</th>
         <th class="mobile-hide" style="text-align:right;">PPG (L3)</th>
+        <th class="mobile-hide" style="text-align:right;color:var(--gold);">Proj Wk</th>
         <th style="text-align:right;">{% if selected_week_key != 'all' %}Week{% else %}Season{% endif %} Pts</th>
         {% if can_edit %}<th></th>{% endif %}
       </tr>
@@ -211,6 +220,10 @@
         <td class="mobile-hide" style="text-align:center;">{{ games_this_week.get(pro_team, 0) if pro_team else 0 }}</td>
         <td class="mobile-hide" style="text-align:right;color:var(--gold);">
           {% if pf and pf.last_3_avg %}{{ '%.1f'|format(pf.last_3_avg) }}{% else %}—{% endif %}
+        </td>
+        <td class="mobile-hide" style="text-align:right;color:var(--gold);">
+          {% set tproj = roster_projections.get(pick) %}
+          {% if tproj and tproj.ppw > 0 %}{{ tproj.ppw }}{% else %}—{% endif %}
         </td>
         <td style="text-align:right;font-weight:600;">{{ player_totals.get(pick, 0) if pick else 0 }}</td>
         {% if can_edit %}
@@ -257,11 +270,22 @@ window.addEventListener('DOMContentLoaded', function() {
 });
 </script>
 
-{# Score history by date #}
+{# Score history #}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <div class="card">
-  <h2 style="margin-bottom:14px;">Score History{% if selected_week_key != 'all' %} <span style="color:#8bacc8;font-size:0.8rem;font-weight:400;">(filtered)</span>{% endif %}</h2>
+  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:14px;">
+    <h2 style="margin:0;">Score History{% if selected_week_key != 'all' %} <span style="color:#8bacc8;font-size:0.8rem;font-weight:400;">(filtered)</span>{% endif %}</h2>
+    <div style="display:flex;gap:5px;flex-wrap:wrap;">
+      <button onclick="setScoreMode('game')"  id="sm-game"  style="padding:3px 10px;border-radius:4px;border:1px solid var(--gold);background:var(--gold);color:#09090f;font-size:0.76rem;cursor:pointer;transition:all 0.15s;">By Game</button>
+      <button onclick="setScoreMode('week')"  id="sm-week"  style="padding:3px 10px;border-radius:4px;border:1px solid var(--border);background:transparent;color:var(--muted);font-size:0.76rem;cursor:pointer;transition:all 0.15s;">By Week</button>
+      <button onclick="setScoreMode('table')" id="sm-table" style="padding:3px 10px;border-radius:4px;border:1px solid var(--border);background:transparent;color:var(--muted);font-size:0.76rem;cursor:pointer;transition:all 0.15s;">Table</button>
+    </div>
+  </div>
   {% if score_dates %}
-  <div class="table-wrap">
+  <div id="score-chart-wrap" style="position:relative;height:280px;">
+    <canvas id="scoreHistoryChart"></canvas>
+  </div>
+  <div id="score-table-wrap" class="table-wrap" style="display:none;">
   <table>
     <thead>
       <tr><th>Date</th><th>Slot</th><th>Player / Team</th><th>Points</th></tr>
@@ -289,6 +313,124 @@ window.addEventListener('DOMContentLoaded', function() {
   </div>
   {% endif %}
 </div>
+
+<script>
+var SCORE_ROWS = {{ score_rows_json | tojson }};
+var SLOT_COLORS = {Top:'#f0a500',Jungle:'#2ecc71',Mid:'#5b9df0',
+                   ADC:'#e74c3c',Support:'#9b59b6',Flex:'#aaaaaa',Team:'#1abc9c'};
+Chart.defaults.color = '#607080';
+Chart.defaults.borderColor = '#1e2233';
+Chart.defaults.font.family = "'Inter','Segoe UI',sans-serif";
+
+function _isoWeek(dateStr) {
+  var d = new Date(dateStr + 'T00:00:00');
+  var day = d.getDay() || 7;
+  d.setDate(d.getDate() + 4 - day);
+  var yearStart = new Date(d.getFullYear(), 0, 1);
+  return d.getFullYear() + '-W' + String(Math.ceil((((d - yearStart) / 86400000) + 1) / 7)).padStart(2,'0');
+}
+
+var _scoreChart = null;
+var _scoreMode = 'game';
+
+function buildScoreChart() {
+  if (_scoreChart) _scoreChart.destroy();
+  var ctx = document.getElementById('scoreHistoryChart');
+  if (!ctx) return;
+
+  // Gather players in slot order
+  var slotOrder = ['Top','Jungle','Mid','ADC','Support','Flex','Team'];
+  var players = [];
+  var seen = {};
+  SCORE_ROWS.forEach(function(r) {
+    if (r.player_name && !seen[r.player_name]) {
+      seen[r.player_name] = true;
+      players.push({name: r.player_name, slot: r.slot});
+    }
+  });
+  players.sort(function(a,b) {
+    return slotOrder.indexOf(a.slot) - slotOrder.indexOf(b.slot);
+  });
+
+  var labels, datasets;
+
+  if (_scoreMode === 'game') {
+    // x = unique dates ascending
+    var datesSet = {};
+    SCORE_ROWS.forEach(function(r) { datesSet[r.date] = true; });
+    labels = Object.keys(datesSet).sort();
+    datasets = players.map(function(p) {
+      var byDate = {};
+      SCORE_ROWS.forEach(function(r) {
+        if (r.player_name === p.name) byDate[r.date] = (byDate[r.date] || 0) + r.points;
+      });
+      return {
+        label: p.name,
+        data: labels.map(function(d) { return byDate[d] != null ? +byDate[d].toFixed(2) : null; }),
+        borderColor: SLOT_COLORS[p.slot] || '#888',
+        backgroundColor: 'transparent',
+        tension: 0.3, pointRadius: 3, pointHoverRadius: 5,
+        spanGaps: true
+      };
+    });
+  } else {
+    // by week: sum pts per player per ISO week
+    var weekSet = {};
+    SCORE_ROWS.forEach(function(r) { weekSet[_isoWeek(r.date)] = true; });
+    labels = Object.keys(weekSet).sort();
+    datasets = players.map(function(p) {
+      var byWeek = {};
+      SCORE_ROWS.forEach(function(r) {
+        if (r.player_name === p.name) {
+          var wk = _isoWeek(r.date);
+          byWeek[wk] = (byWeek[wk] || 0) + r.points;
+        }
+      });
+      return {
+        label: p.name,
+        data: labels.map(function(w) { return byWeek[w] != null ? +byWeek[w].toFixed(2) : null; }),
+        borderColor: SLOT_COLORS[p.slot] || '#888',
+        backgroundColor: 'transparent',
+        tension: 0.3, pointRadius: 4, pointHoverRadius: 6,
+        spanGaps: true
+      };
+    });
+  }
+
+  _scoreChart = new Chart(ctx.getContext('2d'), {
+    type: 'line',
+    data: { labels: labels, datasets: datasets },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10 }, padding: 8 } },
+        tooltip: { mode: 'index', intersect: false }
+      },
+      scales: {
+        x: { grid: { color: 'rgba(30,34,51,0.8)' }, ticks: { font: { size: 10 }, maxRotation: 45 } },
+        y: { grid: { color: 'rgba(30,34,51,0.8)' }, beginAtZero: true,
+             title: { display: true, text: _scoreMode === 'week' ? 'Weekly pts' : 'Pts per game', color: '#607080', font: { size: 10 } } }
+      }
+    }
+  });
+}
+
+function setScoreMode(mode) {
+  _scoreMode = mode;
+  ['game','week','table'].forEach(function(m) {
+    var btn = document.getElementById('sm-' + m);
+    btn.style.background  = m === mode ? 'var(--gold)' : 'transparent';
+    btn.style.color       = m === mode ? '#09090f'     : 'var(--muted)';
+    btn.style.borderColor = m === mode ? 'var(--gold)' : 'var(--border)';
+  });
+  document.getElementById('score-chart-wrap').style.display = mode === 'table' ? 'none' : '';
+  document.getElementById('score-table-wrap').style.display = mode === 'table' ? '' : 'none';
+  if (mode !== 'table') buildScoreChart();
+}
+
+// Build chart on load
+if (SCORE_ROWS.length) buildScoreChart();
+</script>
 
 {# Transaction history #}
 {% if team_tx_history %}

@@ -18,6 +18,10 @@ def login():
             session["username"]        = user["username"]
             session["is_admin"]        = bool(user["is_admin"])
             session["fantasy_team_id"] = user["fantasy_team_id"]
+            weights = db.get_user_weights(user["id"])
+            session["pred_weight_l3"]     = weights["l3"]
+            session["pred_weight_avg"]    = weights["avg"]
+            session["pred_weight_vs_opp"] = weights["vs_opp"]
             return redirect(url_for("standings"))
         flash("Invalid username or password.")
     return render_template("login.html")
