@@ -1618,23 +1618,29 @@ def get_free_pro_teams():
 def get_roster_acquisition_types(team_id):
     """
     Returns a dict mapping each current roster member to how they were acquired.
-    Keys: player_id (int) for player slots, team_pick (str) for Team slot.
+    Keys: player_id (int) for player slots, ("team", pick_name) for Team slot.
     Values: 'draft' | 'waiver' | 'trade'
-    Waiver and trade acquisitions take precedence over the original draft entry.
-    """
-    conn = get_db()
 
-    # Players picked up via waiver claims (successful)
-    waiver_rows = conn.execute(
-        """
-        SELECT wc.player_id, wc.team_pick
-        FROM waiver_claims wc
-        WHERE wc.claiming_team_id = ? AND wc.status = 'successful'
-        """,
-        (team_id,),
-    ).fetchall()
-    waiver_player_ids = {r["player_id"] for r in waiver_rows if r["player_id"]}
-    waiver_team_picks = {r["team_pick"] for r in waiver_rows if r["team_pick"]}
+    Priority: trade > draft_state check > waiver_claims > default 'waiver'
+    draft_state.json is the ground truth for original picks — anyone currently
+    on a roster who was not in those picks for this team was picked up post-draft.
+    """
+    import json, os
+
+    # Load original draft picks from draft_state.json
+    originally_drafted_names = set()  # player names originally drafted by this team
+    draft_state_path = os.path.join(os.path.dirname(__file__), "draft_state.json")
+    if os.path.exists(draft_state_path):
+        try:
+            with open(draft_state_path) as f:
+                ds = json.load(f)
+            for p in ds.get("picks", []):
+                if p.get("team_id") == team_id:
+                    originally_drafted_names.add(p["player"])
+        except Exception:
+            pass
+
+    conn = get_db()
 
     # Players received via completed trades
     trade_rows = conn.execute(
@@ -1654,26 +1660,26 @@ def get_roster_acquisition_types(team_id):
     trade_player_ids = {r["player_id"] for r in trade_rows if r["player_id"]}
     trade_team_picks = {r["team_pick"] for r in trade_rows if r["team_pick"]}
 
-    # Fetch current roster
     roster = get_roster(team_id)
     result = {}
     for row in roster:
-        pid  = row["player_id"]
-        pick = row["team_pick"]
+        pid   = row["player_id"]
+        pname = row["player_name"]
+        pick  = row["team_pick"]
         if pid:
             if pid in trade_player_ids:
                 result[pid] = "trade"
-            elif pid in waiver_player_ids:
-                result[pid] = "waiver"
-            else:
+            elif pname in originally_drafted_names:
                 result[pid] = "draft"
+            else:
+                result[pid] = "waiver"
         if pick:
             if pick in trade_team_picks:
                 result[("team", pick)] = "trade"
-            elif pick in waiver_team_picks:
-                result[("team", pick)] = "waiver"
-            else:
+            elif pick in originally_drafted_names:
                 result[("team", pick)] = "draft"
+            else:
+                result[("team", pick)] = "waiver"
     return result
 
 
