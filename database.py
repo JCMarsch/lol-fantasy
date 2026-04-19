@@ -1479,7 +1479,7 @@ def is_player_on_active_waiver(player_id):
 # ── Waiver Claims ─────────────────────────────────────────────────────────────
 
 def insert_waiver_claim(player_id, claiming_team_id, target_slot, drop_player_id, submitted_at,
-                        team_pick=None, drop_team_pick=None):
+                        team_pick=None, drop_team_pick=None, status='pending'):
     conn = get_db()
     try:
         conn.execute(
@@ -1487,10 +1487,10 @@ def insert_waiver_claim(player_id, claiming_team_id, target_slot, drop_player_id
             INSERT INTO waiver_claims
                 (player_id, team_pick, claiming_team_id, target_slot, drop_player_id,
                  drop_team_pick, submitted_at, status)
-            VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (player_id, team_pick, claiming_team_id, target_slot, drop_player_id,
-             drop_team_pick, submitted_at),
+             drop_team_pick, submitted_at, status),
         )
         conn.commit()
     finally:

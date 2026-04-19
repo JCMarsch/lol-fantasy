@@ -176,6 +176,14 @@ def pickup_free_agent(player_id, claiming_team_id, target_slot, drop_player_id=N
                 return False, "Your roster is full — you must select a player to drop."
 
     db.set_roster_slot_player(claiming_team_id, target_slot, player_id)
+    db.insert_waiver_claim(
+        player_id=player_id,
+        claiming_team_id=claiming_team_id,
+        target_slot=target_slot,
+        drop_player_id=drop_player_id or None,
+        submitted_at=_now_utc().isoformat(),
+        status='successful',
+    )
     return True, None
 
 
@@ -247,6 +255,16 @@ def pickup_free_team(team_pick, claiming_team_id, drop_existing=False):
             return False, err
 
     db.set_roster_slot_team_pick(claiming_team_id, team_pick)
+    db.insert_waiver_claim(
+        player_id=None,
+        claiming_team_id=claiming_team_id,
+        target_slot='Team',
+        drop_player_id=None,
+        submitted_at=_now_utc().isoformat(),
+        team_pick=team_pick,
+        drop_team_pick=current if drop_existing else None,
+        status='successful',
+    )
     return True, None
 
 
