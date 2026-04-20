@@ -161,11 +161,10 @@ def players():
                     "vs_opp": (user or {}).get("pred_weight_vs_opp", 0.2)}
     try:
         lck_standings_p = db.get_pro_standings("98767991299243165")
-        standings_map_p = {r["team_name"]: {"wins": r.get("wins", 0), "losses": r.get("losses", 0)}
+        standings_map_p = {r["team_name"]: {"wins": r["wins"] or 0, "losses": r["losses"] or 0}
                            for r in (lck_standings_p or [])}
-        cur_week_series_p = lolesports_mod.get_series_states_for_week(week_start_p, week_end_p)
-        cur_week_series_p = [s._asdict() if hasattr(s, "_asdict") else dict(s)
-                             for s in (cur_week_series_p or [])]
+        series_list_p, _ = lolesports_mod.get_series_states_for_week(week_start_p, week_end_p)
+        cur_week_series_p = [dict(vars(s)) for s in series_list_p]
     except Exception:
         standings_map_p, cur_week_series_p = {}, []
     all_form_p = {name: dict(row) for name, row in db.get_all_player_form().items()}
@@ -254,11 +253,10 @@ def team_detail(team_name):
                     "vs_opp": (user or {}).get("pred_weight_vs_opp", 0.2)}
     try:
         lck_standings = db.get_pro_standings("98767991299243165")  # LCK league ID
-        standings_map = {r["team_name"]: {"wins": r.get("wins", 0), "losses": r.get("losses", 0)}
+        standings_map = {r["team_name"]: {"wins": r["wins"] or 0, "losses": r["losses"] or 0}
                          for r in (lck_standings or [])}
-        cur_week_series = lolesports_mod.get_series_states_for_week(week_start, week_end)
-        cur_week_series = [s._asdict() if hasattr(s, "_asdict") else dict(s)
-                           for s in (cur_week_series or [])]
+        series_list, _ = lolesports_mod.get_series_states_for_week(week_start, week_end)
+        cur_week_series = [dict(vars(s)) for s in series_list]
     except Exception:
         standings_map, cur_week_series = {}, []
 
@@ -391,15 +389,14 @@ def player_detail(player_name):
     user_weights = {"l3": (user or {}).get("pred_weight_l3", 0.5),
                     "avg": (user or {}).get("pred_weight_avg", 0.3),
                     "vs_opp": (user or {}).get("pred_weight_vs_opp", 0.2)}
-    pro_team = player.get("team_name") if player else None
+    pro_team = player["team_name"] if player else None
     week_start, week_end = _week_range()
     try:
         lck_standings = db.get_pro_standings("98767991299243165")
-        standings_map = {r["team_name"]: {"wins": r.get("wins", 0), "losses": r.get("losses", 0)}
+        standings_map = {r["team_name"]: {"wins": r["wins"] or 0, "losses": r["losses"] or 0}
                          for r in (lck_standings or [])}
-        cur_week_series = lolesports_mod.get_series_states_for_week(week_start, week_end)
-        cur_week_series = [s._asdict() if hasattr(s, "_asdict") else dict(s)
-                           for s in (cur_week_series or [])]
+        series_list, _ = lolesports_mod.get_series_states_for_week(week_start, week_end)
+        cur_week_series = [dict(vars(s)) for s in series_list]
     except Exception:
         standings_map, cur_week_series = {}, []
     projection = _player_projection(
@@ -914,11 +911,10 @@ def waiver_wire_page():
     week_start, week_end = _week_range()
     try:
         lck_standings = db.get_pro_standings("98767991299243165")
-        standings_map = {r["team_name"]: {"wins": r.get("wins", 0), "losses": r.get("losses", 0)}
+        standings_map = {r["team_name"]: {"wins": r["wins"] or 0, "losses": r["losses"] or 0}
                          for r in (lck_standings or [])}
-        cur_week_series = lolesports_mod.get_series_states_for_week(week_start, week_end)
-        cur_week_series = [s._asdict() if hasattr(s, "_asdict") else dict(s)
-                           for s in (cur_week_series or [])]
+        series_list, _ = lolesports_mod.get_series_states_for_week(week_start, week_end)
+        cur_week_series = [dict(vars(s)) for s in series_list]
     except Exception:
         standings_map, cur_week_series = {}, []
     user_weights = {"l3": (user or {}).get("pred_weight_l3", 0.5),
