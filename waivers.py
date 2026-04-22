@@ -389,7 +389,10 @@ def _try_execute_claim(claim, conn, now):
     ).fetchall()
     slot_to_player = {r["slot"]: r["player_id"] for r in roster_rows}
 
-    # Handle drop if requested
+    # Validate everything up front — if the claim can't succeed, we must not
+    # perform the drop, otherwise a failed claim silently strips the dropped
+    # player from the roster.
+    drop_slot = None
     if drop_player_id:
         drop_slot = next(
             (s for s, pid in slot_to_player.items() if pid == drop_player_id), None
@@ -397,12 +400,15 @@ def _try_execute_claim(claim, conn, now):
         if drop_slot is None:
             return False  # player already gone from this team
 
-        # Drop: null the slot
+    current_in_target = slot_to_player.get(target_slot)
+    if current_in_target is not None and current_in_target != drop_player_id:
+        return False  # target occupied by someone who isn't being dropped
+
+    if drop_player_id:
         conn.execute(
             "UPDATE draft_picks SET player_id = NULL, team_pick = NULL WHERE fantasy_team_id = ? AND slot = ?",
             (team_id, drop_slot),
         )
-        # Add dropped player to waivers
         _window = int(db.get_league_settings().get("waiver_window_hours", 24))
         expires = (now + timedelta(hours=_window)).isoformat()
         conn.execute(
@@ -412,13 +418,7 @@ def _try_execute_claim(claim, conn, now):
             """,
             (drop_player_id, team_id, now.isoformat(), expires),
         )
-        slot_to_player[drop_slot] = None
 
-    # Validate target slot is now empty
-    if slot_to_player.get(target_slot) is not None:
-        return False  # slot still occupied by someone other than the dropped player
-
-    # Place claimed player
     conn.execute(
         """
         INSERT INTO draft_picks (fantasy_team_id, slot, player_id) VALUES (?, ?, ?)
