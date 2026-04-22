@@ -37,7 +37,9 @@ def app_client(monkeypatch, tmp_path):
     monkeypatch.setenv("SECRET_KEY", "test-secret")
 
     # Drop any cached module state so reloads pick up the new DATABASE_PATH.
-    for mod_name in ("database", "scheduler", "app"):
+    # queued_moves and waivers also bind `database` at import time, so they
+    # must reload too — otherwise their writes go to a prior test's DB.
+    for mod_name in ("database", "scheduler", "queued_moves", "waivers", "app"):
         sys.modules.pop(mod_name, None)
 
     # Prevent the BackgroundScheduler from starting in-test.

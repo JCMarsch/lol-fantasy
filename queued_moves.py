@@ -75,12 +75,19 @@ def describe_move(move) -> str:
     return label_for(t)
 
 
-def process_queued_moves() -> int:
+def process_queued_moves(types=None) -> int:
     """
     Execute all pending queued moves in submission order.
     Called by the scheduler at Tuesday 23:59 UTC (just before Wed LCK games).
+
+    types: optional iterable of move_type strings — when set, only moves of
+    those types are executed (admin force-process uses this to drain queued
+    waiver claims before running waiver resolution, without triggering
+    unrelated lock-window moves like drops or free-agent pickups).
+
     Returns the number of successfully executed moves.
     """
+    allowed = set(types) if types is not None else None
     moves = db.get_all_pending_queued_moves()
     executed = 0
     now = datetime.now(timezone.utc).isoformat()
@@ -90,6 +97,9 @@ def process_queued_moves() -> int:
         team_id = move["fantasy_team_id"]
         payload = json.loads(move["payload"])
         t = move["move_type"]
+
+        if allowed is not None and t not in allowed:
+            continue
 
         try:
             ok, note = _execute(t, team_id, payload)
