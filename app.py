@@ -2617,6 +2617,11 @@ def playoffs():
 @admin_required
 def admin_process_waivers():
     force = request.form.get("force") == "1"
+    # Lock-window claims land in queued_moves, not waiver_claims. Force-process
+    # must materialise them first, otherwise process_waivers sees no claims and
+    # clears the waiver with no winner.
+    if force:
+        move_queue.process_queued_moves(types={"waiver_claim", "waiver_claim_team"})
     claimed = waiver_wire.process_waivers(force=force)
     label = "Force-processed" if force else "Processed"
     if claimed:
