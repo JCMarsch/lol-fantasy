@@ -35,17 +35,31 @@ start_scheduler(app)
 
 
 # ── Data Dragon champion icon helpers ────────────────────────────────────────
-# Fetch the latest patch version once at startup; fall back to a known 2026 version.
-_DDRAGON_VERSION = "26.6.1"
-try:
-    import requests as _req_dd
-    _dd = _req_dd.get(
-        "https://ddragon.leagueoflegends.com/api/versions.json", timeout=5
-    )
-    if _dd.ok:
-        _DDRAGON_VERSION = _dd.json()[0]
-except Exception:
-    pass
+_DDRAGON_FALLBACK = "26.6.1"
+_DDRAGON_VERSION: str | None = None
+
+
+def _get_ddragon_version() -> str:
+    """Return the current Data Dragon patch version, cached per process.
+
+    Fetched lazily on first call so a fresh gunicorn worker isn't blocked on
+    network during import; falls back to a known recent version on failure.
+    """
+    global _DDRAGON_VERSION
+    if _DDRAGON_VERSION is not None:
+        return _DDRAGON_VERSION
+    try:
+        import requests
+        r = requests.get(
+            "https://ddragon.leagueoflegends.com/api/versions.json", timeout=5
+        )
+        if r.ok:
+            _DDRAGON_VERSION = r.json()[0]
+            return _DDRAGON_VERSION
+    except Exception:
+        pass
+    _DDRAGON_VERSION = _DDRAGON_FALLBACK
+    return _DDRAGON_VERSION
 
 
 @app.context_processor
@@ -62,7 +76,7 @@ def inject_globals():
         "unread_notifications": count,
         "draft_complete": draft_complete,
         "team_logos": team_logos,
-        "ddragon_version": _DDRAGON_VERSION,
+        "ddragon_version": _get_ddragon_version(),
         "league_settings": league_settings,
     }
 
@@ -160,7 +174,7 @@ def players():
                     "avg": (user or {}).get("pred_weight_avg", 0.3),
                     "vs_opp": (user or {}).get("pred_weight_vs_opp", 0.2)}
     try:
-        lck_standings_p = db.get_pro_standings("98767991299243165")
+        lck_standings_p = db.get_pro_standings(lolesports_mod.LCK_LEAGUE_ID)
         standings_map_p = {r["team_name"]: {"wins": r["wins"] or 0, "losses": r["losses"] or 0}
                            for r in (lck_standings_p or [])}
         series_list_p, _ = lolesports_mod.get_series_states_for_week(week_start_p, week_end_p)
@@ -252,7 +266,7 @@ def team_detail(team_name):
                     "avg": (user or {}).get("pred_weight_avg", 0.3),
                     "vs_opp": (user or {}).get("pred_weight_vs_opp", 0.2)}
     try:
-        lck_standings = db.get_pro_standings("98767991299243165")  # LCK league ID
+        lck_standings = db.get_pro_standings(lolesports_mod.LCK_LEAGUE_ID)
         standings_map = {r["team_name"]: {"wins": r["wins"] or 0, "losses": r["losses"] or 0}
                          for r in (lck_standings or [])}
         series_list, _ = lolesports_mod.get_series_states_for_week(week_start, week_end)
@@ -392,7 +406,7 @@ def player_detail(player_name):
     pro_team = player["team_name"] if player else None
     week_start, week_end = _week_range()
     try:
-        lck_standings = db.get_pro_standings("98767991299243165")
+        lck_standings = db.get_pro_standings(lolesports_mod.LCK_LEAGUE_ID)
         standings_map = {r["team_name"]: {"wins": r["wins"] or 0, "losses": r["losses"] or 0}
                          for r in (lck_standings or [])}
         series_list, _ = lolesports_mod.get_series_states_for_week(week_start, week_end)
@@ -527,8 +541,7 @@ def draft():
                                pick_numbers=pick_numbers)
 
     # Enforce: only the team on the clock (or admin) can see the pick form
-    user     = get_current_user()
-    can_pick = (user and (user["is_admin"] or user["fantasy_team_id"] == current_team_id))
+    can_pick = is_team_owner(current_team_id)
 
     drafted_player_ids = set(db.get_all_drafted_player_ids())
     drafted_team_names = set(db.get_drafted_team_picks())
@@ -599,8 +612,7 @@ def draft_pick():
     pick_num, current_team_id = draft_manager.current_pick_info(state)
 
     # Only the team on the clock (or admin) may submit
-    user = get_current_user()
-    if not user or (not user["is_admin"] and user["fantasy_team_id"] != current_team_id):
+    if not is_team_owner(current_team_id):
         flash("It's not your turn!")
         return redirect(url_for("draft"))
 
@@ -781,13 +793,7 @@ def draft_autopick():
         elapsed  = (datetime.now(timezone.utc) - started).total_seconds()
         timer_expired = elapsed >= timer_secs
 
-    user = get_current_user()
-    can  = user and (
-        user["is_admin"]
-        or user["fantasy_team_id"] == current_team_id
-        or timer_expired
-    )
-    if not can:
+    if not (is_team_owner(current_team_id) or timer_expired):
         flash("It's not your turn.")
         return redirect(url_for("draft"))
 
@@ -910,7 +916,7 @@ def waiver_wire_page():
     # Projections for available players
     week_start, week_end = _week_range()
     try:
-        lck_standings = db.get_pro_standings("98767991299243165")
+        lck_standings = db.get_pro_standings(lolesports_mod.LCK_LEAGUE_ID)
         standings_map = {r["team_name"]: {"wins": r["wins"] or 0, "losses": r["losses"] or 0}
                          for r in (lck_standings or [])}
         series_list, _ = lolesports_mod.get_series_states_for_week(week_start, week_end)
@@ -1742,7 +1748,12 @@ def _build_debrief(matchup, home_scores, away_scores, all_form, week_num, games_
             roster = db.get_roster(team_id)
             pid  = next((r["player_id"] for r in roster if r["player_name"] == p["player_name"]), None)
             pick = next((r["team_pick"] for r in roster if r["team_pick"] == p["player_name"]), None)
-            key = pid if pid else (("team", pick) if pick else None)
+            if pid:
+                key = pid
+            elif pick:
+                key = ("team", pick)
+            else:
+                key = None
             atype = acq.get(key, "draft")
             totals[atype] = round(totals[atype] + p["pts"], 2)
             counts[atype] += 1
@@ -2276,7 +2287,12 @@ def draft_recap():
         p_row = conn.execute(
             "SELECT role FROM players WHERE player_name = ?", (player_name,)
         ).fetchone()
-        role = p_row["role"] if p_row else ("Team" if slot == "Team" else slot)
+        if p_row:
+            role = p_row["role"]
+        elif slot == "Team":
+            role = "Team"
+        else:
+            role = slot
 
         picks.append({
             "pick_num":   pick_num + 1,
