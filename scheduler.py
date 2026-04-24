@@ -69,12 +69,17 @@ def midnight_waiver_job(app):
             logger.info("Waiver processing: no claims to process.")
 
 
-def tuesday_queued_moves_job(app):
-    """Execute all lock-window queued moves at Tuesday 23:59 UTC, just before Wed LCK games."""
+def unlock_queued_moves_job(app):
+    """Execute lock-window queued moves at roster unlock (Sun 22:00 UTC).
+
+    Runs right as the lock ends so queued waiver claims land in waiver_claims
+    in time for the midnight waiver processor a couple hours later, and
+    queued drops land before the Wed game window.
+    """
     with app.app_context():
         from datetime import datetime, timezone
         now_dow = datetime.now(timezone.utc).weekday()
-        if now_dow != 1:   # 1 = Tuesday — safety guard
+        if now_dow != 6:   # 6 = Sunday — safety guard
             return
         executed = move_queue.process_queued_moves()
         logger.info("Queued moves processed: %d executed.", executed)
@@ -154,11 +159,11 @@ def start_scheduler(app):
         replace_existing=True,
     )
     _scheduler.add_job(
-        tuesday_queued_moves_job,
+        unlock_queued_moves_job,
         trigger="cron",
-        day_of_week="tue",
-        hour=23,
-        minute=59,
+        day_of_week="sun",
+        hour=22,
+        minute=0,
         args=[app],
         id="queued_moves",
         replace_existing=True,
@@ -186,7 +191,7 @@ def start_scheduler(app):
     _scheduler.start()
     logger.info(
         "Scheduler started — fetch 14:00/20:00/23:00, waivers 00:00, "
-        "queued moves Tue 23:59, finalise Sun 23:59, power rankings Wed 00:30, "
+        "queued moves Sun 22:00, finalise Sun 23:59, power rankings Wed 00:30, "
         "LCK schedule refresh 13:00/19:00/22:00 (all UTC)."
     )
     return _scheduler

@@ -62,7 +62,7 @@ No linter configured.
 - **Routes in `app.py`** are grouped by feature: auth, standings, draft, waivers, trades, matchups, admin. All protected routes use `@login_required` or `@admin_required`.
 - **Database migrations** are inline `ALTER TABLE` in `init_db()` — check `PRAGMA table_info` then add columns if missing.
 - **Scoring is customizable** via `league_settings` table (admin panel at `/admin/league-settings`). Default: kills×3, deaths×-1, assists×1.5, CS/10×0.5, win×2 for players; wins×5, baron×1, dragon×1, clean sweep×3, perfect game×5 for team slot.
-- **Lock window** (Tue 22:00–Sun 22:00 UTC): roster moves are queued in `queued_moves` table, executed Tue 23:59 UTC by scheduler (just before Wed LCK games).
+- **Lock window** (Tue 22:00–Sun 22:00 UTC): roster moves are queued in `queued_moves` table, executed Sun 22:00 UTC at roster unlock — queued waiver claims land in `waiver_claims` before the next midnight waiver pass.
 - **Waiver priority**: worst-standing team gets first claim. After a successful claim, team drops to bottom of priority list.
 - **Oracle's Elixir ingestion**: CSV has no opponent column — `fetcher.py` derives opponents by building a `gameid → {team1, team2}` map from team rows.
 - **Champion icons**: `_champ_key()` in `app.py` maps champion names to Riot Data Dragon filenames, handling aliases (e.g., "Wukong" → "MonkeyKing").
@@ -74,7 +74,7 @@ No linter configured.
 | Daily fetch | 14:00, 20:00, 23:00 UTC | Ingest OE CSV, recalculate scores, process trades |
 | Waiver processing | 00:00 UTC | Process pending claims by priority |
 | Week finalization | Sun 23:59 UTC | Lock matchup scores, determine winners |
-| Queued moves | Tue 23:59 UTC | Execute lock-window roster moves (just before Wed LCK games) |
+| Queued moves | Sun 22:00 UTC | Execute lock-window roster moves at roster unlock |
 | Power rankings | Wed 00:30 UTC | Calculate rankings |
 
 ## Deployment
