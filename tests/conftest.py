@@ -56,6 +56,11 @@ def app_client(monkeypatch, tmp_path):
             sys.modules.pop(mod_name, None)
     for mod_name in ("scheduler", "queued_moves", "waivers", "draft", "debrief", "recap", "app"):
         sys.modules.pop(mod_name, None)
+    # Blueprints also bind `database as db` at import time — pop them too so
+    # they rebind to the fresh per-test DATABASE_PATH.
+    for mod_name in list(sys.modules):
+        if mod_name.startswith("blueprints"):
+            sys.modules.pop(mod_name, None)
 
     # Prevent the BackgroundScheduler from starting in-test.
     import scheduler

@@ -479,9 +479,9 @@
       {% endif %}
       <a href="{{ url_for('players') }}" class="{{ 'nav-active' if request.endpoint == 'players' else '' }}">Players</a>
       <a href="{{ url_for('waiver_wire_page') }}" class="{{ 'nav-active' if request.endpoint == 'waiver_wire_page' else '' }}">Waivers</a>
-      <a href="{{ url_for('trades_page') }}" class="{{ 'nav-active' if request.endpoint == 'trades_page' else '' }}">Trades</a>
-      <a href="{{ url_for('schedule') }}" class="{{ 'nav-active' if request.endpoint == 'schedule' else '' }}">Schedule</a>
-      <a href="{{ url_for('lck_results') }}" class="{{ 'nav-active' if request.endpoint in ('lck_results','lck_game_detail','lck_schedule','lck_standings') else '' }}">LCK</a>
+      <a href="{{ url_for('trades.trades_page') }}" class="{{ 'nav-active' if request.endpoint == 'trades.trades_page' else '' }}">Trades</a>
+      <a href="{{ url_for('account.schedule') }}" class="{{ 'nav-active' if request.endpoint == 'account.schedule' else '' }}">Schedule</a>
+      <a href="{{ url_for('lck.lck_results') }}" class="{{ 'nav-active' if request.endpoint in ('lck_results','lck_game_detail','lck_schedule','lck_standings') else '' }}">LCK</a>
       <a href="{{ url_for('power_rankings') }}" class="{{ 'nav-active' if request.endpoint == 'power_rankings' else '' }}">Rankings</a>
       {% if league_settings and league_settings.playoffs_enabled == '1' %}
       <a href="{{ url_for('playoffs') }}" class="nav-highlight {{ 'nav-active' if request.endpoint == 'playoffs' else '' }}">Playoffs</a>
@@ -504,10 +504,10 @@
     </div>
     <div class="nav-user">
       {% if session.get('username') %}
-        <a href="{{ url_for('notifications_page') }}" style="color:var(--muted);text-decoration:none;font-size:0.9rem;">
+        <a href="{{ url_for('account.notifications_page') }}" style="color:var(--muted);text-decoration:none;font-size:0.9rem;">
           🔔{% if unread_notifications > 0 %}<span class="notif-badge">{{ unread_notifications }}</span>{% endif %}
         </a>
-        <a href="{{ url_for('account') }}" style="color:var(--muted);text-decoration:none;">{{ session['username'] }}</a>
+        <a href="{{ url_for('account.account') }}" style="color:var(--muted);text-decoration:none;">{{ session['username'] }}</a>
         <form method="post" action="{{ url_for('auth.logout') }}" style="margin:0;">
           <button type="submit" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:0.82rem;padding:0;font-family:inherit;">Log out</button>
         </form>

@@ -24,11 +24,17 @@ from scheduler import start_scheduler, recalculate_scores_for_date
 from auth import login_required, admin_required, get_current_user, is_team_owner
 from scoring import calc_player_points, calculate_form, calculate_scores
 from helpers import SLOTS, _SLOT_RANK, _sort_roster, _champ_key, _week_range, is_roster_locked
+from blueprints.account import account_bp
 from blueprints.auth import auth_bp
+from blueprints.lck import lck_bp
+from blueprints.trades import trades_bp
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "change-me-before-sharing")
 app.register_blueprint(auth_bp)
+app.register_blueprint(account_bp)
+app.register_blueprint(lck_bp)
+app.register_blueprint(trades_bp)
 
 db.init_db()
 # Apply any saved scoring weight overrides from DB
@@ -1160,312 +1166,7 @@ def cancel_queued_move():
 
 # ── Trades ────────────────────────────────────────────────────────────────────
 
-@app.route("/trades")
-@login_required
-def trades_page():
-    all_trades = db.get_all_trades()
-    # Attach player lists to each trade for the summary view
-    trade_list = []
-    for t in all_trades:
-        players = db.get_trade_players(t["id"])
-        trade_list.append({"trade": t, "players": players})
-    tx_history = db.get_transaction_history(limit=40)
-    return render_template("trades.html", trade_list=trade_list, tx_history=tx_history)
-
-
-@app.route("/trades/offer", methods=["GET", "POST"])
-@login_required
-def trade_offer():
-    user = get_current_user()
-    if not user or not user["fantasy_team_id"]:
-        flash("You need a fantasy team to offer trades.")
-        return redirect(url_for("trades_page"))
-
-    my_team_id = user["fantasy_team_id"]
-    all_teams  = [t for t in db.get_all_fantasy_teams() if t["id"] != my_team_id]
-
-    if request.method == "GET":
-        target_team_id  = request.args.get("team_id")
-        target_roster   = []
-        target_team_pick = None
-        if target_team_id:
-            target_roster    = db.get_players_on_roster(int(target_team_id))
-            target_team_pick = db.get_roster_team_slot(int(target_team_id))
-        my_roster    = db.get_players_on_roster(my_team_id)
-        my_team_pick = db.get_roster_team_slot(my_team_id)
-        return render_template("trade_offer.html", all_teams=all_teams,
-                               my_roster=my_roster, target_roster=target_roster,
-                               my_team_pick=my_team_pick, target_team_pick=target_team_pick,
-                               selected_team_id=int(target_team_id) if target_team_id else None)
-
-    # POST — submit the offer
-    receiving_id         = int(request.form.get("receiving_team_id", 0))
-    offered_ids          = [int(x) for x in request.form.getlist("offered_ids")]
-    requested_ids        = [int(x) for x in request.form.getlist("requested_ids")]
-    offered_team_pick    = request.form.get("offered_team_pick", "").strip() or None
-    requested_team_pick  = request.form.get("requested_team_pick", "").strip() or None
-
-    ok, err = trade_engine.offer_trade(
-        my_team_id, receiving_id, offered_ids, requested_ids,
-        offered_team_pick=offered_team_pick,
-        requested_team_pick=requested_team_pick,
-    )
-    if ok:
-        flash("Trade offer sent!")
-        return redirect(url_for("trades_page"))
-    flash(err)
-    return redirect(url_for("trade_offer"))
-
-
-@app.route("/trades/<int:trade_id>")
-@login_required
-def trade_detail(trade_id):
-    trade   = db.get_trade_by_id(trade_id)
-    if not trade:
-        flash("Trade not found.")
-        return redirect(url_for("trades_page"))
-    players = db.get_trade_players(trade_id)
-    votes   = db.get_trade_votes(trade_id)
-    user    = get_current_user()
-    my_team_id   = user["fantasy_team_id"] if user else None
-    can_respond  = (my_team_id == trade["receiving_team_id"] and trade["status"] == "pending")
-    eligible_vote = (
-        my_team_id and
-        trade["status"] == "accepted" and
-        my_team_id not in (trade["offering_team_id"], trade["receiving_team_id"]) and
-        not db.has_voted(trade_id, my_team_id)
-    )
-    veto_count    = sum(1 for v in votes if v["vote"] == "veto")
-    return render_template("trade_detail.html", trade=trade, players=players,
-                           votes=votes, can_respond=can_respond,
-                           eligible_vote=eligible_vote, veto_count=veto_count,
-                           veto_threshold=trade_engine.VETO_THRESHOLD,
-                           current_user_is_admin=bool(user and user["is_admin"]))
-
-
-@app.route("/trades/<int:trade_id>/respond", methods=["POST"])
-@login_required
-def trade_respond(trade_id):
-    user = get_current_user()
-    if not user or not user["fantasy_team_id"]:
-        flash("No team assigned.")
-        return redirect(url_for("trade_detail", trade_id=trade_id))
-    accept = request.form.get("action") == "accept"
-    ok, err = trade_engine.respond_to_trade(trade_id, user["fantasy_team_id"], accept)
-    flash("Trade accepted — veto window open for 24 hours." if (ok and accept)
-          else "Trade rejected." if ok else err)
-    return redirect(url_for("trade_detail", trade_id=trade_id))
-
-
-@app.route("/trades/<int:trade_id>/veto", methods=["POST"])
-@login_required
-def trade_veto(trade_id):
-    user = get_current_user()
-    if not user or not user["fantasy_team_id"]:
-        flash("No team assigned.")
-        return redirect(url_for("trade_detail", trade_id=trade_id))
-    vote = request.form.get("vote", "approve")
-    ok, err = trade_engine.cast_veto_vote(trade_id, user["fantasy_team_id"], vote)
-    flash(f"Vote cast: {vote}." if ok else err)
-    return redirect(url_for("trade_detail", trade_id=trade_id))
-
-
 # ── Notifications ──────────────────────────────────────────────────────────────
-
-@app.route("/account", methods=["GET", "POST"])
-@login_required
-def account():
-    user = get_current_user()
-    if request.method == "POST":
-        action = request.form.get("action")
-
-        if action == "username":
-            new_username = request.form.get("username", "").strip()
-            if not new_username:
-                flash("Username cannot be empty.")
-            elif new_username == user["username"]:
-                flash("That's already your username.")
-            else:
-                ok, err = db.update_username(user["id"], new_username)
-                if ok:
-                    session["username"] = new_username
-                    flash("Username updated.")
-                else:
-                    flash("Username already taken.")
-
-        elif action == "password":
-            current = request.form.get("current_password", "")
-            new_pw  = request.form.get("new_password", "")
-            confirm = request.form.get("confirm_password", "")
-            db_user = db.get_user_by_username(user["username"])
-            if not check_password_hash(db_user["password_hash"], current):
-                flash("Current password is incorrect.")
-            elif len(new_pw) < 6:
-                flash("New password must be at least 6 characters.")
-            elif new_pw != confirm:
-                flash("Passwords do not match.")
-            else:
-                db.update_password(user["id"], generate_password_hash(new_pw))
-                flash("Password updated.")
-
-        elif action == "team_name":
-            new_name = request.form.get("team_name", "").strip()
-            team_id  = user.get("fantasy_team_id")
-            if not team_id:
-                flash("No team assigned to your account.")
-            elif not new_name:
-                flash("Team name cannot be empty.")
-            else:
-                ok, err = db.update_team_name(team_id, new_name)
-                if ok:
-                    flash("Team name updated.")
-                else:
-                    flash("Could not update team name.")
-
-        elif action == "projection_weights":
-            try:
-                w_l3  = float(request.form.get("w_l3",  0.5))
-                w_avg = float(request.form.get("w_avg", 0.3))
-                w_opp = float(request.form.get("w_opp", 0.2))
-            except ValueError:
-                flash("Invalid weight values.")
-            else:
-                total = w_l3 + w_avg + w_opp
-                if total <= 0:
-                    flash("Weights must sum to a positive number.")
-                else:
-                    w_l3 = round(w_l3 / total, 4)
-                    w_avg = round(w_avg / total, 4)
-                    w_opp = round(1.0 - w_l3 - w_avg, 4)
-                    db.update_user_weights(user["id"], w_l3, w_avg, w_opp)
-                    session["pred_weight_l3"]     = w_l3
-                    session["pred_weight_avg"]    = w_avg
-                    session["pred_weight_vs_opp"] = w_opp
-                    flash("Prediction weights updated.")
-
-        return redirect(url_for("account"))
-
-    team = db.get_fantasy_team(user["fantasy_team_id"]) if user.get("fantasy_team_id") else None
-    return render_template("account.html", user=user, team=team)
-
-
-@app.route("/notifications")
-@login_required
-def notifications_page():
-    user = get_current_user()
-    if not user or not user["fantasy_team_id"]:
-        flash("No team assigned.")
-        return redirect(url_for("standings"))
-    items = db.get_notifications_for_team(user["fantasy_team_id"])
-    db.mark_all_read(user["fantasy_team_id"])
-    return render_template("notifications.html", notifications=items)
-
-
-# ── Schedule / Matchups ───────────────────────────────────────────────────────
-
-@app.route("/schedule")
-@login_required
-def schedule():
-    current_week  = matchup_engine.get_current_week_number()
-    grouped       = matchup_engine.get_schedule_grouped()
-    has_schedule  = db.has_schedule()
-    week_offset   = db.get_schedule_week_offset()   # ISO week of Week 1
-    return render_template("schedule.html", grouped=grouped,
-                           current_week=current_week, has_schedule=has_schedule,
-                           week_offset=week_offset)
-
-
-@app.route("/lck")
-@login_required
-def lck_results():
-    from itertools import groupby
-    games = db.get_lck_games()
-    grouped = []
-    for date_key, date_games in groupby(games, key=lambda r: r["date"]):
-        grouped.append((date_key, list(date_games)))
-    return render_template("lck_results.html", grouped=grouped)
-
-
-@app.route("/lck/schedule")
-@login_required
-def lck_schedule():
-    from itertools import groupby
-
-    upcoming = db.get_upcoming_pro_schedule(lolesports_mod.LCK_LEAGUE_ID, limit=30)
-    recent   = db.get_recent_pro_schedule(lolesports_mod.LCK_LEAGUE_ID, limit=10)
-
-    def _day(row):
-        # start_time is ISO8601 (e.g. "2026-04-17T08:00:00Z") — first 10 chars = YYYY-MM-DD
-        return (row["start_time"] or "")[:10]
-    upcoming_grouped = [(day, list(items)) for day, items in groupby(upcoming, key=_day)]
-
-    last_refreshed = db.get_pro_schedule_last_refresh()
-    return render_template(
-        "lck_schedule.html",
-        upcoming_grouped=upcoming_grouped,
-        recent=recent,
-        last_refreshed=(last_refreshed[:16].replace("T", " ") if last_refreshed else None),
-    )
-
-
-@app.route("/lck/standings")
-@login_required
-def lck_standings():
-    standings = db.get_pro_standings(lolesports_mod.LCK_LEAGUE_ID)
-    stage_name = standings[0]["stage_name"] if standings else None
-    last_refreshed = standings[0]["last_refreshed"] if standings else None
-    return render_template(
-        "lck_standings.html",
-        standings=standings,
-        stage_name=stage_name,
-        last_refreshed=(last_refreshed[:16].replace("T", " ") if last_refreshed else None),
-    )
-
-
-@app.route("/lck/game/<path:base_game_id>")
-@login_required
-def lck_game_detail(base_game_id):
-    from scoring import calc_player_points
-    ROLE_ORDER = ["Top", "Jungle", "Mid", "ADC", "Support"]
-    rows = db.get_lck_game_detail(base_game_id)
-    if not rows:
-        flash("Game not found.")
-        return redirect(url_for("lck_results"))
-
-    # Derive the two team names from the rows themselves
-    teams = sorted({r["team_name"] for r in rows})
-    team_a = teams[0] if len(teams) > 0 else ""
-    team_b = teams[1] if len(teams) > 1 else ""
-
-    team_a_map = {}
-    team_b_map = {}
-    for r in rows:
-        role = r["role"] or "Unknown"
-        pts  = calc_player_points(r["kills"], r["deaths"], r["assists"], r["cs"], r["win"])
-        entry = dict(r) | {"pts": pts}
-        if r["team_name"] == team_a:
-            team_a_map[role] = entry
-        else:
-            team_b_map[role] = entry
-
-    lanes = [
-        {"role": role, "a": team_a_map.get(role), "b": team_b_map.get(role)}
-        for role in ROLE_ORDER
-    ]
-    team_a_win = bool(team_a_map) and any(
-        entry.get("win") for entry in team_a_map.values()
-    )
-    # find game date from rows
-    game_date = rows[0]["date"] if rows else ""
-    game_num  = rows[0]["series_game_number"] if rows else 1
-    return render_template(
-        "lck_game_detail.html",
-        game_date=game_date, game_num=game_num,
-        team_a=team_a, team_b=team_b,
-        team_a_win=team_a_win,
-        lanes=lanes,
-        base_game_id=base_game_id,
-    )
 
 
 _DEFAULT_WEIGHTS = {"l3": 0.5, "avg": 0.3, "vs_opp": 0.2}
@@ -1594,7 +1295,7 @@ def matchup_detail(matchup_id):
     matchup = db.get_matchup_by_id(matchup_id)
     if not matchup:
         flash("Matchup not found.")
-        return redirect(url_for("schedule"))
+        return redirect(url_for("account.schedule"))
 
     week_num   = matchup["week_number"]
     year       = date.today().year
@@ -1688,17 +1389,17 @@ def current_matchup():
     my_team_id = session.get("fantasy_team_id")
     if not my_team_id:
         flash("No fantasy team assigned.")
-        return redirect(url_for("schedule"))
+        return redirect(url_for("account.schedule"))
     week_num = _current_week_number()
     if week_num is None:
         flash("No active matchup week found.")
-        return redirect(url_for("schedule"))
+        return redirect(url_for("account.schedule"))
     matchups = db.get_matchups_for_week(week_num)
     for m in matchups:
         if m["home_team_id"] == my_team_id or m["away_team_id"] == my_team_id:
             return redirect(url_for("matchup_detail", matchup_id=m["id"]))
     flash("No matchup found for the current week.")
-    return redirect(url_for("schedule"))
+    return redirect(url_for("account.schedule"))
 
 
 @app.route("/power-rankings")
@@ -2102,7 +1803,7 @@ def admin_generate_schedule():
     starting_week = int(raw_week) if raw_week else matchup_engine.get_current_week_number()
     count = matchup_engine.generate_schedule(starting_week)
     flash(f"Schedule generated — {count} matchups created starting week {starting_week}.")
-    return redirect(url_for("schedule"))
+    return redirect(url_for("account.schedule"))
 
 
 @app.route("/admin/finalize-week", methods=["POST"])
@@ -2175,7 +1876,7 @@ def admin_init_waiver_priority():
 def admin_force_trade(trade_id):
     ok, err = trade_engine.admin_force_complete(trade_id)
     flash("Trade force-completed." if ok else err)
-    return redirect(url_for("trade_detail", trade_id=trade_id))
+    return redirect(url_for("trades.trade_detail", trade_id=trade_id))
 
 
 @app.route("/admin/recalculate", methods=["POST"])
