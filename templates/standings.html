@@ -45,7 +45,7 @@
             <span class="team-init" style="background:hsl({{ (row.id * 47) % 360 }},30%,22%);">
               {{ row.team_name[0]|upper }}
             </span>
-            <a href="{{ url_for('team_detail', team_name=row.team_name) }}" style="color:inherit;text-decoration:none;font-weight:500;">{{ row.team_name }}</a>
+            <a href="{{ url_for('views.team_detail', team_name=row.team_name) }}" style="color:inherit;text-decoration:none;font-weight:500;">{{ row.team_name }}</a>
           </div>
         </td>
         <td class="mobile-hide" style="color:var(--muted);">{{ row.owner_name }}</td>

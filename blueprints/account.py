@@ -96,7 +96,7 @@ def notifications_page():
     user = get_current_user()
     if not user or not user["fantasy_team_id"]:
         flash("No team assigned.")
-        return redirect(url_for("standings"))
+        return redirect(url_for("views.standings"))
     items = db.get_notifications_for_team(user["fantasy_team_id"])
     db.mark_all_read(user["fantasy_team_id"])
     return render_template("notifications.html", notifications=items)

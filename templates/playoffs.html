@@ -125,7 +125,7 @@
           {# Home team row #}
           <div class="bracket-team{% if m.status == 'completed' %}{% if m.winner_team_id == m.home_team_id %} winner{% else %} loser{% endif %}{% endif %}">
             {% if m.home_team_name %}
-            <a href="{{ url_for('team_detail', team_name=m.home_team_name) }}"
+            <a href="{{ url_for('views.team_detail', team_name=m.home_team_name) }}"
                class="bracket-team-name" style="color:inherit;text-decoration:none;">
               {{ m.home_team_name }}
               {% if m.winner_team_id == m.home_team_id %}<span style="color:var(--gold);margin-left:3px;">★</span>{% endif %}
@@ -142,7 +142,7 @@
           {# Away team row #}
           <div class="bracket-team{% if m.status == 'completed' %}{% if m.winner_team_id == m.away_team_id %} winner{% else %} loser{% endif %}{% endif %}">
             {% if m.away_team_name %}
-            <a href="{{ url_for('team_detail', team_name=m.away_team_name) }}"
+            <a href="{{ url_for('views.team_detail', team_name=m.away_team_name) }}"
                class="bracket-team-name" style="color:inherit;text-decoration:none;">
               {{ m.away_team_name }}
               {% if m.winner_team_id == m.away_team_id %}<span style="color:var(--gold);margin-left:3px;">★</span>{% endif %}

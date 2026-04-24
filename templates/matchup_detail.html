@@ -10,7 +10,7 @@
 {# Score header #}
 <div class="responsive-grid-3" style="margin-bottom:12px;">
   <div class="card" style="text-align:center;padding:16px;">
-    <a href="{{ url_for('team_detail', team_name=matchup.home_team_name) }}" style="color:#c8d6e5;text-decoration:none;">
+    <a href="{{ url_for('views.team_detail', team_name=matchup.home_team_name) }}" style="color:#c8d6e5;text-decoration:none;">
       <div style="font-size:1rem;color:#8bacc8;margin-bottom:6px;">{{ matchup.home_team_name }}</div>
       <div style="font-size:2.5rem;font-weight:700;color:
         {% if matchup.status == 'completed' %}
@@ -24,7 +24,7 @@
   </div>
   <div style="text-align:center;color:#555;font-size:1.2rem;font-weight:700;">VS</div>
   <div class="card" style="text-align:center;padding:16px;">
-    <a href="{{ url_for('team_detail', team_name=matchup.away_team_name) }}" style="color:#c8d6e5;text-decoration:none;">
+    <a href="{{ url_for('views.team_detail', team_name=matchup.away_team_name) }}" style="color:#c8d6e5;text-decoration:none;">
       <div style="font-size:1rem;color:#8bacc8;margin-bottom:6px;">{{ matchup.away_team_name }}</div>
       <div style="font-size:2.5rem;font-weight:700;color:
         {% if matchup.status == 'completed' %}
@@ -153,7 +153,7 @@
       {% if debrief.mvp %}
       <div style="background:var(--bg);border:1px solid var(--border);border-top:2px solid var(--gold);border-radius:6px;padding:12px;">
         <div style="font-size:0.65rem;font-weight:600;letter-spacing:0.8px;text-transform:uppercase;color:var(--gold);margin-bottom:5px;">MVP</div>
-        <div style="font-weight:700;font-size:0.9rem;"><a href="{{ url_for('player_detail', player_name=debrief.mvp.player_name) }}" style="color:var(--text);text-decoration:none;">{{ debrief.mvp.player_name }}</a></div>
+        <div style="font-weight:700;font-size:0.9rem;"><a href="{{ url_for('views.player_detail', player_name=debrief.mvp.player_name) }}" style="color:var(--text);text-decoration:none;">{{ debrief.mvp.player_name }}</a></div>
         <div style="color:var(--muted);font-size:0.75rem;">{{ debrief.mvp.team_name }}</div>
         <div style="font-size:1.25rem;font-weight:700;color:var(--gold);margin-top:4px;">{{ '%.1f'|format(debrief.mvp.pts) }} pts</div>
         {% if debrief.mvp.delta is not none %}<div style="font-size:0.72rem;color:{% if debrief.mvp.delta >= 0 %}var(--green){% else %}var(--red){% endif %};">{{ '+' if debrief.mvp.delta >= 0 }}{{ '%.1f'|format(debrief.mvp.delta) }} vs avg</div>{% endif %}
@@ -162,7 +162,7 @@
       {% if debrief.overperformer and debrief.overperformer.delta is not none %}
       <div style="background:var(--bg);border:1px solid var(--border);border-top:2px solid var(--green);border-radius:6px;padding:12px;">
         <div style="font-size:0.65rem;font-weight:600;letter-spacing:0.8px;text-transform:uppercase;color:var(--green);margin-bottom:5px;">Overperformer</div>
-        <div style="font-weight:700;font-size:0.9rem;"><a href="{{ url_for('player_detail', player_name=debrief.overperformer.player_name) }}" style="color:var(--text);text-decoration:none;">{{ debrief.overperformer.player_name }}</a></div>
+        <div style="font-weight:700;font-size:0.9rem;"><a href="{{ url_for('views.player_detail', player_name=debrief.overperformer.player_name) }}" style="color:var(--text);text-decoration:none;">{{ debrief.overperformer.player_name }}</a></div>
         <div style="color:var(--muted);font-size:0.75rem;">{{ debrief.overperformer.team_name }}</div>
         <div style="font-size:1.25rem;font-weight:700;color:var(--green);margin-top:4px;">+{{ '%.1f'|format(debrief.overperformer.delta) }} vs exp</div>
         <div style="font-size:0.72rem;color:var(--muted);">{{ '%.1f'|format(debrief.overperformer.pts) }} pts (exp {{ '%.1f'|format(debrief.overperformer.expected) }})</div>
@@ -171,7 +171,7 @@
       {% if debrief.underperformer and debrief.underperformer.delta is not none %}
       <div style="background:var(--bg);border:1px solid var(--border);border-top:2px solid var(--red);border-radius:6px;padding:12px;">
         <div style="font-size:0.65rem;font-weight:600;letter-spacing:0.8px;text-transform:uppercase;color:var(--red);margin-bottom:5px;">Underperformer</div>
-        <div style="font-weight:700;font-size:0.9rem;"><a href="{{ url_for('player_detail', player_name=debrief.underperformer.player_name) }}" style="color:var(--text);text-decoration:none;">{{ debrief.underperformer.player_name }}</a></div>
+        <div style="font-weight:700;font-size:0.9rem;"><a href="{{ url_for('views.player_detail', player_name=debrief.underperformer.player_name) }}" style="color:var(--text);text-decoration:none;">{{ debrief.underperformer.player_name }}</a></div>
         <div style="color:var(--muted);font-size:0.75rem;">{{ debrief.underperformer.team_name }}</div>
         <div style="font-size:1.25rem;font-weight:700;color:var(--red);margin-top:4px;">{{ '%.1f'|format(debrief.underperformer.delta) }} vs exp</div>
         <div style="font-size:0.72rem;color:var(--muted);">{{ '%.1f'|format(debrief.underperformer.pts) }} pts (exp {{ '%.1f'|format(debrief.underperformer.expected) }})</div>

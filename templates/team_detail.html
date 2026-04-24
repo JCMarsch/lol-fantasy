@@ -58,7 +58,7 @@
       {% set r = h.record %}
       <tr>
         <td>
-          <a href="{{ url_for('team_detail', team_name=h.opponent.team_name) }}"
+          <a href="{{ url_for('views.team_detail', team_name=h.opponent.team_name) }}"
              style="color:inherit;text-decoration:none;">{{ h.opponent.team_name }}</a>
         </td>
         <td style="text-align:center;color:var(--green);font-weight:600;">{{ r.wins_a }}</td>
@@ -104,7 +104,7 @@
           {% if pick %}
             {% if row.slot != 'Team' %}
             <div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-              <a href="{{ url_for('player_detail', player_name=pick) }}" style="color:var(--text);text-decoration:none;">{{ pick }}</a>
+              <a href="{{ url_for('views.player_detail', player_name=pick) }}" style="color:var(--text);text-decoration:none;">{{ pick }}</a>
               {% set rf = all_form.get(pick) %}
               {% if rf %}
                 {% if rf.form_indicator == 'up' %}<span class="form-up">↑</span>
@@ -118,7 +118,7 @@
             </div>
             {% else %}
             <div style="font-weight:600;">
-              <a href="{{ url_for('pro_team_detail', team_name=pick) }}" style="color:var(--text);text-decoration:none;">{{ pick }}</a>
+              <a href="{{ url_for('views.pro_team_detail', team_name=pick) }}" style="color:var(--text);text-decoration:none;">{{ pick }}</a>
             </div>
             <div style="font-size:0.75rem;color:var(--muted);margin-top:1px;">
               {{ games_this_week.get(pick, 0) }}g this wk
@@ -211,9 +211,9 @@
         <td>
           {% if pick %}
             {% if row.slot != 'Team' %}
-            <a href="{{ url_for('player_detail', player_name=pick) }}" style="color:var(--text);text-decoration:none;">{{ pick }}</a>
+            <a href="{{ url_for('views.player_detail', player_name=pick) }}" style="color:var(--text);text-decoration:none;">{{ pick }}</a>
             {% else %}
-            <a href="{{ url_for('pro_team_detail', team_name=pick) }}" style="color:var(--text);text-decoration:none;">{{ pick }}</a>
+            <a href="{{ url_for('views.pro_team_detail', team_name=pick) }}" style="color:var(--text);text-decoration:none;">{{ pick }}</a>
             {% endif %}
           {% else %}—{% endif %}
         </td>

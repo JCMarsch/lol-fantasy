@@ -472,23 +472,23 @@
     <button class="nav-toggle" onclick="this.closest('header').querySelector('.nav-wrap').classList.toggle('nav-open')" aria-label="Toggle navigation">☰</button>
     <div class="nav-wrap">
     <nav>
-      <a href="{{ url_for('standings') }}" class="{{ 'nav-active' if request.endpoint == 'standings' else '' }}">Standings</a>
+      <a href="{{ url_for('views.standings') }}" class="{{ 'nav-active' if request.endpoint == 'views.standings' else '' }}">Standings</a>
       {% if session.get('fantasy_team_id') %}
-      <a href="{{ url_for('my_team') }}" class="nav-highlight {{ 'nav-active' if request.endpoint == 'my_team' else '' }}">My Team</a>
-      <a href="{{ url_for('current_matchup') }}" class="{{ 'nav-active' if request.endpoint == 'current_matchup' else '' }}">My Matchup</a>
+      <a href="{{ url_for('views.my_team') }}" class="nav-highlight {{ 'nav-active' if request.endpoint == 'views.my_team' else '' }}">My Team</a>
+      <a href="{{ url_for('views.current_matchup') }}" class="{{ 'nav-active' if request.endpoint == 'views.current_matchup' else '' }}">My Matchup</a>
       {% endif %}
-      <a href="{{ url_for('players') }}" class="{{ 'nav-active' if request.endpoint == 'players' else '' }}">Players</a>
+      <a href="{{ url_for('views.players') }}" class="{{ 'nav-active' if request.endpoint == 'views.players' else '' }}">Players</a>
       <a href="{{ url_for('waivers.waiver_wire_page') }}" class="{{ 'nav-active' if request.endpoint == 'waivers.waiver_wire_page' else '' }}">Waivers</a>
       <a href="{{ url_for('trades.trades_page') }}" class="{{ 'nav-active' if request.endpoint == 'trades.trades_page' else '' }}">Trades</a>
       <a href="{{ url_for('account.schedule') }}" class="{{ 'nav-active' if request.endpoint == 'account.schedule' else '' }}">Schedule</a>
       <a href="{{ url_for('lck.lck_results') }}" class="{{ 'nav-active' if request.endpoint in ('lck_results','lck_game_detail','lck_schedule','lck_standings') else '' }}">LCK</a>
-      <a href="{{ url_for('power_rankings') }}" class="{{ 'nav-active' if request.endpoint == 'power_rankings' else '' }}">Rankings</a>
+      <a href="{{ url_for('views.power_rankings') }}" class="{{ 'nav-active' if request.endpoint == 'views.power_rankings' else '' }}">Rankings</a>
       {% if league_settings and league_settings.playoffs_enabled == '1' %}
-      <a href="{{ url_for('playoffs') }}" class="nav-highlight {{ 'nav-active' if request.endpoint == 'playoffs' else '' }}">Playoffs</a>
+      <a href="{{ url_for('views.playoffs') }}" class="nav-highlight {{ 'nav-active' if request.endpoint == 'views.playoffs' else '' }}">Playoffs</a>
       {% endif %}
-      <a href="{{ url_for('scores') }}" class="{{ 'nav-active' if request.endpoint == 'scores' else '' }}">Daily Scores</a>
+      <a href="{{ url_for('views.scores') }}" class="{{ 'nav-active' if request.endpoint == 'views.scores' else '' }}">Daily Scores</a>
       {% if draft_complete %}
-      <a href="{{ url_for('season_recap') }}" class="{{ 'nav-active' if request.endpoint == 'season_recap' else '' }}">Season Recap</a>
+      <a href="{{ url_for('views.season_recap') }}" class="{{ 'nav-active' if request.endpoint == 'views.season_recap' else '' }}">Season Recap</a>
       {% endif %}
       {% if not draft_complete or session.get('is_admin') %}
       <a href="{{ url_for('draft.draft') }}" class="{{ 'nav-active' if request.endpoint == 'draft.draft' else '' }}">{% if draft_complete %}Draft Board{% else %}Draft{% endif %}</a>

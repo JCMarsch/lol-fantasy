@@ -29,7 +29,7 @@
       <div style="background:var(--bg);border:1px solid var(--border);border-left:3px solid var(--green);
                   border-radius:6px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-          <a href="{{ url_for('player_detail', player_name=p.player_name) }}"
+          <a href="{{ url_for('views.player_detail', player_name=p.player_name) }}"
              style="color:var(--text);text-decoration:none;font-weight:600;font-size:0.88rem;
                     white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
             {{ p.player_name }}
@@ -59,7 +59,7 @@
       <div style="background:var(--bg);border:1px solid var(--border);border-left:3px solid var(--red);
                   border-radius:6px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-          <a href="{{ url_for('player_detail', player_name=p.player_name) }}"
+          <a href="{{ url_for('views.player_detail', player_name=p.player_name) }}"
              style="color:var(--text);text-decoration:none;font-weight:600;font-size:0.88rem;
                     white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
             {{ p.player_name }}
@@ -94,7 +94,7 @@
       {# Current player #}
       <div style="flex:1;min-width:120px;">
         <div style="font-size:0.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:2px;">Your player</div>
-        <a href="{{ url_for('player_detail', player_name=u.current_name) }}"
+        <a href="{{ url_for('views.player_detail', player_name=u.current_name) }}"
            style="color:var(--text);text-decoration:none;font-weight:600;font-size:0.88rem;">{{ u.current_name }}</a>
         <div style="font-size:0.75rem;color:var(--muted);">
           Avg <strong style="color:var(--text);">{{ '%.1f'|format(u.current_avg) }}</strong>
@@ -108,7 +108,7 @@
         <div style="font-size:0.72rem;color:var(--green);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:2px;">
           Available{% if u.on_waiver %} <span style="color:var(--blue);">(waiver)</span>{% endif %}
         </div>
-        <a href="{{ url_for('player_detail', player_name=u.upgrade_name) }}"
+        <a href="{{ url_for('views.player_detail', player_name=u.upgrade_name) }}"
            style="color:var(--text);text-decoration:none;font-weight:600;font-size:0.88rem;">{{ u.upgrade_name }}</a>
         <div style="font-size:0.75rem;color:var(--muted);">
           Avg <strong style="color:var(--text);">{{ '%.1f'|format(u.upgrade_avg) }}</strong>
@@ -305,7 +305,7 @@
         {# ── Player waiver row ── #}
         {% set wproj = waiver_projections.get(w.player_name) %}
         <td>
-          <a href="{{ url_for('player_detail', player_name=w.player_name) }}" style="color:inherit;text-decoration:none;">{{ w.player_name }}</a>
+          <a href="{{ url_for('views.player_detail', player_name=w.player_name) }}" style="color:inherit;text-decoration:none;">{{ w.player_name }}</a>
           {% set wf = all_form.get(w.player_name) %}
           {% if wf %}
             {% if wf.form_indicator == 'up' %}<span class="form-up">↑</span>
@@ -377,7 +377,7 @@
       {% set pts = player_pts.get(p.player_name) %}
       <tr>
         <td>
-          <a href="{{ url_for('player_detail', player_name=p.player_name) }}" style="color:inherit;text-decoration:none;">{{ p.player_name }}</a>
+          <a href="{{ url_for('views.player_detail', player_name=p.player_name) }}" style="color:inherit;text-decoration:none;">{{ p.player_name }}</a>
           {% set pf = all_form.get(p.player_name) %}
           {% if pf %}
             {% if pf.form_indicator == 'up' %}<span class="form-up">↑</span>

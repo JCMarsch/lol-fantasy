@@ -265,7 +265,7 @@ def draft_queue_page():
     team_id = user.get("fantasy_team_id")
     if not team_id:
         flash("You don't have a fantasy team assigned yet.")
-        return redirect(url_for("standings"))
+        return redirect(url_for("views.standings"))
 
     state       = draft_manager.load_state()
     draft_live  = state and not state.get("complete")
@@ -372,7 +372,7 @@ def draft_recap():
     state = draft_manager.load_state()
     if not state:
         flash("Draft has not taken place yet.")
-        return redirect(url_for("standings"))
+        return redirect(url_for("views.standings"))
 
     fantasy_teams = {ft["id"]: ft for ft in db.get_all_fantasy_teams()}
     n_teams       = len(state.get("team_order", [1]))
@@ -416,7 +416,7 @@ def draft_recap():
 
     if not picks:
         flash("No picks recorded yet.")
-        return redirect(url_for("standings"))
+        return redirect(url_for("views.standings"))
 
     all_pts    = [p["season_pts"] for p in picks if p["slot"] != "Team"]
     max_pts    = max(all_pts) if all_pts else 0

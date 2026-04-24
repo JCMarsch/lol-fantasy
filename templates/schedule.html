@@ -28,7 +28,7 @@
       <span class="team-init" style="background:hsl({{ (m.home_team_id * 47) % 360 }},30%,22%);">
         {{ m.home_team_name[0]|upper }}
       </span>
-      <a href="{{ url_for('team_detail', team_name=m.home_team_name) }}"
+      <a href="{{ url_for('views.team_detail', team_name=m.home_team_name) }}"
          style="color:{% if m.status == 'completed' and m.winner_team_id == m.home_team_id %}var(--green){% elif m.status == 'completed' %}var(--red){% else %}var(--text){% endif %};text-decoration:none;font-weight:500;">
         {{ m.home_team_name }}
       </a>
@@ -41,7 +41,7 @@
           <span class="{{ 'matchup-winner' if m.winner_team_id == m.away_team_id else 'matchup-loser' }}">{{ m.away_points }}</span>
         </div>
         <div style="margin-top:3px;">
-          <a href="{{ url_for('matchup_detail', matchup_id=m.id) }}" style="color:var(--muted);font-size:0.72rem;">Final</a>
+          <a href="{{ url_for('views.matchup_detail', matchup_id=m.id) }}" style="color:var(--muted);font-size:0.72rem;">Final</a>
         </div>
       {% elif week_num == current_week %}
         <div>
@@ -50,14 +50,14 @@
           <span style="color:var(--blue);">{{ m.live_away }}</span>
         </div>
         <div style="margin-top:3px;">
-          <a href="{{ url_for('matchup_detail', matchup_id=m.id) }}" style="color:var(--gold);font-size:0.72rem;">LIVE</a>
+          <a href="{{ url_for('views.matchup_detail', matchup_id=m.id) }}" style="color:var(--gold);font-size:0.72rem;">LIVE</a>
         </div>
       {% else %}
         <span class="matchup-vs">vs</span>
       {% endif %}
     </div>
     <div class="matchup-side right">
-      <a href="{{ url_for('team_detail', team_name=m.away_team_name) }}"
+      <a href="{{ url_for('views.team_detail', team_name=m.away_team_name) }}"
          style="color:{% if m.status == 'completed' and m.winner_team_id == m.away_team_id %}var(--green){% elif m.status == 'completed' %}var(--red){% else %}var(--text){% endif %};text-decoration:none;font-weight:500;">
         {{ m.away_team_name }}
       </a>

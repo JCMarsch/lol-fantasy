@@ -5,7 +5,7 @@
 <div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:8px;">
   <h2>Power Rankings</h2>
   {% if weeks %}
-  <form method="get" action="{{ url_for('power_rankings') }}" style="margin:0;">
+  <form method="get" action="{{ url_for('views.power_rankings') }}" style="margin:0;">
     <select name="week" onchange="this.form.submit()" style="width:auto;margin:0;padding:6px 10px;">
       {% for w in weeks %}
       <option value="{{ w }}" {% if w == selected_week %}selected{% endif %}>Week {{ w }}</option>
@@ -41,7 +41,7 @@
   {# Team info + blurb #}
   <div style="flex:1;">
     <div style="font-size:1rem;font-weight:700;">
-      <a href="{{ url_for('team_detail', team_name=row.team_name) }}" style="color:#c8d6e5;text-decoration:none;">
+      <a href="{{ url_for('views.team_detail', team_name=row.team_name) }}" style="color:#c8d6e5;text-decoration:none;">
         {{ row.team_name }}
       </a>
       <span style="color:#555;font-weight:400;font-size:0.85rem;margin-left:8px;">{{ row.owner_name }}</span>
