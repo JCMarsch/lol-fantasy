@@ -16,11 +16,18 @@ def in_memory_db(monkeypatch, tmp_path):
 
     Uses a tmp_path file (not :memory:) because init_db() opens multiple
     connections and :memory: is per-connection.
+
+    `database` is a package; `importlib.reload(database)` only re-runs
+    `__init__.py` and leaves `database._connection` (which owns the real
+    `DB_PATH`) cached. Drop every `database*` entry from sys.modules so the
+    next import binds the fresh DATABASE_PATH.
     """
     db_file = tmp_path / "test.db"
     monkeypatch.setenv("DATABASE_PATH", str(db_file))
+    for mod_name in list(sys.modules):
+        if mod_name == "database" or mod_name.startswith("database."):
+            sys.modules.pop(mod_name, None)
     import database
-    importlib.reload(database)
     database.init_db()
     return database
 
@@ -41,7 +48,13 @@ def app_client(monkeypatch, tmp_path):
     # queued_moves and waivers also bind `database` at import time, so they
     # must reload too — otherwise their writes go to a prior test's DB.
     # `draft` caches DRAFT_STATE_PATH at import, so reload it too.
-    for mod_name in ("database", "scheduler", "queued_moves", "waivers", "draft", "app"):
+    # `database` is a package — popping just the top-level name leaves the
+    # submodules (database._connection, etc.) cached against the prior
+    # DB_PATH, so enumerate and pop every "database*" entry.
+    for mod_name in list(sys.modules):
+        if mod_name == "database" or mod_name.startswith("database."):
+            sys.modules.pop(mod_name, None)
+    for mod_name in ("scheduler", "queued_moves", "waivers", "draft", "app"):
         sys.modules.pop(mod_name, None)
 
     # Prevent the BackgroundScheduler from starting in-test.
