@@ -10,7 +10,7 @@
 <div style="display:flex;align-items:baseline;gap:16px;margin-bottom:20px;flex-wrap:wrap;">
   <h2 style="margin:0;">Draft Complete</h2>
   <span style="color:#2ecc71;font-size:0.9rem;">All {{ num_teams * num_rounds }} picks made</span>
-  <form method="post" action="{{ url_for('draft_reset') }}" style="margin-left:auto;">
+  <form method="post" action="{{ url_for('draft.draft_reset') }}" style="margin-left:auto;">
     <button class="btn" type="submit" style="background:#e74c3c;">Reset Draft</button>
   </form>
 </div>
@@ -145,7 +145,7 @@
   <span style="color:#9b59b6;font-weight:700;font-size:1.1rem;">Draft Paused</span>
   <span style="color:#8bacc8;font-size:0.88rem;">— Waiting for the commissioner to resume.</span>
   {% if session.get('is_admin') %}
-  <form method="post" action="{{ url_for('draft_resume') }}" style="margin:0 0 0 auto;">
+  <form method="post" action="{{ url_for('draft.draft_resume') }}" style="margin:0 0 0 auto;">
     <button class="btn" type="submit" style="background:#9b59b6;">Resume Draft</button>
   </form>
   {% endif %}
@@ -155,10 +155,10 @@
 {# Queue link + Autopick button (visible only to the team on the clock or admin) #}
 {% if can_pick and not state.paused %}
 <div style="display:flex;gap:10px;margin-bottom:16px;align-items:center;">
-  <a href="{{ url_for('draft_queue_page') }}" class="btn btn-sm" style="background:#1e2736;color:#8bacc8;border:1px solid #1e2736;">
+  <a href="{{ url_for('draft.draft_queue_page') }}" class="btn btn-sm" style="background:#1e2736;color:#8bacc8;border:1px solid #1e2736;">
     ☰ My Priority Queue
   </a>
-  <form id="autopick-form" method="post" action="{{ url_for('draft_autopick') }}" style="margin:0;">
+  <form id="autopick-form" method="post" action="{{ url_for('draft.draft_autopick') }}" style="margin:0;">
     <button class="btn btn-sm" type="submit" style="background:#1e2736;color:#8bacc8;border:1px solid #555;">
       Autopick Best Available
     </button>
@@ -181,14 +181,14 @@
           <option value="{{ r }}" {% if role_filter == r %}selected{% endif %}>{{ r }}</option>
           {% endfor %}
         </select>
-        {% if role_filter %}<a href="{{ url_for('draft') }}" style="color:#555;font-size:0.82rem;">clear</a>{% endif %}
+        {% if role_filter %}<a href="{{ url_for('draft.draft') }}" style="color:#555;font-size:0.82rem;">clear</a>{% endif %}
       </form>
 
       {# Player picker #}
       {% if available_players %}
       <input id="player-search" type="search" placeholder="Search players…"
              style="width:100%;max-width:320px;margin-bottom:8px;padding:5px 8px;border:1px solid #333;border-radius:4px;background:#1a1c22;color:#ccc;font-size:0.82rem;">
-      <form method="post" action="{{ url_for('draft_pick') }}" id="draft-pick-form">
+      <form method="post" action="{{ url_for('draft.draft_pick') }}" id="draft-pick-form">
         <input type="hidden" name="fantasy_team_id" value="{{ current_team.id }}">
         <div class="table-wrap">
         <table id="avail-table" style="font-size:0.82rem;">
@@ -241,7 +241,7 @@
       {# Pro team section (only if Team slot is open) #}
       {% if available_teams %}
       <h2 style="margin-top:18px;margin-bottom:10px;font-size:0.95rem;">Pro Teams</h2>
-      <form method="post" action="{{ url_for('draft_pick') }}">
+      <form method="post" action="{{ url_for('draft.draft_pick') }}">
         <input type="hidden" name="fantasy_team_id" value="{{ current_team.id }}">
         <div class="table-wrap">
         <table style="font-size:0.82rem;">
@@ -326,19 +326,19 @@
     {% if session.get('is_admin') %}
     <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap;">
       {% if not state.paused %}
-      <form method="post" action="{{ url_for('draft_pause') }}" style="margin:0;">
+      <form method="post" action="{{ url_for('draft.draft_pause') }}" style="margin:0;">
         <button class="btn" type="submit" style="background:#1a0a2a;color:#9b59b6;border:1px solid #9b59b6;">
           ⏸ Pause Draft
         </button>
       </form>
       {% else %}
-      <form method="post" action="{{ url_for('draft_resume') }}" style="margin:0;">
+      <form method="post" action="{{ url_for('draft.draft_resume') }}" style="margin:0;">
         <button class="btn" type="submit" style="background:#9b59b6;">
           ▶ Resume Draft
         </button>
       </form>
       {% endif %}
-      <form method="post" action="{{ url_for('draft_reset') }}" style="margin:0;">
+      <form method="post" action="{{ url_for('draft.draft_reset') }}" style="margin:0;">
         <button class="btn" type="submit" style="background:#2a1a1a;color:#e74c3c;border:1px solid #e74c3c;">
           Reset Draft
         </button>
@@ -348,7 +348,7 @@
   </div>
 
 {# Universal autopick form — always rendered so any browser can trigger it when timer expires #}
-<form id="universal-autopick-form" method="post" action="{{ url_for('draft_autopick') }}" style="display:none;">
+<form id="universal-autopick-form" method="post" action="{{ url_for('draft.draft_autopick') }}" style="display:none;">
   <input type="hidden" name="fantasy_team_id" value="{{ current_team.id if current_team else '' }}">
 </form>
 </div>

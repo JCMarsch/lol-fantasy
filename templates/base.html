@@ -491,13 +491,13 @@
       <a href="{{ url_for('season_recap') }}" class="{{ 'nav-active' if request.endpoint == 'season_recap' else '' }}">Season Recap</a>
       {% endif %}
       {% if not draft_complete or session.get('is_admin') %}
-      <a href="{{ url_for('draft') }}" class="{{ 'nav-active' if request.endpoint == 'draft' else '' }}">{% if draft_complete %}Draft Board{% else %}Draft{% endif %}</a>
+      <a href="{{ url_for('draft.draft') }}" class="{{ 'nav-active' if request.endpoint == 'draft.draft' else '' }}">{% if draft_complete %}Draft Board{% else %}Draft{% endif %}</a>
       {% endif %}
       {% if session.get('fantasy_team_id') and not draft_complete %}
-      <a href="{{ url_for('draft_queue_page') }}" class="{{ 'nav-active' if request.endpoint == 'draft_queue_page' else '' }}">My Queue</a>
+      <a href="{{ url_for('draft.draft_queue_page') }}" class="{{ 'nav-active' if request.endpoint == 'draft_queue_page' else '' }}">My Queue</a>
       {% endif %}
       {% if session.get('is_admin') %}
-      <a href="{{ url_for('draft_setup') }}" class="{{ 'nav-active' if request.endpoint == 'draft_setup' else '' }}">Draft Setup</a>
+      <a href="{{ url_for('draft.draft_setup') }}" class="{{ 'nav-active' if request.endpoint == 'draft.draft_setup' else '' }}">Draft Setup</a>
       <a href="{{ url_for('admin') }}" class="{{ 'nav-active' if request.endpoint == 'admin' else '' }}">Admin</a>
       {% endif %}
     </nav>
