@@ -82,7 +82,7 @@
   <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:16px;flex-wrap:wrap;">
     <h2 style="margin:0;">Roster</h2>
     {% if can_edit %}
-    <a href="{{ url_for('waiver_wire_page') }}" style="font-size:0.85rem;color:#8bacc8;">Add players on the Waivers page →</a>
+    <a href="{{ url_for('waivers.waiver_wire_page') }}" style="font-size:0.85rem;color:#8bacc8;">Add players on the Waivers page →</a>
     {% endif %}
   </div>
   <div id="roster-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:12px;">
@@ -159,7 +159,7 @@
           <strong style="color:var(--text);">{{ player_totals.get(pick, 0) }}</strong>
         </span>
         {% if can_edit and pick and row.slot != 'Team' %}
-        <form method="post" action="{{ url_for('waiver_drop') }}" style="margin:0;">
+        <form method="post" action="{{ url_for('waivers.waiver_drop') }}" style="margin:0;">
           <input type="hidden" name="player_id" value="{{ row.player_id or '' }}">
           <input type="hidden" name="team_id" value="{{ team.id }}">
           <button class="btn btn-sm" type="submit"
@@ -167,7 +167,7 @@
                   onclick="return confirm('Drop {{ pick }}?')">Drop</button>
         </form>
         {% elif can_edit and pick and row.slot == 'Team' %}
-        <form method="post" action="{{ url_for('waiver_drop') }}" style="margin:0;">
+        <form method="post" action="{{ url_for('waivers.waiver_drop') }}" style="margin:0;">
           <input type="hidden" name="drop_type" value="team">
           <input type="hidden" name="team_id" value="{{ team.id }}">
           <button class="btn btn-sm" type="submit"
@@ -233,7 +233,7 @@
         {% if can_edit %}
         <td>
           {% if pick and row.slot != 'Team' %}
-          <form method="post" action="{{ url_for('waiver_drop') }}" style="margin:0;">
+          <form method="post" action="{{ url_for('waivers.waiver_drop') }}" style="margin:0;">
             <input type="hidden" name="player_id" value="{{ row.player_id or '' }}">
             <input type="hidden" name="team_id" value="{{ team.id }}">
             <button class="btn btn-sm" type="submit"
@@ -241,7 +241,7 @@
                     onclick="return confirm('Drop {{ pick }}?')">Drop</button>
           </form>
           {% elif pick and row.slot == 'Team' %}
-          <form method="post" action="{{ url_for('waiver_drop') }}" style="margin:0;">
+          <form method="post" action="{{ url_for('waivers.waiver_drop') }}" style="margin:0;">
             <input type="hidden" name="drop_type" value="team">
             <input type="hidden" name="team_id" value="{{ team.id }}">
             <button class="btn btn-sm" type="submit"

@@ -478,7 +478,7 @@
       <a href="{{ url_for('current_matchup') }}" class="{{ 'nav-active' if request.endpoint == 'current_matchup' else '' }}">My Matchup</a>
       {% endif %}
       <a href="{{ url_for('players') }}" class="{{ 'nav-active' if request.endpoint == 'players' else '' }}">Players</a>
-      <a href="{{ url_for('waiver_wire_page') }}" class="{{ 'nav-active' if request.endpoint == 'waiver_wire_page' else '' }}">Waivers</a>
+      <a href="{{ url_for('waivers.waiver_wire_page') }}" class="{{ 'nav-active' if request.endpoint == 'waivers.waiver_wire_page' else '' }}">Waivers</a>
       <a href="{{ url_for('trades.trades_page') }}" class="{{ 'nav-active' if request.endpoint == 'trades.trades_page' else '' }}">Trades</a>
       <a href="{{ url_for('account.schedule') }}" class="{{ 'nav-active' if request.endpoint == 'account.schedule' else '' }}">Schedule</a>
       <a href="{{ url_for('lck.lck_results') }}" class="{{ 'nav-active' if request.endpoint in ('lck_results','lck_game_detail','lck_schedule','lck_standings') else '' }}">LCK</a>

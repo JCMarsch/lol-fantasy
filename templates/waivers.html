@@ -140,7 +140,7 @@
         <td>{{ describe_move(m) }}</td>
         <td class="mobile-hide" style="color:var(--muted);font-size:0.8rem;">{{ m.queued_at[:16] | replace('T',' ') }} UTC</td>
         <td>
-          <form method="post" action="{{ url_for('cancel_queued_move') }}" style="margin:0;">
+          <form method="post" action="{{ url_for('waivers.cancel_queued_move') }}" style="margin:0;">
             <input type="hidden" name="move_id" value="{{ m.id }}">
             <button type="submit" class="btn btn-sm" style="background:#2a0a0a;color:#e74c3c;border:1px solid #e74c3c;">Cancel</button>
           </form>
@@ -167,7 +167,7 @@
         <td>{{ describe_move(m) }}</td>
         <td class="mobile-hide" style="color:var(--muted);font-size:0.8rem;">{{ m.queued_at[:16] | replace('T',' ') }} UTC</td>
         <td>
-          <form method="post" action="{{ url_for('cancel_queued_move') }}" style="margin:0;">
+          <form method="post" action="{{ url_for('waivers.cancel_queued_move') }}" style="margin:0;">
             <input type="hidden" name="move_id" value="{{ m.id }}">
             <button type="submit" class="btn btn-sm" style="background:#2a0a0a;color:#e74c3c;border:1px solid #e74c3c;">Cancel</button>
           </form>
@@ -244,7 +244,7 @@
         <td class="mobile-hide" style="color:#8bacc8;">{{ c.drop_display_name or '—' }}</td>
         <td class="mobile-hide" style="color:#555;font-size:0.82rem;">{{ c.submitted_at[:16] }}</td>
         <td>
-          <form method="post" action="{{ url_for('waiver_cancel_claim') }}" style="display:inline;">
+          <form method="post" action="{{ url_for('waivers.waiver_cancel_claim') }}" style="display:inline;">
             <input type="hidden" name="claim_id" value="{{ c.id }}">
             <button class="btn btn-sm" type="submit" style="background:#2a1a1a;color:#e74c3c;border:1px solid #e74c3c;">Cancel</button>
           </form>
@@ -288,7 +288,7 @@
         <td class="mobile-hide" style="color:#555;font-size:0.82rem;">{{ w.expires_at[:16] }} UTC</td>
         {% if can_edit %}
         <td>
-          <form method="post" action="{{ url_for('waiver_claim') }}" class="mobile-stack">
+          <form method="post" action="{{ url_for('waivers.waiver_claim') }}" class="mobile-stack">
             <input type="hidden" name="claim_type" value="team">
             <input type="hidden" name="team_pick" value="{{ w.team_pick }}">
             {% if my_team_pick %}
@@ -321,7 +321,7 @@
         <td class="mobile-hide" style="color:#555;font-size:0.82rem;">{{ w.expires_at[:16] }} UTC</td>
         {% if can_edit %}
         <td>
-          <form method="post" action="{{ url_for('waiver_claim') }}" class="mobile-stack">
+          <form method="post" action="{{ url_for('waivers.waiver_claim') }}" class="mobile-stack">
             <input type="hidden" name="player_id" value="{{ w.player_id }}">
             <select name="target_slot" style="width:auto;margin:0;padding:5px 8px;font-size:0.82rem;">
               {% for slot in compatible_slots.get(w.role, []) %}
@@ -393,7 +393,7 @@
         <td class="mobile-hide" style="color:var(--muted);">{% if pts %}{{ pts.season_pts }}{% else %}—{% endif %}</td>
         {% if can_edit %}
         <td>
-          <form method="post" action="{{ url_for('waiver_pickup') }}" class="mobile-stack">
+          <form method="post" action="{{ url_for('waivers.waiver_pickup') }}" class="mobile-stack">
             <input type="hidden" name="player_id" value="{{ p.id }}">
             <select name="target_slot" style="width:auto;margin:0;padding:5px 8px;font-size:0.82rem;">
               {% for slot in compatible_slots.get(p.role, []) %}
@@ -443,7 +443,7 @@
         <td><span class="badge role-Team">Team</span></td>
         {% if can_edit %}
         <td>
-          <form method="post" action="{{ url_for('waiver_pickup') }}" class="mobile-stack">
+          <form method="post" action="{{ url_for('waivers.waiver_pickup') }}" class="mobile-stack">
             <input type="hidden" name="pickup_type" value="team">
             <input type="hidden" name="team_pick" value="{{ t }}">
             {% if my_team_pick %}
