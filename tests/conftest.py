@@ -54,7 +54,7 @@ def app_client(monkeypatch, tmp_path):
     for mod_name in list(sys.modules):
         if mod_name == "database" or mod_name.startswith("database."):
             sys.modules.pop(mod_name, None)
-    for mod_name in ("scheduler", "queued_moves", "waivers", "draft", "debrief", "app"):
+    for mod_name in ("scheduler", "queued_moves", "waivers", "draft", "debrief", "recap", "app"):
         sys.modules.pop(mod_name, None)
 
     # Prevent the BackgroundScheduler from starting in-test.
