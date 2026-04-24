@@ -12,15 +12,15 @@
       Downloads the Oracle's Elixir CSV, inserts new LCK game results, and recalculates fantasy scores.
     </p>
     <div style="display:flex;gap:10px;flex-wrap:wrap;">
-      <form method="post" action="{{ url_for('admin_refresh') }}">
+      <form method="post" action="{{ url_for('admin.admin_refresh') }}">
         <button class="btn" type="submit">Run Fetch Now</button>
       </form>
-      <form method="post" action="{{ url_for('admin_fetch_images') }}">
+      <form method="post" action="{{ url_for('admin.admin_fetch_images') }}">
         <button class="btn" type="submit" style="background:#1a1a2a;border:1px solid #5b9df0;color:#5b9df0;">
           Fetch Player &amp; Team Images
         </button>
       </form>
-      <form method="post" action="{{ url_for('admin_refresh_lck_schedule') }}">
+      <form method="post" action="{{ url_for('admin.admin_refresh_lck_schedule') }}">
         <button class="btn" type="submit" style="background:#1a1a2a;border:1px solid #2ecc71;color:#2ecc71;">
           Refresh LCK Schedule &amp; Standings
         </button>
@@ -41,7 +41,7 @@
           <td style="color:#8bacc8;font-size:0.85rem;">{{ u.team_name or '—' }}</td>
           <td><span class="badge {{ 'role-Team' if u.is_admin else 'role-Flex' }}">{{ 'Admin' if u.is_admin else 'User' }}</span></td>
           <td style="display:flex;gap:6px;align-items:center;">
-            <form method="post" action="{{ url_for('admin_assign_team', user_id=u.id) }}" style="display:flex;gap:4px;align-items:center;">
+            <form method="post" action="{{ url_for('admin.admin_assign_team', user_id=u.id) }}" style="display:flex;gap:4px;align-items:center;">
               <select name="fantasy_team_id" style="font-size:0.78rem;padding:2px 4px;">
                 <option value="">— none —</option>
                 {% for ft in fantasy_teams %}
@@ -51,7 +51,7 @@
               <button class="btn btn-sm" type="submit">Save</button>
             </form>
             {% if not u.is_admin %}
-            <form method="post" action="{{ url_for('admin_delete_user', user_id=u.id) }}">
+            <form method="post" action="{{ url_for('admin.admin_delete_user', user_id=u.id) }}">
               <button class="btn btn-sm" type="submit" style="background:#2a1a1a;color:#e74c3c;border:1px solid #e74c3c;">Delete</button>
             </form>
             {% endif %}
@@ -61,7 +61,7 @@
       </tbody>
     </table>
     {% endif %}
-    <form method="post" action="{{ url_for('admin_create_user') }}">
+    <form method="post" action="{{ url_for('admin.admin_create_user') }}">
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
         <div>
           <label>Username</label>
@@ -102,7 +102,7 @@
         {% for ft in fantasy_teams %}
         <tr>
           <td>
-            <form method="post" action="{{ url_for('admin_rename_team', team_id=ft.id) }}"
+            <form method="post" action="{{ url_for('admin.admin_rename_team', team_id=ft.id) }}"
                   style="display:flex;gap:4px;align-items:center;">
               <input type="text" name="team_name" value="{{ ft.team_name }}"
                      required style="font-size:0.85rem;padding:3px 6px;width:150px;margin-bottom:0;">
@@ -111,7 +111,7 @@
           </td>
           <td style="color:#8bacc8;">{{ ft.owner_name }}</td>
           <td>
-            <form method="post" action="{{ url_for('admin_delete_team', team_id=ft.id) }}"
+            <form method="post" action="{{ url_for('admin.admin_delete_team', team_id=ft.id) }}"
                   style="display:inline;" onsubmit="return confirm('Delete {{ ft.team_name }}? This cannot be undone.')">
               <button class="btn btn-sm" type="submit"
                       style="background:#2a1a1a;color:#e74c3c;border:1px solid #e74c3c;">
@@ -127,7 +127,7 @@
     <p style="color:#555;font-size:0.88rem;margin-bottom:12px;">No teams yet.</p>
     {% endif %}
 
-    <form method="post" action="{{ url_for('admin_add_team') }}" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;">
+    <form method="post" action="{{ url_for('admin.admin_add_team') }}" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;">
       <div>
         <label>Owner Name</label>
         <input type="text" name="owner_name" required style="width:160px;">
@@ -146,7 +146,7 @@
   <!-- Add Player -->
   <div class="card">
     <h2>Add Player</h2>
-    <form method="post" action="{{ url_for('admin_add_player') }}">
+    <form method="post" action="{{ url_for('admin.admin_add_player') }}">
       <label>Player Name (IGN)</label>
       <input type="text" name="player_name" required>
       <label>Pro Team</label>
@@ -178,7 +178,7 @@
   <!-- Add Game Result -->
   <div class="card" style="grid-column:1/-1;">
     <h2>Add Game Result (Manual)</h2>
-    <form method="post" action="{{ url_for('admin_add_result') }}">
+    <form method="post" action="{{ url_for('admin.admin_add_result') }}">
       <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;">
         <div><label>Date</label><input type="date" name="date" required></div>
         <div><label>Player Name</label><input type="text" name="player_name" required></div>
@@ -211,14 +211,14 @@
       Also manually finalise a completed week.
     </p>
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;">
-      <form method="post" action="{{ url_for('admin_generate_schedule') }}" style="display:flex;gap:8px;align-items:flex-end;">
+      <form method="post" action="{{ url_for('admin.admin_generate_schedule') }}" style="display:flex;gap:8px;align-items:flex-end;">
         <div>
           <label>Starting Week #</label>
           <input type="number" name="starting_week" style="width:80px;margin-bottom:0;" placeholder="ISO week">
         </div>
         <button class="btn" type="submit">Generate Schedule</button>
       </form>
-      <form method="post" action="{{ url_for('admin_finalize_week') }}" style="display:flex;gap:8px;align-items:flex-end;">
+      <form method="post" action="{{ url_for('admin.admin_finalize_week') }}" style="display:flex;gap:8px;align-items:flex-end;">
         <div>
           <label>Finalise Week #</label>
           <input type="number" name="week_number" style="width:80px;margin-bottom:0;" placeholder="ISO week">
@@ -235,10 +235,10 @@
       Initialize priority from standings (worst team = rank 1), or manually trigger midnight processing.
     </p>
     <div style="display:flex;gap:10px;flex-wrap:wrap;">
-      <form method="post" action="{{ url_for('admin_init_waiver_priority') }}">
+      <form method="post" action="{{ url_for('admin.admin_init_waiver_priority') }}">
         <button class="btn" type="submit">Init Priority from Standings</button>
       </form>
-      <form method="post" action="{{ url_for('admin_process_waivers') }}">
+      <form method="post" action="{{ url_for('admin.admin_process_waivers') }}">
         <button class="btn" type="submit" style="background:#1a2a1a;color:#2ecc71;border:1px solid #2ecc71;">Process Waivers Now</button>
       </form>
     </div>
@@ -247,7 +247,7 @@
   <!-- Manual Recalculate -->
   <div class="card">
     <h2>Recalculate Scores</h2>
-    <form method="post" action="{{ url_for('admin_recalculate') }}">
+    <form method="post" action="{{ url_for('admin.admin_recalculate') }}">
       <label>Date</label>
       <input type="date" name="date" required>
       <button class="btn" type="submit">Recalculate</button>
@@ -260,7 +260,7 @@
     <p style="color:#8bacc8;font-size:0.88rem;margin-bottom:14px;">
       Scoring weights, roster lock day/hour, waiver window, season start date.
     </p>
-    <a href="{{ url_for('admin_league_settings') }}" class="btn">Manage League Settings</a>
+    <a href="{{ url_for('admin.admin_league_settings') }}" class="btn">Manage League Settings</a>
   </div>
 
   <!-- Notification Settings -->
@@ -269,7 +269,7 @@
     <p style="color:#8bacc8;font-size:0.88rem;margin-bottom:14px;">
       Configure email addresses for each team to receive trade, waiver, and matchup notifications.
     </p>
-    <a href="{{ url_for('admin_settings') }}" class="btn">Manage Email Settings</a>
+    <a href="{{ url_for('admin.admin_settings') }}" class="btn">Manage Email Settings</a>
   </div>
 
   <!-- Restore from Prod (staging only) -->
@@ -280,7 +280,7 @@
       Replaces this database with a live copy from production. Use this to reset the sandbox
       to the current prod state before testing. <strong style="color:#e74c3c;">All local changes will be lost.</strong>
     </p>
-    <form method="post" action="{{ url_for('admin_restore_from_prod') }}"
+    <form method="post" action="{{ url_for('admin.admin_restore_from_prod') }}"
           onsubmit="return confirm('This will overwrite the entire staging database with production data. Are you sure?')">
       <button class="btn" type="submit" style="background:#1a1a2a;color:#9b59b6;border:1px solid #9b59b6;">
         Restore from Prod
@@ -311,7 +311,7 @@
       trades, power rankings, and notifications. Teams, players, and user accounts are preserved.
       <strong style="color:#e74c3c;">This cannot be undone.</strong>
     </p>
-    <form method="post" action="{{ url_for('season_reset') }}"
+    <form method="post" action="{{ url_for('admin.season_reset') }}"
           onsubmit="return confirm('FULL SEASON RESET — this deletes all game data, scores, draft, waivers, matchups, and trades. Are you sure?')">
       <button class="btn" type="submit" style="background:#2a1a1a;color:#e74c3c;border:1px solid #e74c3c;">
         Full Season Reset

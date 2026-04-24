@@ -65,7 +65,7 @@
   <span class="empty-icon">🏆</span>
   <p>No fantasy teams yet.</p>
   {% if session.get('is_admin') %}
-  <a href="{{ url_for('admin') }}" class="btn btn-sm">Go to Admin</a>
+  <a href="{{ url_for('admin.admin') }}" class="btn btn-sm">Go to Admin</a>
   {% endif %}
 </div>
 {% endif %}
