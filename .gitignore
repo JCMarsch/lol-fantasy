@@ -20,6 +20,9 @@ env/
 .vscode/
 .idea/
 
+# Local git worktrees (checkouts of sibling branches)
+worktrees/
+
 # Audit snapshots
 audit_snapshot.db
 audit_snapshot.db-shm

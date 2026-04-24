@@ -1,7 +1,10 @@
 import sqlite3
 import os
 
-DB_PATH = os.environ.get("DATABASE_PATH") or os.path.join(os.path.dirname(__file__), "lol_fantasy.db")
+# Default DB file lives at the project root (parent of this package), not
+# inside the package — preserves the pre-split path for local dev.
+_PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DB_PATH = os.environ.get("DATABASE_PATH") or os.path.join(_PROJECT_ROOT, "lol_fantasy.db")
 
 # Canonical LoL roster order: Top, Jungle, Mid, ADC, Support, Flex, Team.
 _SLOT_ORDER_CASE = (
