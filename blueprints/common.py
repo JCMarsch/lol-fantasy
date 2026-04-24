@@ -8,8 +8,8 @@ blueprints that need them (waivers, views).
 from datetime import date
 
 import database as db
-import matchups as matchup_engine
-import projections
+from services import matchups as matchup_engine
+from services import projections
 
 
 _DEFAULT_WEIGHTS = {"l3": 0.5, "avg": 0.3, "vs_opp": 0.2}

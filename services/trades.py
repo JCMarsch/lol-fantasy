@@ -11,7 +11,7 @@ Flow:
 from datetime import datetime, timedelta, timezone
 
 import database as db
-import notifications as notif
+from integrations import notifications as notif
 
 PLAYER_SLOTS   = ["Top", "Jungle", "Mid", "ADC", "Support", "Flex"]
 VETO_THRESHOLD = 3   # votes needed to block a trade (out of 4 eligible teams)

@@ -15,13 +15,13 @@ from datetime import date
 from apscheduler.schedulers.background import BackgroundScheduler
 
 import database as db
-import fetcher
-from scoring import calculate_scores, calculate_form
-import waivers as waiver_wire
-import matchups as matchup_engine
-import trades as trade_engine
-import queued_moves as move_queue
-import lolesports_schedule as lck_schedule
+from integrations import fetcher
+from services.scoring import calculate_scores, calculate_form
+from services import waivers as waiver_wire
+from services import matchups as matchup_engine
+from services import trades as trade_engine
+from services import queued_moves as move_queue
+from integrations import lolesports_schedule as lck_schedule
 
 logger = logging.getLogger(__name__)
 

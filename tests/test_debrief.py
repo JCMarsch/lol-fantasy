@@ -7,7 +7,7 @@ edits to one piece don't silently shift the debrief output.
 
 import pytest
 
-import debrief
+from services import debrief
 
 
 class _Row(dict):

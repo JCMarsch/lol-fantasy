@@ -24,8 +24,13 @@ def in_memory_db(monkeypatch, tmp_path):
     """
     db_file = tmp_path / "test.db"
     monkeypatch.setenv("DATABASE_PATH", str(db_file))
+    # `database`, `services.*`, `integrations.*` all bind DB_PATH at import —
+    # pop them so the next import rebinds against the fresh DATABASE_PATH.
     for mod_name in list(sys.modules):
-        if mod_name == "database" or mod_name.startswith("database."):
+        if (mod_name == "database"
+                or mod_name.startswith("database.")
+                or mod_name.startswith("services")
+                or mod_name.startswith("integrations")):
             sys.modules.pop(mod_name, None)
     import database
     database.init_db()
@@ -54,12 +59,15 @@ def app_client(monkeypatch, tmp_path):
     for mod_name in list(sys.modules):
         if mod_name == "database" or mod_name.startswith("database."):
             sys.modules.pop(mod_name, None)
-    for mod_name in ("scheduler", "queued_moves", "waivers", "draft", "debrief", "recap", "app"):
-        sys.modules.pop(mod_name, None)
-    # Blueprints also bind `database as db` at import time — pop them too so
-    # they rebind to the fresh per-test DATABASE_PATH.
+    # services and integrations also bind `database as db` at import time —
+    # pop the whole package so submodules rebind to the fresh DATABASE_PATH.
+    # scheduler imports many services, so pop it too. app.py wires blueprints.
     for mod_name in list(sys.modules):
-        if mod_name.startswith("blueprints"):
+        if (mod_name == "scheduler"
+                or mod_name == "app"
+                or mod_name.startswith("services")
+                or mod_name.startswith("integrations")
+                or mod_name.startswith("blueprints")):
             sys.modules.pop(mod_name, None)
 
     # Prevent the BackgroundScheduler from starting in-test.

@@ -9,7 +9,7 @@ silently drop a key from the render_template context.
 def test_compute_team_awards_structure(seeded_client):
     """Must return every key the template expects, even when awards resolve to None."""
     _, _ = seeded_client
-    import recap
+    from services import recap
     out = recap.compute_team_awards()
     for key in ("champ_row", "consistent_team_name", "consistent_stdev",
                 "best_trade_team", "best_trade_gain",
@@ -22,7 +22,7 @@ def test_compute_team_awards_structure(seeded_client):
 
 def test_compute_player_awards_structure(seeded_client):
     _, _ = seeded_client
-    import recap
+    from services import recap
     out = recap.compute_player_awards()
     for key in ("best_game_player", "best_game_pts", "best_game_date",
                 "highest_overall_player", "highest_overall_pts",
@@ -33,7 +33,7 @@ def test_compute_player_awards_structure(seeded_client):
 
 def test_compute_fun_stats_structure(seeded_client):
     _, _ = seeded_client
-    import recap
+    from services import recap
     out = recap.compute_fun_stats()
     for key in ("closest_matchup", "biggest_blowout", "highest_week", "lowest_week"):
         assert key in out
@@ -45,8 +45,8 @@ def test_compute_fun_stats_structure(seeded_client):
 def test_compute_team_awards_handles_empty_db(in_memory_db):
     """No fantasy scores → champion None, nothing blows up."""
     import sys
-    sys.modules.pop("recap", None)
-    import recap
+    sys.modules.pop("services.recap", None)
+    from services import recap
     out = recap.compute_team_awards()
     assert out["champ_row"] is None
     assert out["best_trade_team"] is None
@@ -55,8 +55,8 @@ def test_compute_team_awards_handles_empty_db(in_memory_db):
 
 def test_compute_fun_stats_handles_empty_db(in_memory_db):
     import sys
-    sys.modules.pop("recap", None)
-    import recap
+    sys.modules.pop("services.recap", None)
+    from services import recap
     out = recap.compute_fun_stats()
     assert out["closest_matchup"] is None
     assert out["highest_week"] is None

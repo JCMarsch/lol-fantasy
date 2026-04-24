@@ -14,8 +14,8 @@ import os
 from flask import Flask
 
 import database as db
-import draft as draft_manager
-import scoring as scoring_module
+from services import draft as draft_manager
+from services import scoring as scoring_module
 from auth import get_current_user
 from scheduler import start_scheduler
 

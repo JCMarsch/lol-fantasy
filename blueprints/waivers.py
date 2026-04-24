@@ -5,9 +5,9 @@ from flask import (
 )
 
 import database as db
-import lolesports_schedule as lolesports_mod
-import queued_moves as move_queue
-import waivers as waiver_wire
+from integrations import lolesports_schedule as lolesports_mod
+from services import queued_moves as move_queue
+from services import waivers as waiver_wire
 from auth import login_required, get_current_user, is_team_owner
 from helpers import _week_range, is_roster_locked
 from .common import _player_projection
