@@ -15,13 +15,13 @@ from datetime import date
 from apscheduler.schedulers.background import BackgroundScheduler
 
 import database as db
-import fetcher
-from scoring import calculate_scores, calculate_form
-import waivers as waiver_wire
-import matchups as matchup_engine
-import trades as trade_engine
-import queued_moves as move_queue
-import lolesports_schedule as lck_schedule
+from integrations import fetcher
+from services.scoring import calculate_scores, calculate_form
+from services import waivers as waiver_wire
+from services import matchups as matchup_engine
+from services import trades as trade_engine
+from services import queued_moves as move_queue
+from integrations import lolesports_schedule as lck_schedule
 
 logger = logging.getLogger(__name__)
 
@@ -49,12 +49,14 @@ def daily_job(app):
         if completed:
             logger.info("Completed %d trade(s).", completed)
 
-        # Recalculate player form indicators
-        try:
-            calculate_form()
-            logger.info("Player form indicators updated.")
-        except Exception as exc:
-            logger.warning("calculate_form failed: %s", exc)
+        # Recalculate form only when new game rows actually landed — form is a
+        # pure function of game_results, so re-running it on quiet days is waste.
+        if new_results > 0:
+            try:
+                calculate_form()
+                logger.info("Player form indicators updated.")
+            except Exception as exc:
+                logger.warning("calculate_form failed: %s", exc)
 
 
 def midnight_waiver_job(app):

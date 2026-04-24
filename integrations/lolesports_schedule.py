@@ -15,8 +15,8 @@ from datetime import datetime, timedelta, timezone
 import requests
 
 import database as db
-from projections import SeriesState
-from team_aliases import to_oe_name
+from services.projections import SeriesState
+from integrations.team_aliases import to_oe_name
 
 logger = logging.getLogger(__name__)
 

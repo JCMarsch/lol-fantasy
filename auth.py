@@ -30,7 +30,7 @@ def admin_required(f):
             return redirect(url_for("auth.login"))
         if not session.get("is_admin"):
             flash("Admin access required.")
-            return redirect(url_for("standings"))
+            return redirect(url_for("views.standings"))
         return f(*args, **kwargs)
     return decorated
 

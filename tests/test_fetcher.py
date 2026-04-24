@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-import fetcher
+from integrations import fetcher
 
 
 class TestSafeInt:

@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-import waivers
+from services import waivers
 
 
 def _seed(db):

@@ -4,7 +4,7 @@
 
 <div style="display:flex;align-items:center;gap:16px;margin-bottom:20px;">
   <h2>Trades</h2>
-  <a href="{{ url_for('trade_offer') }}" class="btn btn-sm">+ New Trade Offer</a>
+  <a href="{{ url_for('trades.trade_offer') }}" class="btn btn-sm">+ New Trade Offer</a>
 </div>
 
 {% if not trade_list %}
@@ -44,7 +44,7 @@
           {% endif %}
         </td>
         <td class="mobile-hide" style="color:#555;font-size:0.82rem;">{{ t.offered_at[:10] }}</td>
-        <td><a href="{{ url_for('trade_detail', trade_id=t.id) }}" class="btn btn-sm" style="background:#1e2736;color:#c8d6e5;">View</a></td>
+        <td><a href="{{ url_for('trades.trade_detail', trade_id=t.id) }}" class="btn btn-sm" style="background:#1e2736;color:#c8d6e5;">View</a></td>
       </tr>
       {% endif %}
       {% endfor %}
@@ -87,7 +87,7 @@
           {% endif %}
         </td>
         <td class="mobile-hide" style="color:#555;font-size:0.82rem;">{{ t.offered_at[:10] }}</td>
-        <td><a href="{{ url_for('trade_detail', trade_id=t.id) }}" class="btn btn-sm" style="background:#161b27;color:#8bacc8;">View</a></td>
+        <td><a href="{{ url_for('trades.trade_detail', trade_id=t.id) }}" class="btn btn-sm" style="background:#161b27;color:#8bacc8;">View</a></td>
       </tr>
       {% endif %}
       {% endfor %}

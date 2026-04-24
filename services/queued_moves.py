@@ -12,7 +12,7 @@ import logging
 from datetime import datetime, timezone
 
 import database as db
-import waivers as waiver_wire
+from services import waivers as waiver_wire
 
 logger = logging.getLogger(__name__)
 

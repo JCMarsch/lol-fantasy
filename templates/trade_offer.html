@@ -6,7 +6,7 @@
 
 {# Team selector — reloads page to populate target roster #}
 <div class="card" style="margin-bottom:20px;">
-  <form method="get" action="{{ url_for('trade_offer') }}" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+  <form method="get" action="{{ url_for('trades.trade_offer') }}" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
     <label style="margin:0;color:#8bacc8;font-size:0.9rem;">Trade with:</label>
     <select name="team_id" style="width:auto;margin:0;" onchange="this.form.submit()">
       <option value="">— select a team —</option>
@@ -20,7 +20,7 @@
 </div>
 
 {% if selected_team_id %}
-<form method="post" action="{{ url_for('trade_offer') }}">
+<form method="post" action="{{ url_for('trades.trade_offer') }}">
   <input type="hidden" name="receiving_team_id" value="{{ selected_team_id }}">
 
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:20px;">
@@ -88,7 +88,7 @@
 
   <div style="display:flex;gap:12px;">
     <button type="submit" class="btn">Send Trade Offer</button>
-    <a href="{{ url_for('trades_page') }}" class="btn" style="background:#1e2736;color:#c8d6e5;">Cancel</a>
+    <a href="{{ url_for('trades.trades_page') }}" class="btn" style="background:#1e2736;color:#c8d6e5;">Cancel</a>
   </div>
 </form>
 {% else %}

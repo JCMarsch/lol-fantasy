@@ -8,7 +8,7 @@
   Requires <code>GMAIL_USER</code> and <code>GMAIL_PASSWORD</code> environment variables to be set.
 </p>
 
-<form method="post" action="{{ url_for('admin_settings') }}">
+<form method="post" action="{{ url_for('admin.admin_settings') }}">
   <div class="card">
     <table>
       <thead>
@@ -31,7 +31,7 @@
     </table>
     <div style="margin-top:16px;">
       <button type="submit" class="btn">Save Email Settings</button>
-      <a href="{{ url_for('admin') }}" class="btn" style="background:#1e2736;color:#c8d6e5;margin-left:8px;">Cancel</a>
+      <a href="{{ url_for('admin.admin') }}" class="btn" style="background:#1e2736;color:#c8d6e5;margin-left:8px;">Cancel</a>
     </div>
   </div>
 </form>
