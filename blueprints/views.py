@@ -322,7 +322,11 @@ def player_detail(player_name):
         "pts_per_game": round(sum(g["fantasy_points"] for g in game_log) / games, 2) if games else 0,
     }
 
-    form = db.get_player_form(player_name) if active_split is None else None
+    # Always load form for the forward-looking projection. The historical
+    # form table on the page (last-3 / season avg) is still hidden under a
+    # split filter — that's a different concept and is gated in the template.
+    proj_form = db.get_player_form(player_name)
+    form = proj_form if active_split is None else None
 
     user = get_current_user()
     user_weights = {"l3": (user or {}).get("pred_weight_l3", 0.5),
@@ -339,7 +343,7 @@ def player_detail(player_name):
     except Exception:
         standings_map, cur_week_series = {}, []
     projection = _player_projection(
-        player_name, pro_team, form, standings_map, cur_week_series, user_weights
+        player_name, pro_team, proj_form, standings_map, cur_week_series, user_weights
     ) if pro_team else None
 
     return render_template("player_detail.html", player=player,
@@ -383,21 +387,31 @@ def matchup_detail(matchup_id):
     week_start, week_end = matchup_engine.week_date_range(week_num, year)
 
     def team_week_scores(team_id):
-        """Per-slot fantasy scores for a team within the matchup week, with pro_team."""
+        """One row per current roster slot, with this week's accumulated points
+        (zero if no games yet). Sourcing from draft_picks instead of
+        fantasy_scores ensures the matchup table and the projection both have
+        the full roster to work with at the start of a week before any games
+        have been played."""
         conn = db.get_db()
         rows = conn.execute(
             """
-            SELECT fs.slot, fs.player_name, ROUND(SUM(fs.points), 2) AS pts,
-                   p.team_name AS pro_team, p.image_url AS image_url
-            FROM fantasy_scores fs
-            LEFT JOIN draft_picks dp ON dp.fantasy_team_id = fs.fantasy_team_id
-                                    AND dp.slot = fs.slot
+            SELECT dp.slot,
+                   COALESCE(p.player_name, dp.team_pick)         AS player_name,
+                   ROUND(COALESCE(SUM(fs.points), 0), 2)         AS pts,
+                   COALESCE(p.team_name, dp.team_pick)           AS pro_team,
+                   p.image_url                                   AS image_url
+            FROM draft_picks dp
             LEFT JOIN players p ON dp.player_id = p.id
-            WHERE fs.fantasy_team_id = ? AND fs.date BETWEEN ? AND ?
-            GROUP BY fs.slot, fs.player_name
-            ORDER BY fs.slot
+            LEFT JOIN fantasy_scores fs
+                   ON fs.fantasy_team_id = dp.fantasy_team_id
+                  AND fs.slot            = dp.slot
+                  AND fs.date BETWEEN ? AND ?
+            WHERE dp.fantasy_team_id = ?
+            GROUP BY dp.slot, dp.player_id, dp.team_pick,
+                     p.player_name, p.team_name, p.image_url
+            ORDER BY dp.slot
             """,
-            (team_id, week_start, week_end),
+            (week_start, week_end, team_id),
         ).fetchall()
         conn.close()
         return rows
