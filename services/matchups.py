@@ -132,7 +132,7 @@ def finalize_week(week_number):
 
         # Notify both teams in each finalised matchup
         try:
-            import notifications as notif
+            from integrations import notifications as notif
             for m in matchups:
                 if m["status"] == "completed":
                     continue  # was already done before this call

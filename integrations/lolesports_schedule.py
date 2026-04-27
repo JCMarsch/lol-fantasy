@@ -280,7 +280,7 @@ def refresh_pro_standings(league_id: str = LCK_LEAGUE_ID) -> int:
 
 def _oe_names_from_aliases() -> set[str]:
     """Set of target OE team names known to team_aliases — used to spot unmapped API names."""
-    from team_aliases import TEAM_ALIASES
+    from integrations.team_aliases import TEAM_ALIASES
     return set(TEAM_ALIASES.values())
 
 
