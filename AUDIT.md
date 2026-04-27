@@ -18,6 +18,7 @@ Secondary findings:
 - The **clean-sweep bonus is dead code** in BO3 format — it requires `total == 3 AND wins == 3`, an impossible outcome in BO3.
 - The **perfect-game bonus** gives 3-game series one extra chance vs. 2-game series.
 - `series_game_number` is already tracked in the database but never consulted by scoring logic — the normalization data is there, unused.
+- **Per-game length variance** (Finding 8): inside a single game, raw counting stats (K/D/A/CS) accumulate roughly linearly with minutes played. A 25-min stomp and a 45-min slugfest can produce 1.5–2× swings in fantasy points for the same level of in-game performance. Unlike Finding 1, the data needed to fix this (`gamelength`) is **not** currently stored — it's in the OE CSV but `integrations/fetcher.py` drops it.
 
 ---
 
@@ -159,6 +160,37 @@ Oracle's Elixir only reports the players who actually played. If an LCK team rot
 
 ---
 
+### Finding 8 — Per-game length variance inflates counting stats *(High, conceptually distinct from Finding 1)*
+
+**Location:** `scoring.py:56-64` (player formula), `integrations/fetcher.py:211-228` (ingestion drops `gamelength`), `database.py` `game_results` schema (no length column).
+
+**Mechanic:** Traditional sports fantasy assumes fixed game length. LoL games don't — pro LCK games range roughly **22–50 minutes**, with a typical 2026 average around 30–32 min. Almost every counting stat the formula consumes scales with time-on-map:
+
+| Stat | How it scales with game length |
+|---|---|
+| **CS** | Near-linear. A solo laner farms ~8–10 CS/min indefinitely; +20 minutes ≈ +180 CS ≈ **+9 fantasy points** at default 0.5/10. |
+| **Kills / Assists** | Roughly linear. Long games produce more team fights and more total kills league-wide. |
+| **Deaths** | Also linear (partial offset to kills/assists), but deaths are weighted lower (-1) than kills (+3) / assists (+1.5), so the offset is incomplete. |
+| **Wins** | Length-independent (binary). |
+| **Barons / Dragons** | Linear with length — long games allow multiple Baron spawns and full Dragon souls; short stomps may have 0–2 dragons total. |
+
+**Worked illustrative comparison** (default weights, mid-laner with realistic lines):
+
+| Scenario | K / D / A / CS | Player pts |
+|---|---|---:|
+| 25-min stomp win, dominant lane | 4 / 1 / 5 / 240 | `12 − 1 + 7.5 + 12 + 2 = 32.5` |
+| 45-min slugfest win, average lane | 5 / 3 / 8 / 420 | `15 − 3 + 12 + 21 + 2 = 47` |
+
+Same player, **arguably better game in scenario A**, scores **~31% fewer fantasy points** because the opponent surrendered before stats could accumulate. The gap widens for CS-heavy roles (top, ADC, mid) and narrows for supports (whose CS contribution is small). Junglers sit in between — their kill participation scales with length too.
+
+**Compound effect with Finding 1:** A 2-1 series of long games is the worst-case for inflation. Three games × ~40 min vs. two games × ~28 min ≈ **120 vs 56 minutes of stat surface — over 2× variance from a single match-day**, none of it tied to roster-skill differences.
+
+**Schema gap:** `gamelength` is provided as a top-level column in the Oracle's Elixir CSV (in seconds), but `integrations/fetcher.py` does not read it and `game_results` has no column for it. Any length-aware scoring requires (a) a tiny migration to add `gamelength` to `game_results`, (b) a one-line change in `fetcher.py` to populate it, and (c) backfill from a re-fetch of the season's CSV. OE also exposes pre-computed rate columns (`cspm`, `dpm`, `kp%`, `gpm`) which could be ingested instead of or alongside raw counts.
+
+**Note:** The current scoring system does not just *fail to penalize* long games — it actively **rewards** the team that gets dragged into a slugfest, even when their opponent's stronger play simply got squandered by lategame variance. This is the inverse of how most traditional fantasy formats handle game-length variance (which is to say, they don't have to).
+
+---
+
 ## 3. Data-Driven Impact
 
 ### Q1 — Series length distribution (snapshot)
@@ -208,6 +240,8 @@ Once a full season rolls in, the effect will fan out to individual-player slots 
 
 Documented here so a later pass has somewhere to start. **Not implementing any of these now.**
 
+**Group 1 — Series-length (Finding 1) options.** Address the BO3 2-0 vs 2-1 disparity.
+
 | # | Approach | Change | Trade-off |
 |---|---|---|---|
 | A | **Points per game (PPG) normalization** | Divide total by games played, optionally × 2.5 to re-scale to "expected games". `scoring.py:201-207` becomes `pts = sum(...)/len(games) * EXPECTED_GAMES`. | Simple, one-file change. Penalizes performance in Game 3 even when you genuinely played well. |
@@ -216,9 +250,29 @@ Documented here so a later pass has somewhere to start. **Not implementing any o
 | D | **Fix the clean-sweep bonus** | Either remove it from regular-season settings or redefine as "won all games in the series" (covers 2-0 sweeps in BO3). | Pure cleanup, doesn't address Finding 1 alone. |
 | E | **Cap perfect-game bonus at once per series** | Track max 1 fire per `(team, date)` tuple. | Small fairness improvement. |
 
-**Recommended path:** A + D + E together. A addresses the main concern with one localized change; D and E tidy up secondary issues. B and C are alternatives to A if the league prefers rewarding peak game performance over average.
+**Group 2 — Per-game length (Finding 8) options.** Address the stomp-vs-slugfest disparity inside a single game. All options in this group **require capturing `gamelength` from the OE CSV** (one-line fetcher change + `ALTER TABLE game_results ADD COLUMN gamelength_seconds INTEGER`).
 
-All of these are compatible with the existing schema — `series_game_number` and `base_game_id` are already tracked. No migration needed.
+| # | Approach | Change | Trade-off |
+|---|---|---|---|
+| F | **Per-minute stat normalization with reference length** | Multiply each counting stat by `REFERENCE_MIN / actual_min` before scoring. e.g. `kills_norm = kills * (32 / gamelength_min)`. Keep `wins`, `barons`, `dragons` unscaled (or scale only KDA+CS). | The most direct fix. Naturally rewards high-tempo dominance: 4 kills in 25 min beats 4 kills in 45 min. Risk: penalizes legitimate late-game carry performances; small-sample noise in very short games. |
+| G | **Use OE's pre-computed rate columns** | Ingest `cspm`, `dpm`, `kp%` from the CSV and score on those (× reference time, or directly with re-tuned weights). | Cleanest data path — OE already does the per-minute math. Bigger schema and formula change; admin scoring panel needs new fields. |
+| H | **Length-band multipliers** | Bin games into short / medium / long (e.g. <28 / 28-38 / >38 min) and apply 1.1× / 1.0× / 0.9× multipliers to counting stats. | Coarser than F but easier to explain to owners. Cliff effects at bin edges. |
+| I | **Tilt weights toward win/objective bonuses** | Reduce KDA + CS weights, raise `win` and per-objective bonuses. Less length-sensitive because wins/objectives are nearer to fixed per game. | Indirect — softens the issue without solving it. Changes the character of the league (fewer carry-style heroics rewarded). |
+| J | **Hybrid PPG-by-minute** | Combine A and F: divide total points by total minutes played that day, then × reference-day-minutes (e.g. 64 = 2 × 32). | One unified normalization for both findings. Strongest fix; most invasive code change. |
+| K | **Cap stat values per game** | Hard cap CS (e.g. ≤ 10 × minutes), kills (e.g. ≤ 12), assists, etc. | Easy to implement. Crude — drops information for genuinely outlier-dominant games. |
+| L | **Accept the variance** | Document that long games inflate, don't change scoring. Argue that variance evens out over a 10-week season. | Zero implementation cost. The objection: it doesn't even out for owners drafted to teams with consistent-style opponents (e.g. a team that always plays slugfests). |
+
+**Recommended path (post-season, in priority order):**
+
+1. **F + D + E** — capture `gamelength`, normalize counting stats by minute against a reference, fix the dead clean-sweep bonus, cap perfect-game per series. Smallest set of changes that addresses the largest fairness gap.
+2. **A** — add PPG normalization for Finding 1 *if* simulation against the full season shows the BO3 effect remains material after F lands. (F alone already partially flattens 2-1 vs 2-0 because the inflated Game 3 minutes get normalized down.)
+3. **J as the unified alternative** if (1) and (2) are landing together anyway — replaces both with a single conceptual rule.
+
+B, C, G, H, I, K, L are documented for completeness; not recommended unless the simpler fixes prove insufficient or the league specifically wants their trade-off (e.g. C is appealing if Game 3 specifically — not length — is the perceived issue).
+
+**Schema impact:**
+- Group 1 options (A–E): no migration. `series_game_number` and `base_game_id` are already tracked.
+- Group 2 options (F–K): require ingesting `gamelength` from the OE CSV. One `ALTER TABLE` + a one-liner in `integrations/fetcher.py` + a season backfill from re-fetching the CSV. G additionally needs `cspm`/`dpm`/`kp%` columns.
 
 ---
 
