@@ -1,6 +1,6 @@
 import pytest
 
-import scoring
+from services import scoring
 
 
 @pytest.fixture(autouse=True)

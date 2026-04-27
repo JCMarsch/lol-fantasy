@@ -1,4 +1,4 @@
-import queued_moves
+from services import queued_moves
 
 
 class TestLabelFor:

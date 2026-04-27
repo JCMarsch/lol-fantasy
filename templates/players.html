@@ -58,7 +58,7 @@
 </div>
 
 {# ── Filters ───────────────────────────────────────────────────────────────── #}
-<form method="get" action="{{ url_for('players') }}" class="filters">
+<form method="get" action="{{ url_for('views.players') }}" class="filters">
   {% if split_options %}
   <select name="split" onchange="this.form.submit()">
     {% for s in split_options|reverse %}
@@ -91,7 +91,7 @@
   </select>
 
   {% if selected_week_key != 'all' or selected_year or selected_role %}
-  <a href="{{ url_for('players') }}">Clear filters</a>
+  <a href="{{ url_for('views.players') }}">Clear filters</a>
   {% endif %}
 </form>
 
@@ -146,7 +146,7 @@
           <div class="player-avatar" style="background:{{ avatar_color }};">{{ p.player_name[0] }}</div>
           {% endif %}
           <div>
-            <a href="{{ url_for('player_detail', player_name=p.player_name) }}"
+            <a href="{{ url_for('views.player_detail', player_name=p.player_name) }}"
                style="color:var(--text);text-decoration:none;font-weight:600;font-size:1rem;">{{ p.player_name }}</a>
             {% set cc = region_cc.get(p.region, '') %}
             {% if cc %}

@@ -15,7 +15,7 @@
   {% elif trade.status == 'vetoed' %}
     <span class="badge" style="background:#2a0a2a;color:#9b59b6;font-size:0.85rem;">Vetoed</span>
   {% endif %}
-  <a href="{{ url_for('trades_page') }}" style="margin-left:auto;color:#8bacc8;font-size:0.85rem;">← All Trades</a>
+  <a href="{{ url_for('trades.trades_page') }}" style="margin-left:auto;color:#8bacc8;font-size:0.85rem;">← All Trades</a>
 </div>
 
 {# Trade summary card #}
@@ -68,13 +68,13 @@
 <div class="card" style="margin-bottom:20px;">
   <h2 style="margin-bottom:12px;font-size:1rem;">Respond to Trade</h2>
   <div style="display:flex;gap:12px;">
-    <form method="post" action="{{ url_for('trade_respond', trade_id=trade.id) }}" style="margin:0;">
+    <form method="post" action="{{ url_for('trades.trade_respond', trade_id=trade.id) }}" style="margin:0;">
       <input type="hidden" name="action" value="accept">
       <button type="submit" class="btn" style="background:#0a2a1a;color:#2ecc71;border:1px solid #2ecc71;">
         Accept Trade
       </button>
     </form>
-    <form method="post" action="{{ url_for('trade_respond', trade_id=trade.id) }}" style="margin:0;">
+    <form method="post" action="{{ url_for('trades.trade_respond', trade_id=trade.id) }}" style="margin:0;">
       <input type="hidden" name="action" value="reject">
       <button type="submit" class="btn" style="background:#2a1a1a;color:#e74c3c;border:1px solid #e74c3c;"
               onclick="return confirm('Reject this trade offer?')">
@@ -106,7 +106,7 @@
   {% endif %}
 
   {% if eligible_vote %}
-  <form method="post" action="{{ url_for('trade_veto', trade_id=trade.id) }}" style="display:flex;gap:12px;margin:0;">
+  <form method="post" action="{{ url_for('trades.trade_veto', trade_id=trade.id) }}" style="display:flex;gap:12px;margin:0;">
     <button type="submit" name="vote" value="veto" class="btn"
             style="background:#2a1a1a;color:#e74c3c;border:1px solid #e74c3c;">
       Vote Veto
@@ -129,7 +129,7 @@
   <p style="color:#8bacc8;font-size:0.85rem;margin-bottom:12px;">
     Force this trade through immediately, bypassing the veto window.
   </p>
-  <form method="post" action="{{ url_for('admin_force_trade', trade_id=trade.id) }}" style="margin:0;">
+  <form method="post" action="{{ url_for('admin.admin_force_trade', trade_id=trade.id) }}" style="margin:0;">
     <button type="submit" class="btn"
             style="background:#2a1a00;color:#c89b3c;border:1px solid #c89b3c;"
             onclick="return confirm('Force-complete this trade? This cannot be undone.')">

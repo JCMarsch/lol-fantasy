@@ -70,7 +70,7 @@
         <td><span class="badge role-{{ p.slot }}">{{ p.slot }}</span></td>
         <td>
           {% if p.slot != 'Team' %}
-          <a href="{{ url_for('player_detail', player_name=p.player) }}" style="color:inherit;text-decoration:none;">{{ p.player }}</a>
+          <a href="{{ url_for('views.player_detail', player_name=p.player) }}" style="color:inherit;text-decoration:none;">{{ p.player }}</a>
           {% else %}
           {{ p.player }}
           {% endif %}

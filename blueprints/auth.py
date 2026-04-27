@@ -22,7 +22,7 @@ def login():
             session["pred_weight_l3"]     = weights["l3"]
             session["pred_weight_avg"]    = weights["avg"]
             session["pred_weight_vs_opp"] = weights["vs_opp"]
-            return redirect(url_for("standings"))
+            return redirect(url_for("views.standings"))
         flash("Invalid username or password.")
     return render_template("login.html")
 

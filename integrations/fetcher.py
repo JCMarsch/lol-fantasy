@@ -28,7 +28,7 @@ from datetime import date, datetime
 import pandas as pd
 
 import database as db
-from scoring import calculate_scores
+from services.scoring import calculate_scores
 
 logger = logging.getLogger(__name__)
 
@@ -357,7 +357,7 @@ _RIOT_TEAMS_URL = "https://esports-api.lolesports.com/persisted/gw/getTeams?hl=e
 # Only LCK is in-scope for this app — keeps the /getTeams payload we persist to ~10 teams.
 _TARGET_LEAGUES = {"lck"}
 
-from team_aliases import TEAM_ALIASES as _TEAM_ALIASES
+from integrations.team_aliases import TEAM_ALIASES as _TEAM_ALIASES
 
 
 def _norm(name: str) -> str:

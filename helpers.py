@@ -40,7 +40,9 @@ def _week_range():
 def is_roster_locked(settings=None, now=None):
     """
     True during the lock window: Tue 22:00 UTC → Sun 22:00 UTC.
-    Moves submitted during this window are queued and executed Tue 23:59 UTC.
+    Moves submitted during this window are queued and executed at unlock
+    (Sun 22:00 UTC) so they land in waiver_claims before the next midnight
+    waiver pass.
 
     Callers in app code pass nothing; settings are fetched from the DB and
     `now` defaults to the current UTC time. Tests pass both in directly.

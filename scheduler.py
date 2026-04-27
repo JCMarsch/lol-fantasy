@@ -15,13 +15,13 @@ from datetime import date
 from apscheduler.schedulers.background import BackgroundScheduler
 
 import database as db
-import fetcher
-from scoring import calculate_scores, calculate_form
-import waivers as waiver_wire
-import matchups as matchup_engine
-import trades as trade_engine
-import queued_moves as move_queue
-import lolesports_schedule as lck_schedule
+from integrations import fetcher
+from services.scoring import calculate_scores, calculate_form
+from services import waivers as waiver_wire
+from services import matchups as matchup_engine
+from services import trades as trade_engine
+from services import queued_moves as move_queue
+from integrations import lolesports_schedule as lck_schedule
 
 logger = logging.getLogger(__name__)
 
@@ -49,12 +49,14 @@ def daily_job(app):
         if completed:
             logger.info("Completed %d trade(s).", completed)
 
-        # Recalculate player form indicators
-        try:
-            calculate_form()
-            logger.info("Player form indicators updated.")
-        except Exception as exc:
-            logger.warning("calculate_form failed: %s", exc)
+        # Recalculate form only when new game rows actually landed — form is a
+        # pure function of game_results, so re-running it on quiet days is waste.
+        if new_results > 0:
+            try:
+                calculate_form()
+                logger.info("Player form indicators updated.")
+            except Exception as exc:
+                logger.warning("calculate_form failed: %s", exc)
 
 
 def midnight_waiver_job(app):
@@ -67,12 +69,17 @@ def midnight_waiver_job(app):
             logger.info("Waiver processing: no claims to process.")
 
 
-def tuesday_queued_moves_job(app):
-    """Execute all lock-window queued moves at Tuesday 23:59 UTC, just before Wed LCK games."""
+def unlock_queued_moves_job(app):
+    """Execute lock-window queued moves at roster unlock (Sun 22:00 UTC).
+
+    Runs right as the lock ends so queued waiver claims land in waiver_claims
+    in time for the midnight waiver processor a couple hours later, and
+    queued drops land before the Wed game window.
+    """
     with app.app_context():
         from datetime import datetime, timezone
         now_dow = datetime.now(timezone.utc).weekday()
-        if now_dow != 1:   # 1 = Tuesday — safety guard
+        if now_dow != 6:   # 6 = Sunday — safety guard
             return
         executed = move_queue.process_queued_moves()
         logger.info("Queued moves processed: %d executed.", executed)
@@ -152,11 +159,11 @@ def start_scheduler(app):
         replace_existing=True,
     )
     _scheduler.add_job(
-        tuesday_queued_moves_job,
+        unlock_queued_moves_job,
         trigger="cron",
-        day_of_week="tue",
-        hour=23,
-        minute=59,
+        day_of_week="sun",
+        hour=22,
+        minute=0,
         args=[app],
         id="queued_moves",
         replace_existing=True,
@@ -184,7 +191,7 @@ def start_scheduler(app):
     _scheduler.start()
     logger.info(
         "Scheduler started — fetch 14:00/20:00/23:00, waivers 00:00, "
-        "queued moves Tue 23:59, finalise Sun 23:59, power rankings Wed 00:30, "
+        "queued moves Sun 22:00, finalise Sun 23:59, power rankings Wed 00:30, "
         "LCK schedule refresh 13:00/19:00/22:00 (all UTC)."
     )
     return _scheduler

@@ -6,14 +6,17 @@ Rules:
 - Teams submit claims during the waiver period.
 - At midnight UTC, claims for expired waivers are processed by priority order.
 - Worst standings (fewest fantasy points) = highest priority (rank 1).
-- After a successful claim, the team drops to the bottom of priority.
+- After ANY successful acquisition off the waiver wire — a won waiver claim
+  OR an instant free-agent pickup — the acquiring team drops to the bottom
+  of priority. This keeps the "worst team picks first" fairness consistent
+  regardless of which path the acquisition took.
 - Free agents (no active waiver) can be picked up instantly.
 """
 
 from datetime import datetime, timedelta, timezone
 
 import database as db
-import notifications as notif
+from integrations import notifications as notif
 
 PLAYER_SLOTS = ["Top", "Jungle", "Mid", "ADC", "Support", "Flex"]
 
@@ -184,6 +187,7 @@ def pickup_free_agent(player_id, claiming_team_id, target_slot, drop_player_id=N
         submitted_at=_now_utc().isoformat(),
         status='successful',
     )
+    _demote_claimer_to_bottom(claiming_team_id)
     return True, None
 
 
@@ -265,6 +269,7 @@ def pickup_free_team(team_pick, claiming_team_id, drop_existing=False):
         drop_team_pick=current if drop_existing else None,
         status='successful',
     )
+    _demote_claimer_to_bottom(claiming_team_id)
     return True, None
 
 
@@ -474,6 +479,18 @@ def _try_execute_team_claim(claim, conn, now):
         (team_id, team_pick),
     )
     return True
+
+
+def _demote_claimer_to_bottom(team_id):
+    """Public-API wrapper: push team to last place in waiver priority using
+    its own connection. Used by instant free-agent pickups that don't already
+    hold the process_waivers connection open."""
+    conn = db.get_db()
+    try:
+        _move_to_priority_bottom(team_id, conn)
+        conn.commit()
+    finally:
+        conn.close()
 
 
 def _move_to_priority_bottom(team_id, conn):

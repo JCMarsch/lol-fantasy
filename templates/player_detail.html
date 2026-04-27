@@ -31,7 +31,7 @@
 
 {# ── Split selector ─────────────────────────────────────────── #}
 {% if split_options %}
-<form method="get" action="{{ url_for('player_detail', player_name=player.player_name) }}"
+<form method="get" action="{{ url_for('views.player_detail', player_name=player.player_name) }}"
       style="display:flex;gap:10px;align-items:center;margin-bottom:16px;flex-wrap:wrap;">
   <label style="color:var(--muted);font-size:0.85rem;">View:</label>
   <select name="split" onchange="this.form.submit()"
@@ -96,7 +96,7 @@
   {% if user %}
   <div style="font-size:0.72rem;color:var(--muted);">
     Your weights: L3 {{ (user.pred_weight_l3 * 100)|round|int }}% · Avg {{ (user.pred_weight_avg * 100)|round|int }}% · vs Opp {{ (user.pred_weight_vs_opp * 100)|round|int }}%
-    · <a href="{{ url_for('account') }}" style="color:var(--gold);">Adjust →</a>
+    · <a href="{{ url_for('account.account') }}" style="color:var(--gold);">Adjust →</a>
   </div>
   {% endif %}
 </div>

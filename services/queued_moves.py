@@ -2,9 +2,10 @@
 queued_moves.py — Lock-window move queue.
 
 During the roster lock window (Tue 22:00 UTC → Sun 22:00 UTC), drops/claims/pickups
-are stored here instead of executing immediately.  At Tuesday 23:59 UTC the scheduler
-calls process_queued_moves() which executes all pending entries in submission order,
-so moves land just before Wednesday LCK games start.
+are stored here instead of executing immediately. At Sunday 22:00 UTC (roster
+unlock) the scheduler calls process_queued_moves() which executes all pending
+entries in submission order, so queued waiver_claims land in waiver_claims
+before the next midnight process_waivers pass.
 """
 
 import json
@@ -12,7 +13,7 @@ import logging
 from datetime import datetime, timezone
 
 import database as db
-import waivers as waiver_wire
+from services import waivers as waiver_wire
 
 logger = logging.getLogger(__name__)
 
@@ -78,7 +79,9 @@ def describe_move(move) -> str:
 def process_queued_moves(types=None) -> int:
     """
     Execute all pending queued moves in submission order.
-    Called by the scheduler at Tuesday 23:59 UTC (just before Wed LCK games).
+    Called by the scheduler at Sunday 22:00 UTC (roster unlock) — also by the
+    admin force-process flow to drain queued waiver_claims before the next
+    midnight process_waivers pass.
 
     types: optional iterable of move_type strings — when set, only moves of
     those types are executed (admin force-process uses this to drain queued

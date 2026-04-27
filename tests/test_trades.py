@@ -1,6 +1,6 @@
 import pytest
 
-import trades
+from services import trades
 
 
 @pytest.fixture
