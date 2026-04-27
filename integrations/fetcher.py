@@ -339,7 +339,7 @@ def ingest_result(game_date, player_name, team_name, kills, deaths, assists,
     )
     if inserted:
         logger.info("Inserted manual result: %s %s (%s)", game_date, player_name, game_id)
-        from scoring import calculate_scores
+        from services.scoring import calculate_scores
         from datetime import date as _date
         calculate_scores(str(game_date))
     else:
