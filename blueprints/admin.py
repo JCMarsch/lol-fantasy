@@ -1,10 +1,12 @@
 """Admin routes: league settings, CSV refresh, team/user/player management,
 schedule generation, finalise week, force-process waivers/trades, season reset."""
 
+import io
 import math
 import os
-import shutil
+import sqlite3
 import tempfile
+import zipfile
 from datetime import date
 
 from flask import (
@@ -179,22 +181,84 @@ def admin_refresh_lck_schedule():
     return redirect(url_for("admin.admin"))
 
 
+def _draft_state_path():
+    """Where services/draft.py keeps its file."""
+    folder = os.environ.get("DATA_DIR") or os.path.dirname(draft_manager.__file__)
+    return os.path.join(folder, "draft_state.json")
+
+
+def _make_backup_zip():
+    """A zip in memory: the whole database, plus the draft file if there is one.
+
+    The database is copied with SQLite's own backup function. Copying the file
+    is not enough: the newest changes sit in a second file (-wal) for a while.
+    """
+    zip_bytes = io.BytesIO()
+    with tempfile.TemporaryDirectory() as folder:        # deleted at the end, also after an error
+        copy_path = os.path.join(folder, "lol_fantasy.db")
+        live = db.get_db()
+        copy = sqlite3.connect(copy_path)
+        try:
+            live.backup(copy)
+            copy.execute("PRAGMA journal_mode = DELETE")  # one self-contained file
+        finally:
+            copy.close()
+            live.close()
+        with zipfile.ZipFile(zip_bytes, "w", zipfile.ZIP_DEFLATED) as z:
+            z.write(copy_path, "lol_fantasy.db")
+            if os.path.exists(_draft_state_path()):
+                z.write(_draft_state_path(), "draft_state.json")
+    zip_bytes.seek(0)
+    return zip_bytes
+
+
 @admin_bp.route("/admin/export-db")
 def export_db():
-    """Stream the database file — used by staging to restore from prod."""
+    """Download a backup zip: lol_fantasy.db and draft_state.json."""
     secret = os.environ.get("RESTORE_SECRET")
     if not secret:
         abort(404)
     if request.headers.get("X-Restore-Secret") != secret:
         abort(403)
-    db_path = os.environ.get("DATABASE_PATH", "lol_fantasy.db")
-    return send_file(db_path, as_attachment=True, download_name="lol_fantasy.db", mimetype="application/octet-stream")
+    return send_file(_make_backup_zip(), as_attachment=True,
+                     download_name="lol_fantasy_backup.zip", mimetype="application/zip")
+
+
+def _restore_backup(downloaded):
+    """Put a downloaded backup in place of the local data. `downloaded` is bytes."""
+    with tempfile.TemporaryDirectory() as folder:
+        copy_path = os.path.join(folder, "lol_fantasy.db")
+        draft_state = None
+        is_zip = zipfile.is_zipfile(io.BytesIO(downloaded))
+        if is_zip:
+            with zipfile.ZipFile(io.BytesIO(downloaded)) as z:
+                db_bytes = z.read("lol_fantasy.db")
+                if "draft_state.json" in z.namelist():
+                    draft_state = z.read("draft_state.json")
+        else:
+            db_bytes = downloaded                         # a site on the previous version sends only the database
+        with open(copy_path, "wb") as f:
+            f.write(db_bytes)
+
+        copy = sqlite3.connect(copy_path)
+        live = db.get_db()
+        try:
+            copy.backup(live)                             # all or nothing, and safe while the site is running
+        finally:
+            live.close()
+            copy.close()
+
+    if draft_state is not None:
+        with open(_draft_state_path(), "wb") as f:
+            f.write(draft_state)
+    elif is_zip:
+        draft_manager.reset_state()                       # the other site has no draft, so neither has this one
 
 
 @admin_bp.route("/admin/restore-from-prod", methods=["POST"])
 @admin_required
 def admin_restore_from_prod():
-    """Download prod DB and replace the local DB — staging only."""
+    """Download the backup from prod and replace the local data. Staging only."""
     prod_url = os.environ.get("PROD_URL", "").rstrip("/")
     secret = os.environ.get("RESTORE_SECRET")
     if not prod_url or not secret:
@@ -206,15 +270,9 @@ def admin_restore_from_prod():
             f"{prod_url}/admin/export-db",
             headers={"X-Restore-Secret": secret},
             timeout=60,
-            stream=True,
         )
         resp.raise_for_status()
-        db_path = os.environ.get("DATABASE_PATH", "lol_fantasy.db")
-        tmp_path = db_path + ".restore_tmp"
-        with open(tmp_path, "wb") as f:
-            for chunk in resp.iter_content(chunk_size=65536):
-                f.write(chunk)
-        os.replace(tmp_path, db_path)
+        _restore_backup(resp.content)
         flash("Database restored from production. Redirecting to login — please sign in again.")
         session.clear()
         return redirect(url_for("auth.login"))
