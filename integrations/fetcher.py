@@ -29,7 +29,7 @@ import pandas as pd
 
 import clock
 import database as db
-from services.scoring import calculate_scores
+from services.legacy_scoring import calculate_scores
 
 logger = logging.getLogger(__name__)
 
@@ -340,7 +340,7 @@ def ingest_result(game_date, player_name, team_name, kills, deaths, assists,
     )
     if inserted:
         logger.info("Inserted manual result: %s %s (%s)", game_date, player_name, game_id)
-        from services.scoring import calculate_scores
+        from services.legacy_scoring import calculate_scores
         calculate_scores(str(game_date))
     else:
         logger.debug("Duplicate skipped: %s", game_id)

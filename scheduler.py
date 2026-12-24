@@ -18,10 +18,10 @@ from apscheduler.schedulers.background import BackgroundScheduler
 import clock
 import database as db
 from integrations import fetcher
-from services.scoring import calculate_scores, calculate_form
+from services.legacy_scoring import calculate_scores, calculate_form
 from services import waivers as waiver_wire
-from services import matchups as matchup_engine
-from services import trades as trade_engine
+from services import legacy_matchups as matchup_engine
+from services import legacy_trades as trade_engine
 from services import queued_moves as move_queue
 from integrations import lolesports_schedule as lck_schedule
 

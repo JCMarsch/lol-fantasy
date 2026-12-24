@@ -6,7 +6,7 @@ from flask import (
 from werkzeug.security import generate_password_hash, check_password_hash
 
 import database as db
-from services import matchups as matchup_engine
+from services import legacy_matchups as matchup_engine
 from auth import login_required, get_current_user
 
 

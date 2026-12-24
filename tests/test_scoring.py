@@ -1,6 +1,6 @@
 import pytest
 
-from services import scoring
+from services import legacy_scoring as scoring
 
 
 @pytest.fixture(autouse=True)

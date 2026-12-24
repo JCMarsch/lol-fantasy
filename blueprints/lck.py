@@ -9,7 +9,7 @@ from flask import (
 import database as db
 from integrations import lolesports_schedule as lolesports_mod
 from auth import login_required
-from services.scoring import calc_player_points
+from services.legacy_scoring import calc_player_points
 
 
 lck_bp = Blueprint("lck", __name__)

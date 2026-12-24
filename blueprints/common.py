@@ -7,8 +7,8 @@ blueprints that need them (waivers, views).
 
 import clock
 import database as db
-from services import matchups as matchup_engine
-from services import projections
+from services import legacy_matchups as matchup_engine
+from services import legacy_projections as projections
 
 
 _DEFAULT_WEIGHTS = {"l3": 0.5, "avg": 0.3, "vs_opp": 0.2}

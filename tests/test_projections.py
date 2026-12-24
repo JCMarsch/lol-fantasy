@@ -6,7 +6,7 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from services.projections import (  # noqa: E402
+from services.legacy_projections import (  # noqa: E402
     MatchupProjection,
     SeriesState,
     TeamForm,

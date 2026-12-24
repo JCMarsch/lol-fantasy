@@ -16,7 +16,7 @@ import requests
 
 import clock
 import database as db
-from services.projections import SeriesState
+from services.legacy_projections import SeriesState
 from integrations.team_aliases import to_oe_name
 
 logger = logging.getLogger(__name__)

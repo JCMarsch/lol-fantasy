@@ -11,13 +11,13 @@ import clock
 import database as db
 from services import debrief as debrief_mod
 from integrations import lolesports_schedule as lolesports_mod
-from services import matchups as matchup_engine
-from services import projections
+from services import legacy_matchups as matchup_engine
+from services import legacy_projections as projections
 from services import recap as recap_mod
 from services import splits as split_detector
 from auth import login_required, get_current_user, is_team_owner
 from helpers import _sort_roster, _champ_key, _week_range
-from services.scoring import calc_player_points
+from services.legacy_scoring import calc_player_points
 from .common import _player_projection, _team_projection, _current_week_number
 
 

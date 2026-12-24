@@ -9,7 +9,7 @@ import pytest
 
 import clock
 import helpers
-from services import matchups
+from services import legacy_matchups as matchups
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 

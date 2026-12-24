@@ -19,15 +19,15 @@ import database as db
 from services import draft as draft_manager
 from integrations import fetcher
 from integrations import lolesports_schedule as lolesports_mod
-from services import matchups as matchup_engine
+from services import legacy_matchups as matchup_engine
 from services import queued_moves as move_queue
-from services import scoring as scoring_module
-from services import trades as trade_engine
+from services import legacy_scoring as scoring_module
+from services import legacy_trades as trade_engine
 from services import waivers as waiver_wire
 from auth import admin_required
 from helpers import _week_range
 from scheduler import recalculate_scores_for_date
-from services.scoring import calculate_scores
+from services.legacy_scoring import calculate_scores
 
 
 admin_bp = Blueprint("admin", __name__)

@@ -5,7 +5,7 @@ from flask import (
 )
 
 import database as db
-from services import trades as trade_engine
+from services import legacy_trades as trade_engine
 from auth import login_required, get_current_user
 
 

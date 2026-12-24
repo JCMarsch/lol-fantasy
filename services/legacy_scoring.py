@@ -254,7 +254,7 @@ def calculate_scores(date_str):
     # Roll up into weekly totals
     try:
         from datetime import date as _date
-        from services import matchups as _matchups
+        from services import legacy_matchups as _matchups
         d = _date.fromisoformat(date_str)
         week_num = d.isocalendar()[1]
         _matchups.update_week_scores(week_num)

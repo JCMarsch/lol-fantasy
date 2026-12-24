@@ -1,6 +1,6 @@
 import pytest
 
-from services import trades
+from services import legacy_trades as trades
 
 
 @pytest.fixture

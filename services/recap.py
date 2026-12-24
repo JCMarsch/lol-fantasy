@@ -13,7 +13,7 @@ Called by the /recap route in app.py. No DB mutations.
 import math
 
 import database as db
-from services.scoring import calc_player_points
+from services.legacy_scoring import calc_player_points
 
 
 def _stdev(values):

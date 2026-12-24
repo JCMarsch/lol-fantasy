@@ -73,7 +73,7 @@ def in_memory_db(monkeypatch, tmp_path):
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "test.db"))
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
     import database
-    from services import scoring
+    from services import legacy_scoring as scoring
     database.init_db()
     # Weights are module-level state: put back the defaults in case an earlier
     # test changed them.

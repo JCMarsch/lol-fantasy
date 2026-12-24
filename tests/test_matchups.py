@@ -1,6 +1,6 @@
 from collections import Counter
 
-from services import matchups
+from services import legacy_matchups as matchups
 
 
 class TestWeekDateRange:
