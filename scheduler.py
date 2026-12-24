@@ -10,6 +10,7 @@ The scheduler runs inside the Flask process using APScheduler.
 It is started once in app.py via start_scheduler(app).
 """
 import logging
+import os
 from datetime import date
 
 from apscheduler.schedulers.background import BackgroundScheduler
@@ -126,7 +127,11 @@ def power_rankings_job(app):
 
 
 def start_scheduler(app):
+    """Start the background jobs, unless DISABLE_SCHEDULER=1. Returns the scheduler or None."""
     global _scheduler
+    if os.environ.get("DISABLE_SCHEDULER") == "1":
+        logger.info("DISABLE_SCHEDULER=1 — background jobs not started.")
+        return None
     _scheduler = BackgroundScheduler(timezone="UTC")
     # Fetch results at multiple times on game days (Wed–Sun) and once nightly
     for job_hour, job_id in [(14, "fetch_14h"), (20, "fetch_20h"), (23, "fetch_23h")]:

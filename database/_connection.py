@@ -9,14 +9,21 @@ import sqlite3
 import os
 
 
-# Default DB file lives at the project root (parent of this package), not
-# inside the package — preserves the pre-split path for local dev.
 _PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DB_PATH = os.environ.get("DATABASE_PATH") or os.path.join(_PROJECT_ROOT, "lol_fantasy.db")
+
+
+def get_db_path():
+    """Where the SQLite file lives. Defaults to lol_fantasy.db in the project root.
+
+    Read on every call, not once at import: tests switch DATABASE_PATH between
+    test cases, and a path remembered from import time would send their writes
+    to whichever database happened to be configured first.
+    """
+    return os.environ.get("DATABASE_PATH") or os.path.join(_PROJECT_ROOT, "lol_fantasy.db")
 
 
 def get_db():
-    conn = sqlite3.connect(DB_PATH, timeout=20)
+    conn = sqlite3.connect(get_db_path(), timeout=20)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     return conn
@@ -24,7 +31,7 @@ def get_db():
 
 def init_db():
     # Enable WAL mode once at startup — persists in the DB file
-    _setup = sqlite3.connect(DB_PATH, timeout=20)
+    _setup = sqlite3.connect(get_db_path(), timeout=20)
     _setup.execute("PRAGMA journal_mode=WAL")
     _setup.execute("PRAGMA synchronous=NORMAL")  # safe with WAL, faster than FULL
     _setup.close()

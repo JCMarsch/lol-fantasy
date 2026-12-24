@@ -21,7 +21,7 @@ Layout:
   analysis.py      derived views (roster acquisition types, transaction history)
 """
 
-from ._connection import get_db, init_db, DB_PATH, _PROJECT_ROOT
+from ._connection import get_db, get_db_path, init_db, _PROJECT_ROOT
 from ._common import _SLOT_ORDER_CASE
 from .users import *
 from .teams import *

@@ -18,8 +18,12 @@ from datetime import datetime, timezone
 def _now_iso():
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
 
-_data_dir = os.environ.get("DATA_DIR") or os.path.dirname(__file__)
-DRAFT_STATE_PATH = os.path.join(_data_dir, "draft_state.json")
+
+def _state_path():
+    """Full path of draft_state.json. Read on each call so tests can change DATA_DIR."""
+    data_dir = os.environ.get("DATA_DIR") or os.path.dirname(__file__)
+    return os.path.join(data_dir, "draft_state.json")
+
 
 SLOTS = ["Top", "Jungle", "Mid", "ADC", "Support", "Flex", "Team"]
 NUM_TEAMS = 6        # default — overridden by actual team count at runtime
@@ -40,14 +44,14 @@ def _total(team_order):
 
 def load_state():
     """Returns the draft state dict, or None if no draft has been initialised."""
-    if not os.path.exists(DRAFT_STATE_PATH):
+    if not os.path.exists(_state_path()):
         return None
-    with open(DRAFT_STATE_PATH) as f:
+    with open(_state_path()) as f:
         return json.load(f)
 
 
 def save_state(state):
-    with open(DRAFT_STATE_PATH, "w") as f:
+    with open(_state_path(), "w") as f:
         json.dump(state, f, indent=2)
 
 
@@ -76,8 +80,8 @@ def init_state(team_order, randomize=False, pick_timer_seconds=None):
 
 
 def reset_state():
-    if os.path.exists(DRAFT_STATE_PATH):
-        os.remove(DRAFT_STATE_PATH)
+    if os.path.exists(_state_path()):
+        os.remove(_state_path())
 
 
 # ── Pick logic ────────────────────────────────────────────────────────────────

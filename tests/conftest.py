@@ -1,83 +1,82 @@
-"""Shared pytest fixtures."""
+"""Shared pytest fixtures.
 
-import importlib
+The environment is set up at the very top, before any project module is
+imported, so no test can ever open the real database, write the real draft
+file, start the scheduler or send an email.
+"""
+
+import atexit
 import os
+import shutil
+import socket
 import sys
+import tempfile
 
 import pytest
+import requests
 
+_SCRATCH_DIR = tempfile.mkdtemp(prefix="lol-fantasy-tests-")
+atexit.register(shutil.rmtree, _SCRATCH_DIR, ignore_errors=True)
+
+# Plain assignment (not setdefault) so values from the developer's shell cannot
+# leak in. app.py calls load_dotenv(), which never replaces a variable that is
+# already set, so the empty strings also keep .env values out.
+os.environ["DATABASE_PATH"] = os.path.join(_SCRATCH_DIR, "unused.db")
+os.environ["DATA_DIR"] = _SCRATCH_DIR
+os.environ["SECRET_KEY"] = "test-secret-key-that-is-only-used-by-the-tests"
+os.environ["DISABLE_SCHEDULER"] = "1"
+for _name in ("GMAIL_USER", "GMAIL_PASSWORD", "PROD_URL", "RESTORE_SECRET"):
+    os.environ[_name] = ""
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    """Make every network call fail at once, the way it would with no internet.
+
+    `requests` is stubbed directly. Blocking name lookup as well covers the code
+    that does not use requests: pandas.read_csv(url) and smtplib.
+    A test that needs a response patches requests.get or fetcher.download_csv.
+    """
+    def blocked_request(self, method, url, *args, **kwargs):
+        raise requests.ConnectionError(f"Network is blocked in tests: {method} {url}")
+
+    def blocked_lookup(host, *args, **kwargs):
+        raise socket.gaierror(f"Network is blocked in tests: {host}")
+
+    monkeypatch.setattr(requests.Session, "request", blocked_request)
+    monkeypatch.setattr(socket, "getaddrinfo", blocked_lookup)
+
+
 @pytest.fixture
 def in_memory_db(monkeypatch, tmp_path):
-    """Point DATABASE_PATH at a scratch file so init_db stays out of the real DB.
+    """A fresh, empty database for one test. Returns the `database` package.
 
-    Uses a tmp_path file (not :memory:) because init_db() opens multiple
-    connections and :memory: is per-connection.
-
-    `database` is a package; `importlib.reload(database)` only re-runs
-    `__init__.py` and leaves `database._connection` (which owns the real
-    `DB_PATH`) cached. Drop every `database*` entry from sys.modules so the
-    next import binds the fresh DATABASE_PATH.
+    It is a file in tmp_path rather than a real :memory: database, because every
+    db function opens its own connection and :memory: is per connection.
+    get_db() reads DATABASE_PATH on each call, so setting it is all we need.
     """
-    db_file = tmp_path / "test.db"
-    monkeypatch.setenv("DATABASE_PATH", str(db_file))
-    # `database`, `services.*`, `integrations.*` all bind DB_PATH at import —
-    # pop them so the next import rebinds against the fresh DATABASE_PATH.
-    for mod_name in list(sys.modules):
-        if (mod_name == "database"
-                or mod_name.startswith("database.")
-                or mod_name.startswith("services")
-                or mod_name.startswith("integrations")):
-            sys.modules.pop(mod_name, None)
+    monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "test.db"))
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
     import database
+    from services import scoring
     database.init_db()
+    # Weights are module-level state: put back the defaults in case an earlier
+    # test changed them.
+    scoring.apply_weights(database.get_league_settings())
     return database
 
 
 @pytest.fixture
-def app_client(monkeypatch, tmp_path):
-    """Flask test client wired to a scratch DB with scheduler disabled.
+def app_client(in_memory_db):
+    """Flask test client on the same scratch database as `in_memory_db`.
 
-    Route tests use this to hit real Flask endpoints without starting the
-    APScheduler background threads or touching the production DB.
+    Returns (client, app_module). The scheduler stays off (DISABLE_SCHEDULER).
     """
-    db_file = tmp_path / "test.db"
-    monkeypatch.setenv("DATABASE_PATH", str(db_file))
-    monkeypatch.setenv("SECRET_KEY", "test-secret")
-    monkeypatch.setenv("DATA_DIR", str(tmp_path))
-
-    # Drop any cached module state so reloads pick up the new DATABASE_PATH.
-    # queued_moves and waivers also bind `database` at import time, so they
-    # must reload too — otherwise their writes go to a prior test's DB.
-    # `draft` caches DRAFT_STATE_PATH at import, so reload it too.
-    # `database` is a package — popping just the top-level name leaves the
-    # submodules (database._connection, etc.) cached against the prior
-    # DB_PATH, so enumerate and pop every "database*" entry.
-    for mod_name in list(sys.modules):
-        if mod_name == "database" or mod_name.startswith("database."):
-            sys.modules.pop(mod_name, None)
-    # services and integrations also bind `database as db` at import time —
-    # pop the whole package so submodules rebind to the fresh DATABASE_PATH.
-    # scheduler imports many services, so pop it too. app.py wires blueprints.
-    for mod_name in list(sys.modules):
-        if (mod_name == "scheduler"
-                or mod_name == "app"
-                or mod_name.startswith("services")
-                or mod_name.startswith("integrations")
-                or mod_name.startswith("blueprints")):
-            sys.modules.pop(mod_name, None)
-
-    # Prevent the BackgroundScheduler from starting in-test.
-    import scheduler
-    monkeypatch.setattr(scheduler, "start_scheduler", lambda app: None)
-
     import app as app_module
     app_module.app.config["TESTING"] = True
-    client = app_module.app.test_client()
-    return client, app_module
+    return app_module.app.test_client(), app_module
 
 
 _ROLES = {
