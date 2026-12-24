@@ -10,9 +10,9 @@ Environment variables required for email:
 import logging
 import os
 import smtplib
-from datetime import datetime, timezone
 from email.mime.text import MIMEText
 
+import clock
 import database as db
 
 logger = logging.getLogger(__name__)
@@ -22,7 +22,7 @@ GMAIL_PASSWORD = os.environ.get("GMAIL_PASSWORD", "")
 
 
 def _now():
-    return datetime.now(timezone.utc).isoformat()
+    return clock.now_utc().isoformat()
 
 
 def send_email(to_address, subject, body):

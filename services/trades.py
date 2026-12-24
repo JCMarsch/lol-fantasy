@@ -8,8 +8,7 @@ Flow:
   process_accepted_trades() (scheduler daily) → status='completed', rosters swapped
 """
 
-from datetime import datetime, timedelta, timezone
-
+import clock
 import database as db
 from integrations import notifications as notif
 
@@ -19,7 +18,7 @@ VETO_HOURS     = 24  # hours the veto window stays open after acceptance
 
 
 def _now():
-    return datetime.now(timezone.utc)
+    return clock.now_utc()
 
 
 # ── Offer ─────────────────────────────────────────────────────────────────────

@@ -4,6 +4,10 @@ Extracted from database/__init__.py. Re-exported by database/__init__.py
 so callers still write `import database as db; db.fn(...)`.
 """
 
+from datetime import timedelta
+
+import clock
+
 from ._connection import get_db
 from ._common import _SLOT_ORDER_CASE
 
@@ -141,8 +145,7 @@ def get_all_trades():
 
 def get_accepted_trades_past_veto_window():
     """Trades accepted >24 hours ago still in 'accepted' status."""
-    from datetime import datetime, timedelta, timezone
-    cutoff = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
+    cutoff = (clock.now_utc() - timedelta(hours=24)).isoformat()
     conn = get_db()
     rows = conn.execute(
         "SELECT * FROM trades WHERE status = 'accepted' AND resolved_at <= ?",

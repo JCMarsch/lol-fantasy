@@ -5,7 +5,7 @@ so callers still write `import database as db; db.fn(...)`.
 """
 
 from ._connection import get_db
-from ._common import _SLOT_ORDER_CASE
+from ._common import _SLOT_ORDER_CASE, _sql_now
 
 
 def insert_game_result(date, player_name, team_name, kills, deaths, assists,
@@ -423,9 +423,9 @@ def get_upcoming_matches_for_team(team_name, limit=50):
         """SELECT * FROM pro_schedule
            WHERE (team_a = ? OR team_b = ?)
              AND state != 'completed'
-             AND start_time >= datetime('now')
+             AND start_time >= ?
            ORDER BY start_time LIMIT ?""",
-        (team_name, team_name, limit),
+        (team_name, team_name, _sql_now(), limit),
     ).fetchall()
     conn.close()
     return [dict(r) for r in rows]

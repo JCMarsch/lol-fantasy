@@ -5,8 +5,7 @@ directly. Post-split they sit in a package-local module imported by the
 blueprints that need them (waivers, views).
 """
 
-from datetime import date
-
+import clock
 import database as db
 from services import matchups as matchup_engine
 from services import projections
@@ -94,7 +93,7 @@ def _team_projection(pro_team, standings_map, cur_week_series):
 
 def _current_week_number():
     """Return the matchup week_number whose date range contains today, or None."""
-    today = str(date.today())
+    today = str(clock.today_utc())
     for wn in db.get_distinct_schedule_weeks():
         w_start, w_end = matchup_engine.week_date_range(wn)
         if w_start <= today <= w_end:

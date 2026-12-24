@@ -37,9 +37,9 @@ class TestParseDate:
     def test_us_format(self):
         assert fetcher._parse_date("3/15/2026") == "2026-03-15"
 
-    def test_nan_returns_today(self):
-        from datetime import date
-        assert fetcher._parse_date(float("nan")) == str(date.today())
+    def test_nan_returns_today(self, set_clock):
+        set_clock(2026, 6, 14, 23, 59)
+        assert fetcher._parse_date(float("nan")) == "2026-06-14"
 
     def test_unparseable_returns_first_10_chars(self):
         assert fetcher._parse_date("not-a-date-really") == "not-a-date"

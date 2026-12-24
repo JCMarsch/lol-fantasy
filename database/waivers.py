@@ -4,6 +4,8 @@ Extracted from database/__init__.py. Re-exported by database/__init__.py
 so callers still write `import database as db; db.fn(...)`.
 """
 
+import clock
+
 from ._connection import get_db
 from ._common import _SLOT_ORDER_CASE
 
@@ -44,8 +46,7 @@ def get_active_waivers():
 
 def get_expired_pending_waivers():
     """Waivers whose 24-hour period has passed but haven't been cleared yet."""
-    from datetime import datetime, timezone
-    now = datetime.now(timezone.utc).isoformat()
+    now = clock.now_utc().isoformat()
     conn = get_db()
     rows = conn.execute(
         """

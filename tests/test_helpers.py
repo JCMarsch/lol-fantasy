@@ -1,4 +1,4 @@
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 
 import pytest
 
@@ -68,34 +68,19 @@ class TestSortRoster:
 
 
 class TestWeekRange:
-    def test_wednesday_returns_surrounding_mon_sun(self, monkeypatch):
-        class FakeDate(date):
-            @classmethod
-            def today(cls):
-                return date(2026, 4, 15)  # Wednesday
-
-        monkeypatch.setattr("helpers.date", FakeDate)
+    def test_wednesday_returns_surrounding_mon_sun(self, set_clock):
+        set_clock(2026, 4, 15)  # Wednesday
         start, end = _week_range()
         assert start == "2026-04-13"  # Monday
         assert end == "2026-04-19"    # Sunday
 
-    def test_monday_is_start(self, monkeypatch):
-        class FakeDate(date):
-            @classmethod
-            def today(cls):
-                return date(2026, 4, 13)
-
-        monkeypatch.setattr("helpers.date", FakeDate)
+    def test_monday_is_start(self, set_clock):
+        set_clock(2026, 4, 13)
         start, _ = _week_range()
         assert start == "2026-04-13"
 
-    def test_sunday_is_end(self, monkeypatch):
-        class FakeDate(date):
-            @classmethod
-            def today(cls):
-                return date(2026, 4, 19)  # Sunday
-
-        monkeypatch.setattr("helpers.date", FakeDate)
+    def test_sunday_is_end(self, set_clock):
+        set_clock(2026, 4, 19)  # Sunday
         _, end = _week_range()
         assert end == "2026-04-19"
 

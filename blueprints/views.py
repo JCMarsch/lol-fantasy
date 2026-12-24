@@ -1,12 +1,13 @@
 """Public-facing views: home/standings, team/player detail, matchup, recap."""
 
-from datetime import date, timedelta
+from datetime import timedelta
 from itertools import groupby
 
 from flask import (
     Blueprint, render_template, request, redirect, url_for, flash, session,
 )
 
+import clock
 import database as db
 from services import debrief as debrief_mod
 from integrations import lolesports_schedule as lolesports_mod
@@ -36,7 +37,7 @@ def standings():
     last_updated = db.get_last_updated()
     records = {row["id"]: db.get_team_record(row["id"]) for _, row in standings_list}
 
-    today = date.today()
+    today = clock.today_utc()
     prev_week_end = str(today - timedelta(days=today.weekday() + 1))
     prev_rows  = db.get_standings_prev_week(prev_week_end, season_start)
     prev_ranked = matchup_engine.rank_standings(list(prev_rows))
@@ -368,7 +369,7 @@ def pro_team_detail(team_name):
 @views_bp.route("/scores")
 @login_required
 def scores():
-    selected_date = request.args.get("date", str(date.today()))
+    selected_date = request.args.get("date", str(clock.today_utc()))
     score_rows = db.get_scores_for_date(selected_date)
     return render_template("scores.html", score_rows=score_rows,
                            selected_date=selected_date)
@@ -383,7 +384,7 @@ def matchup_detail(matchup_id):
         return redirect(url_for("account.schedule"))
 
     week_num   = matchup["week_number"]
-    year       = date.today().year
+    year       = clock.today_utc().year
     week_start, week_end = matchup_engine.week_date_range(week_num, year)
 
     def team_week_scores(team_id):

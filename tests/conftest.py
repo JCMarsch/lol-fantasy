@@ -11,6 +11,7 @@ import shutil
 import socket
 import sys
 import tempfile
+from datetime import datetime, timezone
 
 import pytest
 import requests
@@ -47,6 +48,18 @@ def no_network(monkeypatch):
 
     monkeypatch.setattr(requests.Session, "request", blocked_request)
     monkeypatch.setattr(socket, "getaddrinfo", blocked_lookup)
+
+
+@pytest.fixture
+def set_clock(monkeypatch):
+    """Freeze the app's clock: set_clock(2027, 6, 20, 23, 59) is that moment in UTC."""
+    import clock
+
+    def _set(*args):
+        moment = datetime(*args, tzinfo=timezone.utc)
+        monkeypatch.setattr(clock, "now_utc", lambda: moment)
+
+    return _set
 
 
 @pytest.fixture

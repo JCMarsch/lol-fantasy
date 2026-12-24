@@ -15,6 +15,7 @@ from datetime import date
 
 from apscheduler.schedulers.background import BackgroundScheduler
 
+import clock
 import database as db
 from integrations import fetcher
 from services.scoring import calculate_scores, calculate_form
@@ -37,7 +38,7 @@ def recalculate_scores_for_date(target_date: date):
 def daily_job(app):
     """Top-level job function run by APScheduler each day."""
     with app.app_context():
-        today = date.today()
+        today = clock.today_utc()
         logger.info("=== Daily job triggered for %s ===", today)
 
         new_results = fetcher.run_daily_fetch(today)
@@ -78,8 +79,7 @@ def unlock_queued_moves_job(app):
     queued drops land before the Wed game window.
     """
     with app.app_context():
-        from datetime import datetime, timezone
-        now_dow = datetime.now(timezone.utc).weekday()
+        now_dow = clock.now_utc().weekday()
         if now_dow != 6:   # 6 = Sunday — safety guard
             return
         executed = move_queue.process_queued_moves()

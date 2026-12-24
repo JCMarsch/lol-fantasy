@@ -1,11 +1,12 @@
 """Draft flow: setup, pick form, snake picks, queue, autopick, reset, recap."""
 
-from datetime import datetime, timezone
+from datetime import datetime
 
 from flask import (
     Blueprint, render_template, request, redirect, url_for, flash,
 )
 
+import clock
 import database as db
 from services import draft as draft_manager
 from auth import login_required, admin_required, get_current_user, is_team_owner
@@ -252,7 +253,7 @@ def draft_resume():
     state = draft_manager.load_state()
     if state and not state.get("complete"):
         state["paused"] = False
-        state["pick_started_at"] = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+        state["pick_started_at"] = clock.now_utc().replace(microsecond=0).isoformat()
         draft_manager.save_state(state)
         flash("Draft resumed.")
     return redirect(url_for("draft.draft"))
@@ -329,7 +330,7 @@ def draft_autopick():
     timer_expired   = False
     if timer_secs and pick_started_at:
         started  = datetime.fromisoformat(pick_started_at)
-        elapsed  = (datetime.now(timezone.utc) - started).total_seconds()
+        elapsed  = (clock.now_utc() - started).total_seconds()
         timer_expired = elapsed >= timer_secs
 
     if not (is_team_owner(current_team_id) or timer_expired):

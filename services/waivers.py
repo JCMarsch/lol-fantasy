@@ -13,8 +13,9 @@ Rules:
 - Free agents (no active waiver) can be picked up instantly.
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 
+import clock
 import database as db
 from integrations import notifications as notif
 
@@ -31,7 +32,7 @@ COMPATIBLE_SLOTS = {
 
 
 def _now_utc():
-    return datetime.now(timezone.utc)
+    return clock.now_utc()
 
 
 # ── Drop ──────────────────────────────────────────────────────────────────────

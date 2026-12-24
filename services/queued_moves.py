@@ -10,8 +10,8 @@ before the next midnight process_waivers pass.
 
 import json
 import logging
-from datetime import datetime, timezone
 
+import clock
 import database as db
 from services import waivers as waiver_wire
 
@@ -29,7 +29,7 @@ _MOVE_LABELS = {
 
 def queue_move(move_type, fantasy_team_id, user_id, payload: dict) -> int:
     """Serialise and store a pending move.  Returns the new row id."""
-    now = datetime.now(timezone.utc).isoformat()
+    now = clock.now_utc().isoformat()
     return db.insert_queued_move(
         move_type, fantasy_team_id, user_id, json.dumps(payload), now
     )
@@ -93,7 +93,7 @@ def process_queued_moves(types=None) -> int:
     allowed = set(types) if types is not None else None
     moves = db.get_all_pending_queued_moves()
     executed = 0
-    now = datetime.now(timezone.utc).isoformat()
+    now = clock.now_utc().isoformat()
 
     for move in moves:
         move_id = move["id"]

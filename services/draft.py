@@ -12,11 +12,12 @@ Free-pick snake order (7 rounds × N teams):
 import json
 import os
 import random
-from datetime import datetime, timezone
+
+import clock
 
 
 def _now_iso():
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    return clock.now_utc().replace(microsecond=0).isoformat()
 
 
 def _state_path():

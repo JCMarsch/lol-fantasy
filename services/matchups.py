@@ -9,19 +9,20 @@ import math
 from datetime import date, timedelta
 from functools import cmp_to_key
 
+import clock
 import database as db
 
 
 # ── Week helpers ──────────────────────────────────────────────────────────────
 
 def get_current_week_number():
-    return date.today().isocalendar()[1]
+    return clock.today_utc().isocalendar()[1]
 
 
 def week_date_range(week_number, year=None):
     """Returns (monday, sunday) date strings for the given ISO week number."""
     if year is None:
-        year = date.today().year
+        year = clock.today_utc().year
     # ISO weeks start on Monday
     monday = date.fromisocalendar(year, week_number, 1)
     sunday = monday + timedelta(days=6)
@@ -79,7 +80,7 @@ def update_week_scores(week_number):
     Recompute total fantasy points per team for the given ISO week and
     upsert into week_scores.
     """
-    year = date.today().year
+    year = clock.today_utc().year
     week_start, week_end = week_date_range(week_number, year)
 
     conn = db.get_db()
@@ -232,8 +233,6 @@ def calculate_power_rankings(week_number):
     weighted_score = current_week * 0.6 + previous_week * 0.4
     Returns number of teams ranked.
     """
-    from datetime import datetime, timezone
-
     current_scores  = db.get_week_scores(week_number)
     previous_scores = db.get_week_scores(week_number - 1) if week_number > 1 else {}
     prev_rankings   = {r["fantasy_team_id"]: r["rank"]
@@ -249,8 +248,8 @@ def calculate_power_rankings(week_number):
 
     ranked.sort(key=lambda x: x[1], reverse=True)
 
-    now_str = datetime.now(timezone.utc).isoformat()
-    year = date.today().year
+    now_str = clock.now_utc().isoformat()
+    year = clock.today_utc().year
 
     for rank, (team_id, weighted) in enumerate(ranked, start=1):
         previous_rank = prev_rankings.get(team_id)

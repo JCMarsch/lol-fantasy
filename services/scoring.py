@@ -271,11 +271,11 @@ def calculate_form():
     Compute form indicators for every player and upsert into player_form.
     Called daily after scoring.
     """
+    import clock
     import database as db
-    from datetime import datetime, timezone
 
     players  = db.get_all_players()
-    now_str  = datetime.now(timezone.utc).isoformat()
+    now_str  = clock.now_utc().isoformat()
 
     for player in players:
         name = player["player_name"]

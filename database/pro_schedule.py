@@ -5,7 +5,7 @@ so callers still write `import database as db; db.fn(...)`.
 """
 
 from ._connection import get_db
-from ._common import _SLOT_ORDER_CASE
+from ._common import _SLOT_ORDER_CASE, _sql_now
 
 
 def get_pro_team_names():
@@ -123,11 +123,11 @@ def get_upcoming_pro_schedule(league_id, limit=30):
         SELECT * FROM pro_schedule
         WHERE league_id = ?
           AND state != 'completed'
-          AND start_time >= datetime('now')
+          AND start_time >= ?
         ORDER BY start_time
         LIMIT ?
         """,
-        (league_id, limit),
+        (league_id, _sql_now(), limit),
     ).fetchall()
     conn.close()
     return rows

@@ -14,6 +14,7 @@ from datetime import datetime, timedelta, timezone
 
 import requests
 
+import clock
 import database as db
 from services.projections import SeriesState
 from integrations.team_aliases import to_oe_name
@@ -95,7 +96,7 @@ def refresh_schedule() -> int:
     except Exception as exc:
         logger.error("refresh_schedule: fetch failed: %s", exc)
         return 0
-    now = datetime.now(timezone.utc).isoformat()
+    now = clock.now_utc().isoformat()
     for r in rows:
         db.upsert_pro_schedule(
             r["match_id"], LCK_LEAGUE_ID, r["start_time"], r["state"],
@@ -115,7 +116,7 @@ def _schedule_is_fresh() -> bool:
         return False
     if last_dt.tzinfo is None:
         last_dt = last_dt.replace(tzinfo=timezone.utc)
-    return (datetime.now(timezone.utc) - last_dt) < timedelta(hours=_STALE_AFTER_HOURS)
+    return (clock.now_utc() - last_dt) < timedelta(hours=_STALE_AFTER_HOURS)
 
 
 def get_series_states_for_week(week_start_utc: str, week_end_utc: str) -> tuple[list[SeriesState], bool]:
@@ -185,7 +186,7 @@ def _fetch_current_tournament_id(league_id: str = LCK_LEAGUE_ID) -> str | None:
     tournament if none overlap today (useful during off-season).
     """
     cached = _TOURNAMENT_CACHE.get(league_id)
-    now = datetime.now(timezone.utc)
+    now = clock.now_utc()
     if cached and (now - cached[1]) < timedelta(hours=_TOURNAMENT_TTL_HOURS):
         return cached[0]
 
@@ -251,7 +252,7 @@ def refresh_pro_standings(league_id: str = LCK_LEAGUE_ID) -> int:
     rankings = sections[0].get("rankings") or []
 
     known_targets = _oe_names_from_aliases()
-    now_iso = datetime.now(timezone.utc).isoformat()
+    now_iso = clock.now_utc().isoformat()
     written = 0
     for entry in rankings:
         rank = entry.get("ordinal")

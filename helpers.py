@@ -1,6 +1,8 @@
 """Pure helpers shared across routes. No side effects on import — safe to unit-test."""
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import timedelta
+
+import clock
 
 
 SLOTS = ["Top", "Jungle", "Mid", "ADC", "Support", "Flex", "Team"]
@@ -31,7 +33,7 @@ def _champ_key(name: str) -> str:
 
 
 def _week_range():
-    today = date.today()
+    today = clock.today_utc()
     start = today - timedelta(days=today.weekday())
     end   = start + timedelta(days=6)
     return str(start), str(end)
@@ -51,7 +53,7 @@ def is_roster_locked(settings=None, now=None):
         import database as db
         settings = db.get_league_settings()
     if now is None:
-        now = datetime.now(timezone.utc)
+        now = clock.now_utc()
 
     lock_day    = int(settings.get("lock_day", 1))
     lock_hour   = int(settings.get("lock_hour_utc", 22))

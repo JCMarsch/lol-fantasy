@@ -27,6 +27,7 @@ from datetime import date, datetime
 
 import pandas as pd
 
+import clock
 import database as db
 from services.scoring import calculate_scores
 
@@ -86,7 +87,7 @@ def _safe_int(val, default=0) -> int:
 def _parse_date(val) -> str:
     """Normalise OE date values (timestamps or date strings) to YYYY-MM-DD."""
     if pd.isna(val):
-        return str(date.today())
+        return str(clock.today_utc())
     s = str(val).strip()
     for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d", "%m/%d/%Y"):
         try:
@@ -340,7 +341,6 @@ def ingest_result(game_date, player_name, team_name, kills, deaths, assists,
     if inserted:
         logger.info("Inserted manual result: %s %s (%s)", game_date, player_name, game_id)
         from services.scoring import calculate_scores
-        from datetime import date as _date
         calculate_scores(str(game_date))
     else:
         logger.debug("Duplicate skipped: %s", game_id)
