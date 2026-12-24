@@ -3,7 +3,12 @@
 
 # Database and runtime state
 *.db
-draft_state.json
+*.db-wal
+*.db-shm
+*.db.partial
+draft_state*.json
+lol_fantasy_backup*.zip
+/backups/
 
 # Python
 __pycache__/

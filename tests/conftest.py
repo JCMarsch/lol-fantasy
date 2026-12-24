@@ -253,3 +253,42 @@ def seeded_client(app_client):
     conn.commit()
     conn.close()
     return client, app_mod
+
+
+# ── The new database (see tests/helpers.py) ──────────────────────────────────
+# Building it takes a moment, so it is built once and every test works on its own copy.
+
+@pytest.fixture(scope="session")
+def _old_season_files(tmp_path_factory):
+    from tests import helpers
+    folder = tmp_path_factory.mktemp("old_season")
+    helpers.write_old_season(folder)
+    return folder
+
+
+@pytest.fixture(scope="session")
+def _site_files(_old_season_files, tmp_path_factory):
+    from tests import helpers
+    folder = tmp_path_factory.mktemp("site")
+    for name in ("old.db", "draft_state.json"):
+        shutil.copy(_old_season_files / name, folder / name)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("DATABASE_PATH", str(folder / "new.db"))
+        helpers.build_site(folder)
+    return folder
+
+
+@pytest.fixture
+def old_season(_old_season_files, tmp_path):
+    """A folder with old.db and draft_state.json, as downloaded from the 2026 app."""
+    for name in ("old.db", "draft_state.json"):
+        shutil.copy(_old_season_files / name, tmp_path / name)
+    return tmp_path
+
+
+@pytest.fixture
+def site(_site_files, tmp_path, monkeypatch):
+    """The new database with league 1 (2026, finished) and leagues 2 and 3 (2027, running)."""
+    from tests import helpers
+    helpers.copy_database(_site_files / "new.db", tmp_path / "site.db")
+    monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "site.db"))
