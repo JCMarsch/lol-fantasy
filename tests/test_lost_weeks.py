@@ -230,6 +230,11 @@ def test_a_playoff_round_cannot_jump_over_the_next(drawn, at):
     assert "Week 9 has no matches any more" in page and "It has to stay between the weeks before and after it." in page
     decide(drawn, 9, WEEK_9, "move", "2027-06-14", "2027-06-20")
     assert round_of_work()[0] == "ok" and calendar()[-1] == (9, "Week 9", "playoff", "2027-06-14", "2027-06-20")
+    # The commissioner typed one more week. The final can't go behind that one.
+    leagues.add_week(RUNNING, "", "2027-06-23", "2027-06-27", "2027-05-24T01:00:00Z")
+    before = calendar()
+    said = decide(drawn, 9, "2027-06-14", "move", "2027-07-01", "2027-07-04")
+    assert "this week can't move past Week 10 any more" in said and calendar() == before
 
 
 # ── Leagues side by side ─────────────────────────────────────────────────────

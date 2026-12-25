@@ -219,6 +219,11 @@ def test_only_the_site_admin_may_send_a_very_big_file(admin, season_app):
     assert answer.status_code == 302 and "none of its competitions is known" in text_of(admin.get(answer.location))
     answer = sent("/site/pictures", "zip")
     assert answer.status_code == 413 and "The largest file you can upload here is 20 MB." in text_of(answer)
+    for user_id in (COMMISSIONER, MANAGER, STRANGER):
+        sign_in(admin, user_id)
+        assert sent("/site/upload", "file").status_code == 413, user_id                         # it is not even read
+    sign_out(admin)
+    assert sent("/site/upload", "file").status_code == 413
     season_app.config["WTF_CSRF_ENABLED"] = False        # without a token of their own the others would not get that far
     for user_id in (COMMISSIONER, MANAGER, STRANGER):
         sign_in(admin, user_id)
