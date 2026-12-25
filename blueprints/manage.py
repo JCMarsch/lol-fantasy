@@ -17,7 +17,7 @@ import pictures
 from blueprints._league import also_when_finished, commissioner_required, league_blueprint, manager_required
 from database import leagues as store
 from database import users
-from services import draft, league_people, leagues, notify, rosters, rule_words, rules, weeks
+from services import draft, league_people, leagues, matchups, notify, rosters, rule_words, rules, weeks
 from services.draft_board import DraftError
 from services.leagues import LeagueError
 
@@ -108,7 +108,7 @@ def _sections():
             ("invites", "Invites", _invites_now())]
     if not _is("complete"):
         rows.append(("rules", "Rules", _rules_now()))
-        rows.append(("weeks", "Weeks", f"{len(all_weeks)} weeks" if all_weeks else "None yet"))
+        rows.append(("weeks", "Weeks", _weeks_now(all_weeks)))
     if _is("setup", "drafting"):
         rows.append(("draft", "Draft date", _draft_now()))
     if _is("active"):
@@ -125,6 +125,19 @@ def _invites_now():
     if _is("setup"):
         return f"{len(g.teams)} of {g.league['max_teams']} places taken"
     return "Let somebody in to look" if _is("complete") else "Hand a team to somebody new"
+
+
+def _weeks_now(all_weeks):
+    if _undecided():
+        return "Needs you: a week has lost its matches"
+    return f"{len(all_weeks)} weeks" if all_weeks else "None yet"
+
+
+def _undecided():
+    """The weeks that wait for a decision, see weeks.undecided(). Without a competition there are no matches to lose."""
+    if _is("complete") or not store.competition_of(g.league["id"]):
+        return []
+    return weeks.undecided(g.league["id"], _now())
 
 
 def _rules_now():
@@ -408,14 +421,20 @@ def _rules_form(form_rules, problems, today):
 @commissioner_required
 def show_weeks():
     now, today = _now(), _today()
+    competition = store.competition_of(g.league["id"])
+    changeable = weeks.can_get_new_days(g.league["id"], now) if competition and not _is("complete") else set()
+    undecided = _undecided()
+    waiting = {week["week_no"] for week in undecided}
     rows, before = [], None
     for week in store.weeks(g.league["id"]):
         is_over = week["ends_on"] < today and not week["finalised_at"]
         rows.append({**dict(week), "state": weeks.state(week, now, today, week["first_start"]),
                      "is_over": is_over, "missing": weeks.missing(g.league["id"], week["week_no"]) if is_over else [],
-                     "hours_open": _hours_open(before, week)})
+                     "hours_open": _hours_open(before, week),
+                     "can_get_new_days": week["week_no"] in changeable - waiting})
         before = week
-    return _show("weeks", "weeks", weeks=rows, competition=store.competition_of(g.league["id"]))
+    return _show("weeks", "weeks", weeks=rows, competition=competition, undecided=undecided,
+                 playoffs_are_set=matchups.playoffs_are_set(g.league["id"]))
 
 
 def _hours_open(before, week):
@@ -459,6 +478,28 @@ def add_week():
     except weeks.WeekError as error:
         return _refused(error, "weeks")
     return _done("The week is added.", "weeks")
+
+
+@bp.post("/manage/weeks/<int:week_no>/days")
+@commissioner_required
+def settle_week(week_no):
+    """A week has lost its matches. do = "keep" or "move", and then starts_on and ends_on are its new days.
+    seen_from = its first day on the page, because the number of a week can change."""
+    form = request.form
+    first, last = form.get("starts_on", ""), form.get("ends_on", "")
+    if form.get("do") not in ("keep", "move"):
+        return _refused("Choose what should happen to the week", "weeks")
+    if form["do"] == "move" and not (_is_a_day(first) and _is_a_day(last)):
+        return _refused("Give the first and the last of the new days", "weeks")
+    if not store.competition_of(g.league["id"]) or not store.rule_dates(g.league["id"]):
+        return _refused("This league follows no competition yet", "weeks")
+    try:
+        said = leagues.settle_week(g.league["id"], g.user["id"], week_no, form.get("seen_from", ""),
+                                   (first, last) if form["do"] == "move" else None, _now())
+    except weeks.WeekError as error:
+        return _refused(error, "weeks")
+    _tell_everyone("league", said, "manage.history")
+    return _done(said, "weeks")
 
 
 def _is_a_day(text):

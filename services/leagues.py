@@ -254,6 +254,24 @@ def add_week(league_id, label, starts_on, ends_on, now):
         fill_weeks(league_id)
 
 
+def settle_week(league_id, user_id, week_no, seen_from, new_days, now):
+    """The commissioner has decided about a week that has lost its matches. new_days = (first, last), or None if it
+    keeps the days it has. Returns the sentence for the history."""
+    with db.transaction():
+        before = weeks.set_days(league_id, week_no, seen_from, new_days, now)
+        try:
+            with db.transaction():
+                make_weeks(league_id, now)
+        except weeks.WeekWithoutMatches:                 # another week still waits for its answer
+            fill_weeks(league_id)
+        if new_days:
+            said = f"{before['label']} has no matches any more. It has new days: {day(new_days[0])} to {day(new_days[1])}."
+        else:
+            said = f"{before['label']} has no matches any more. It stays, and counts as it stands."
+        store.add_log(league_id, user_id, "week_settled", said, now)
+    return said
+
+
 def fill_weeks(league_id):
     """After a change to the weeks: which of them are playoffs and, once the draft is over, who plays whom."""
     mark_playoffs(league_id)

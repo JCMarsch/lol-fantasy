@@ -1,6 +1,26 @@
 {% extends "manage/_frame.html" %}
 {% block title %}Weeks{% endblock %}
+{# undecided = weeks that have lost their matches. Their forms say which first day the week had, because its number can change #}
+{% macro new_days(required) %}<div class="two">{{ ui.field("New first day", "starts_on", type="date", required=required) }}{{ ui.field("New last day", "ends_on", type="date", required=required) }}</div>{% endmacro %}
 {% block section_body %}
+{% for week in undecided %}
+{% set days = week.starts_on|day ~ " to " ~ week.ends_on|day %}
+{% if week.kind == "playoff" %}
+  {% set if_kept = "It stays on " ~ days ~ ". Nobody can score without matches, so it ends 0 to 0, and then the better seed wins." %}
+  {% set if_moved = "The same teams play this round with the matches of those days. " ~ ("It has to stay between the weeks before and after it." if playoffs_are_set else "The playoffs are always the last weeks, in the order of their days.") %}
+{% else %}
+  {% set if_kept = "It stays on " ~ days ~ ". Nobody can score without matches, so every matchup in it ends 0 to 0 and counts as a draw. The other weeks and the playoffs stay as they are." %}
+  {% set if_moved = "It counts with the matches of those days. The weeks are numbered again in the order of their days. If this week moves past others, the pairs of the weeks that haven't begun are drawn again. The playoffs are always the last weeks." %}
+{% endif %}
+<section class="panel"><h2>{{ week.label }} has no matches any more</h2>
+  <p class="note">They were moved or cancelled, but people are drawn to play each other in it. Until you decide, the weeks don't follow the fixtures. If you don't decide before it begins, the week is kept.</p>
+  <form method="post" action="{{ url_for('manage.settle_week', week_no=week.week_no) }}">{{ ui.csrf() }}<input type="hidden" name="seen_from" value="{{ week.starts_on }}">
+    {{ forms.choice("do", "What should happen to it?", [("keep", "Keep the week", if_kept), ("move", "Play it on new days", if_moved ~ " If there are no matches on the new days either, it ends 0 to 0.")], "") }}
+    {{ new_days(False) }}
+    <p class="note">Only for new days. They have to be after today, and no other week may have them.</p>
+    <div class="acts"><button class="btn main">Save</button></div></form>
+</section>
+{% endfor %}
 <section class="panel flush"><div class="phd"><h2>Weeks</h2>
   <p>{% if competition %}They follow the fixtures of {{ competition.name }}. A week that has begun never moves.{% else %}This league follows no competition yet.{% endif %}</p></div>
   {% if weeks %}
@@ -13,6 +33,9 @@
         {% if week.is_over %}<small>Still missing: {{ week.missing|join(". ") or "nothing. It closes by itself in a moment" }}.</small>{% endif %}</div>
       {{ ui.week_state(week.state) }}
       {% if week.is_over %}<form method="post" action="{{ url_for('manage.close_week', week_no=week.week_no) }}">{{ ui.csrf() }}<button class="btn">Close it anyway</button></form>{% endif %}
+      {% if week.can_get_new_days %}<div class="newdays">{% call forms.more("Change the days of " ~ week.label, "No matches are known for them") %}
+        <form method="post" action="{{ url_for('manage.settle_week', week_no=week.week_no) }}">{{ ui.csrf() }}<input type="hidden" name="seen_from" value="{{ week.starts_on }}"><input type="hidden" name="do" value="move">
+          {{ new_days(True) }}<div class="acts"><button class="btn">Change the days</button></div></form>{% endcall %}</div>{% endif %}
     </li>
     {% endfor %}
   </ul>

@@ -140,10 +140,17 @@ def _in_time(league_id, week):
     drafted = db.one("SELECT MIN(from_date) AS day FROM roster_spots WHERE league_id = ?", (league_id,))["day"]
     first = _first_match(league_id, week)
     if first is None:
-        return week["finalised_at"] is None
+        # A week can lose its matches after it was drawn. It was played all the same, with 0 against 0. Without it
+        # the rounds would move up, and everybody would get another opponent in the weeks to come.
+        return week["finalised_at"] is None or _was_played(league_id, week)
     if drafted:
         return drafted <= first["match_date"]
     return not _match_started(first)
+
+
+def _was_played(league_id, week):
+    return db.one("SELECT 1 FROM matchups WHERE league_id = ? AND week_no = ? AND is_final = 1",
+                  (league_id, week["week_no"])) is not None
 
 
 def _first_match(league_id, week):

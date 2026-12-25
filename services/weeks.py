@@ -9,6 +9,7 @@ like this, text sorts in the order of time, so < and > work.
 
 from datetime import date, datetime, timedelta, timezone
 
+import helpers
 from database import connection as db
 from services import matchups, rules
 from services.rosters import match_date
@@ -16,6 +17,11 @@ from services.rosters import match_date
 
 class WeekError(Exception):
     """str(error) is a sentence for the commissioner."""
+
+
+class WeekWithoutMatches(WeekError):
+    """A week has lost all its matches, but people are drawn to play each other in it. The commissioner says on
+    the Weeks page what happens to it, see set_days()."""
 
 
 # ── Small helpers ────────────────────────────────────────────────────────────
@@ -54,18 +60,17 @@ def refresh(league_id, now):
     week only gets another number if weeks are added or removed before it.
     """
     with db.transaction():
-        today = _today(league_id, now)
-        weeks = _all_weeks(league_id)
-        started = [w for w in weeks if _has_started(w, today, now)]
-        typed = [w for w in weeks if w["by_hand"] and w not in started]
-        moving = [w for w in weeks if w not in started and w not in typed]
-
-        periods = _periods(_open_fixtures(league_id, started, typed, today, now), started + typed)
-        _refuse_losing_matchups(league_id, moving[len(periods):])
+        started, typed, moving, periods = _plan(league_id, now)
+        lost = _lost_their_matches(league_id, moving, periods)
+        if lost:
+            others = " and ".join(week["label"] for week in lost[1:])
+            raise WeekWithoutMatches(f"{lost[0]['label']} has matchups but no matches any more. "
+                                     + (f"The same goes for {others}. " if others else "")
+                                     + "The commissioner has to decide.")
 
         # The new calendar: (first day, last day, label, existing row or None). The first moving week
         # takes the first period, and so on. Its matchups stay with it.
-        calendar = [(w["starts_on"], w["ends_on"], w["label"], w) for w in typed]
+        calendar = [_as_it_is(w) for w in typed]
         for i, (first, last, label) in enumerate(periods):
             calendar.append((first, last, label, moving[i] if i < len(moving) else None))
         calendar.sort(key=lambda entry: entry[0])
@@ -74,6 +79,24 @@ def refresh(league_id, now):
         _write_calendar(league_id, calendar, first_number, leftover=moving[len(periods):])
         set_locks(league_id, now, squeeze=True)
     return len(periods)
+
+
+def _plan(league_id, now):
+    """(weeks that have started, weeks that were typed, weeks that follow the fixtures, the periods for those)"""
+    today = _today(league_id, now)
+    weeks = _all_weeks(league_id)
+    started = [w for w in weeks if _has_started(w, today, now)]
+    typed = [w for w in weeks if w["by_hand"] and w not in started]
+    moving = [w for w in weeks if w not in started and w not in typed]
+    periods = _periods(_open_fixtures(league_id, started, typed, today, now), started + typed)
+    return started, typed, moving, periods
+
+
+def _as_it_is(week):
+    """A line of the calendar for a week that keeps its days. "Week 8" is only its number, so it gets a new one
+    if the number changes. Any other name stays."""
+    label = "" if week["label"] == f"Week {week['week_no']}" else week["label"]
+    return week["starts_on"], week["ends_on"], label, week
 
 
 def _has_started(week, today, now):
@@ -141,11 +164,24 @@ def _cut_short(first, last, match_days, taken):
     return first, last
 
 
-def _refuse_losing_matchups(league_id, leftover):
-    """The season got shorter. A week without matches can go, but not if people were to play in it."""
-    for week in leftover:
-        if db.one("SELECT 1 FROM matchups WHERE league_id = ? AND week_no = ?", (league_id, week["week_no"])):
-            raise WeekError(f"{week['label']} has matchups but no matches any more. The commissioner has to decide.")
+def _lost_their_matches(league_id, moving, periods):
+    """The season got shorter: there are more weeks than periods. A week without matches can go, but not if people
+    were to play in it. Then these are the weeks that somebody has to decide about. Empty = all is well."""
+    leftover = moving[len(periods):]
+    if not any(_has_matchups(league_id, week) for week in leftover):
+        return []
+    # The weeks too many are the last ones, but the hole can be earlier. That is the week people understand.
+    return [week for week in moving if not _has_matches(league_id, week)] or leftover
+
+
+def _has_matchups(league_id, week):
+    return db.one("SELECT 1 FROM matchups WHERE league_id = ? AND week_no = ?", (league_id, week["week_no"])) is not None
+
+
+def _has_matches(league_id, week):
+    return db.one("""SELECT 1 FROM league_competitions lc JOIN pro_series s ON s.competition_id = lc.competition_id
+                     WHERE lc.league_id = ? AND s.match_date BETWEEN ? AND ? AND s.state <> 'cancelled'""",
+                  (league_id, week["starts_on"], week["ends_on"])) is not None
 
 
 def _write_calendar(league_id, calendar, first_number, leftover):
@@ -190,6 +226,72 @@ def add(league_id, label, starts_on, ends_on, now):
                     VALUES (?, ?, ?, ?, ?, 1)""",
                  (league_id, (last["number"] or 0) + 1, label, starts_on, ends_on))
         set_locks(league_id, now)
+
+
+# ── A week that has lost its matches ─────────────────────────────────────────
+
+def undecided(league_id, now):
+    """The weeks for which refresh() waits until the commissioner has decided. Usually none.
+
+    Nobody has to answer in time: once such a week begins it stays as it is, like every week that has begun."""
+    with db.reading():
+        try:
+            _, _, moving, periods = _plan(league_id, now)
+        except WeekError:                                # something else is wrong, and refresh() says what
+            return []
+        return _lost_their_matches(league_id, moving, periods)
+
+
+def can_get_new_days(league_id, now):
+    """The numbers of the weeks whose days the commissioner may choose: those that are undecided, and typed ones
+    that have no matches yet, so that a decision can still be changed."""
+    today = _today(league_id, now)
+    typed = [w for w in _all_weeks(league_id)
+             if w["by_hand"] and not _has_started(w, today, now) and not _has_matches(league_id, w)]
+    return {week["week_no"] for week in typed + undecided(league_id, now)}
+
+
+def set_days(league_id, week_no, seen_from, new_days, now):
+    """The commissioner decides about such a week. new_days = (first, last), or None if it keeps the days it has.
+    From then on it is a typed week, which the fixture list leaves alone. Its matchups stay with it, and the weeks
+    are numbered again in the order of their days. Returns the row as it was.
+
+    seen_from = the first day this week had on the page. Meanwhile the numbers can have changed.
+    """
+    with db.transaction():
+        weeks = _all_weeks(league_id)
+        week = next((w for w in weeks if w["week_no"] == week_no and w["starts_on"] == seen_from), None)
+        if week is None or week_no not in can_get_new_days(league_id, now):
+            raise WeekError("The weeks have changed since you opened this page. Look again.")
+        first, last = new_days or (week["starts_on"], week["ends_on"])
+        if new_days:
+            _check_new_days(league_id, weeks, week, first, last, now)
+
+        today = _today(league_id, now)
+        started = [w for w in weeks if _has_started(w, today, now)]
+        calendar = [_as_it_is(w) for w in weeks if w not in started and w is not week]
+        calendar.append((first, last, _as_it_is(week)[2], week))
+        calendar.sort(key=lambda entry: entry[0])
+        _write_calendar(league_id, calendar, max((w["week_no"] for w in started), default=0) + 1, leftover=[])
+        db.query("UPDATE fantasy_weeks SET by_hand = 1 WHERE league_id = ? AND starts_on = ?", (league_id, first))
+        set_locks(league_id, now, squeeze=True)
+    return week
+
+
+def _check_new_days(league_id, weeks, week, first, last, now):
+    if last < first:
+        raise WeekError("The last day is before the first day.")
+    if first <= _today(league_id, now):
+        raise WeekError("The new days have to start after today.")
+    others = [w for w in weeks if w is not week]
+    for other in others:
+        if first <= other["ends_on"] and other["starts_on"] <= last:
+            raise WeekError(f"{other['label']} is from {helpers.day(other['starts_on'])} to "
+                            f"{helpers.day(other['ends_on'])}. Choose days that no other week has.")
+    # The rounds of the playoffs have to be played in their order.
+    passes = [w["label"] for w in others if (w["starts_on"] < week["starts_on"]) != (w["starts_on"] < first)]
+    if passes and matchups.playoffs_are_set(league_id):
+        raise WeekError(f"The teams in the playoffs are known, so this week can't move past {passes[0]} any more.")
 
 
 # ── Locks ────────────────────────────────────────────────────────────────────

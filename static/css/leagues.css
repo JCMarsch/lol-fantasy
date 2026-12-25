@@ -9,6 +9,8 @@
 .field + .field, .choice + .field, .field + .frow, .note + .field, .ferr + .field, .field + [data-rule] { margin-top: 16px; }
 .panel form > .field:first-of-type { margin-top: 8px; }
 .ferr.top { margin: 12px 8px 0; }
+.two > .field + .field { margin-top: 0; }                 /* they stand side by side, not below each other */
+.two + .note { margin-top: 10px; }
 .field + .ferr { margin-top: 6px; }
 [data-rule][hidden] { display: none; }
 [data-rule] + [data-rule]:has(> .choice) { margin-top: 12px; }
@@ -72,6 +74,7 @@
 .weekrows small { color: var(--text-2); line-height: 1.4; }
 .weekrows small.tight { color: var(--due); }
 .weekrows form { flex: 0 0 auto; }
+.weekrows .newdays { flex: 1 0 100%; }
 .tag { margin-left: 6px; padding: 2px 7px; border-radius: 5px; background: var(--sunken); color: var(--text-2); font-size: var(--t1); font-weight: 600; }
 
 .dt { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 8px; }
