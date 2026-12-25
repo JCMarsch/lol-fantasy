@@ -1,0 +1,20 @@
+{# A plain stand-in, so the address works before the real room is built (package D2 replaces this file).
+   Given to it: draft_id, state (the same as /draft/state) and message, if there is no draft to show. #}
+{% extends "base.html" %}
+{% set tab = "draft" %}
+{% set title = "Practice draft" if state and state.kind == "mock" else "Draft" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+{{ ui.strip(title) }}
+<div class="narrow">
+  <section class="panel">
+    {% if message %}
+    <p>{{ message }}</p>
+    {% else %}
+    <p>Pick {{ state.turn_no }} of {{ state.order|length }}</p>
+    <ol>{% for line in state.feed %}<li>{{ line.text }}</li>{% endfor %}</ol>
+    {% endif %}
+  </section>
+</div>
+<script type="application/json" id="draft-state">{{ state|tojson }}</script>
+{% endblock %}

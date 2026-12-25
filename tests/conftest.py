@@ -26,6 +26,7 @@ os.environ["DATABASE_PATH"] = os.path.join(_SCRATCH_DIR, "unused.db")
 os.environ["DATA_DIR"] = _SCRATCH_DIR
 os.environ["SECRET_KEY"] = "test-secret-key-that-is-only-used-by-the-tests"
 os.environ["DISABLE_SCHEDULER"] = "1"
+os.environ["DISABLE_DRAFT_CLOCK"] = "1"                  # the draft tests move the time by hand
 for _name in ("GMAIL_USER", "GMAIL_PASSWORD", "CREATE_EMPTY_DATABASE", "ART_FOLDER"):
     os.environ[_name] = ""
 

@@ -8,13 +8,12 @@ import requests
 
 import database
 import scheduler
-from services import draft
 
 
 def test_default_paths_are_scratch_paths():
     real_db = os.path.join(database._PROJECT_ROOT, "lol_fantasy.db")
     assert os.path.abspath(database.get_db_path()) != real_db
-    assert not draft._state_path().startswith(database._PROJECT_ROOT)
+    assert not os.environ["DATA_DIR"].startswith(database._PROJECT_ROOT)      # database/analysis.py reads files there
 
 
 def test_db_path_falls_back_to_project_root(monkeypatch):

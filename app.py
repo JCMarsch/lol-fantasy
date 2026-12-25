@@ -23,6 +23,7 @@ from werkzeug.routing import IntegerConverter
 import helpers
 from blueprints import _league
 from database import connection as db
+from services import draft_clock
 
 HERE = Path(__file__).resolve().parent
 
@@ -66,7 +67,7 @@ def create_app():
     add_error_pages(app)
     register_blueprints(app)
     app.add_url_rule("/healthz", "healthz", _league.open_to_all(healthz))
-    # The scheduler (package J) and the draft clock (package D1) are started here, once they exist.
+    # The scheduler (package J) is started here, once it exists. The draft clock starts further down.
     return app
 
 
@@ -177,8 +178,21 @@ def start():
         sys.exit(3)
 
 
+def start_draft_clock():
+    """Without it no draft moves on when a manager's time is up. DISABLE_SCHEDULER does not stop it.
+    Only the tests switch it off, because they move the time by hand."""
+    if os.environ.get("DISABLE_DRAFT_CLOCK") != "1":
+        draft_clock.start()
+
+
 app = start()                                            # what gunicorn looks for: app:app
 
-if __name__ == "__main__":
+if __name__ != "__main__":
+    start_draft_clock()
+else:
     app.config["SESSION_COOKIE_SECURE"] = False          # your own computer has no https
+    # debug=True starts the site a second time in a helper process, and again whenever you save a file.
+    # The clock belongs in that one, or it would go on running your old code.
+    if os.environ.get("WERKZEUG_RUN_MAIN") == "true":
+        start_draft_clock()
     app.run(debug=True)

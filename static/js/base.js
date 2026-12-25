@@ -27,7 +27,9 @@
   }
 
   // Sends one change to the server and gives back its answer as an object. If the server refuses, or
-  // cannot be reached, it throws an Error with a sentence for the user in .message and the number in .status.
+  // cannot be reached, it throws an Error with a sentence for the user in .message, the number in .status
+  // and everything the server said in .answer. (The draft writes a short code in "error" and the sentence
+  // in "message". All other pages write the sentence in "error".)
   async function send(address, data) {
     let answer;
     try {
@@ -44,13 +46,14 @@
       throw withStatus("No connection. Nothing was saved.", 0);
     }
     const content = await answer.json().catch(function () { return {}; });
-    if (!answer.ok) throw withStatus(content.error || "That didn't work. Try again.", answer.status);
+    if (!answer.ok) throw withStatus(content.message || content.error || "That didn't work. Try again.", answer.status, content);
     return content;
   }
 
-  function withStatus(message, status) {
+  function withStatus(message, status, answer) {
     const error = new Error(message);
     error.status = status;
+    error.answer = answer || {};
     return error;
   }
 
