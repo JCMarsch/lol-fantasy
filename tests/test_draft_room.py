@@ -53,6 +53,21 @@ def test_everybody_in_the_league_and_nobody_else(season_app):
     assert client.get(f"/l/{EMPTY}/draft").status_code == 404
 
 
+@pytest.mark.parametrize("path", ["draft/state", "draft/players", "draft/mock"])
+def test_what_the_room_asks_for_is_for_the_league_only(season_app, path):
+    """Commissioner, manager, member without a team, outsider. NEWCOMER is the commissioner of the empty league."""
+    client = season_app.test_client()
+    inside = {FINISHED: (COMMISSIONER, MANAGER, WATCHER), RUNNING: (COMMISSIONER, MANAGER, WATCHER), EMPTY: (NEWCOMER,)}
+    for league_id, people in inside.items():
+        for user_id in (COMMISSIONER, MANAGER, WATCHER, OUTSIDER, NEWCOMER):
+            sign_in(client, user_id)
+            answer = client.get(f"/l/{league_id}/{path}")
+            if user_id not in people:
+                assert answer.status_code == 404, (league_id, user_id)
+            else:
+                assert answer.status_code in (200, 302), (league_id, user_id, answer.data)
+
+
 def test_the_room_of_a_league_that_has_just_been_made(season_app):
     page = open_room(season_app.test_client(), NEWCOMER, f"/l/{EMPTY}/draft")
     data = data_of(page)
