@@ -1,449 +1,336 @@
-"""Draft flow: setup, pick form, snake picks, queue, autopick, reset, recap."""
+"""The draft room and everything it asks the server. Addresses start with /l/<league>/draft.
 
-from datetime import datetime
+The room asks for `state` about once a second. All other addresses take JSON and answer with JSON:
 
-from flask import (
-    Blueprint, render_template, request, redirect, url_for, flash,
-)
+    {"ok": true, "state": {...}}                                                done
+    {"ok": false, "error": "taken", "message": "...", "state": {...}}           refused, nothing was changed
 
-import clock
-import database as db
-from services import draft as draft_manager
-from auth import login_required, admin_required, get_current_user, is_team_owner
+`error` is a short code for the script and `message` is the sentence for people.
+An item is ["player", 7] or ["team", 3]. Without ?draft=<id> it is the league's real draft;
+a practice draft is always named.
+"""
 
+from functools import wraps
 
-draft_bp = Blueprint("draft", __name__)
+from flask import abort, g, jsonify, redirect, render_template, request, url_for
 
+from database import connection as db
+from services import draft, draft_mock, draft_text, rules
+from services.draft_board import DraftError, get_draft
 
-@draft_bp.route("/draft/setup", methods=["GET"])
-@login_required
-def draft_setup():
-    teams     = db.get_all_fantasy_teams()
-    state     = draft_manager.load_state()
-    num_teams = int(request.args.get("n", max(len(teams), 4)))
-    num_teams = max(4, min(10, num_teams))
-    return render_template("draft_setup.html", teams=teams, state=state,
-                           num_teams=num_teams)
+# app.py still takes the 2026 pages from here. Delete this line together with the old app.
+from blueprints.legacy_draft import draft_bp  # noqa: F401
+
+LONGEST_LIST = 500
 
 
-@draft_bp.route("/draft/setup", methods=["POST"])
-@admin_required
-def draft_setup_post():
-    num_teams = int(request.form.get("num_teams", draft_manager.NUM_TEAMS))
-    num_teams = max(4, min(10, num_teams))
-    team_ids = []
-    for i in range(num_teams):
-        owner     = request.form.get(f"owner_{i}", "").strip()
-        team_name = request.form.get(f"team_{i}", "").strip()
-        if not owner or not team_name:
-            flash(f"Row {i+1} is incomplete — fill in both owner and team name.")
-            return redirect(url_for("draft.draft_setup"))
+# ── What the browser sent ────────────────────────────────────────────────────
+# Nothing in here is trusted: anything odd is refused before the engine sees it.
+
+def _body():
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        raise DraftError("bad_request")
+    return body
+
+
+def _number(value):
+    # True and False count as whole numbers in Python, and the database holds numbers up to a limit.
+    if type(value) is not int or not 0 <= value < 2**31:
+        raise DraftError("bad_request")
+    return value
+
+
+def _yes_or_no(value):
+    if not isinstance(value, bool):
+        raise DraftError("bad_request")
+    return value
+
+
+def _item(value):
+    if not isinstance(value, list) or len(value) != 2 or value[0] not in ("player", "team"):
+        raise DraftError("bad_request")
+    return (value[0], _number(value[1]))
+
+
+def _list_of(check, value):
+    if not isinstance(value, list) or len(value) > LONGEST_LIST:
+        raise DraftError("bad_request")
+    return [check(entry) for entry in value]
+
+
+def _token(value):
+    if not isinstance(value, str) or not 8 <= len(value) <= 64:
+        raise DraftError("bad_request")
+    return value
+
+
+# ── Which draft, and who asks ────────────────────────────────────────────────
+
+def _league_id():
+    return g.league["id"]
+
+
+def _team_id():
+    """The reader's own team, or None for a commissioner who does not play."""
+    return g.team["id"] if g.team else None
+
+
+def _find_draft():
+    """The id of the draft this request is about. A practice draft of somebody else does not exist for you."""
+    wanted = request.args.get("draft", type=int)
+    with db.reading():                                   # one connection for all of it, because this runs very often
+        if wanted is not None:
+            found = get_draft(_league_id(), wanted)
+            if not draft_mock.may_see(_league_id(), found, _team_id(), g.user["id"]):
+                raise DraftError("no_such_draft")
+            return found["id"]
+        real = draft.real_draft(_league_id())
+        if real and (real["status"] != "lobby" or not draft.teams_without_seat(_league_id(), real["id"])):
+            return real["id"]
+    return draft.open_lobby(_league_id(), g.user["id"])  # the first visit, or somebody has joined
+
+
+def _state(draft_id, seen=None, seen_mine=None):
+    """The engine's answer. If anything changed also the feed, and the practice draft one can go to."""
+    with db.reading():
+        answer = draft.state(_league_id(), draft_id, _team_id(), seen, seen_mine)
+        if "status" in answer:                           # the long answer
+            answer["feed"] = draft_text.feed(_league_id(), draft_id)
+            answer["practice"] = draft_mock.playing_in(_league_id(), _team_id())
+        return answer
+
+
+def _json_answer(view):
+    """Wraps every address that answers with JSON: find the draft, run the view, turn errors into answers."""
+    @wraps(view)
+    def inner():
+        draft_id = None
         try:
-            db.create_fantasy_team(owner_name=owner, team_name=team_name)
-        except Exception:
-            pass
-        ft = db.get_fantasy_team_by_name(team_name)
-        if not ft:
-            flash(f"Could not create team '{team_name}'.")
-            return redirect(url_for("draft.draft_setup"))
-        team_ids.append(ft["id"])
-
-    randomize  = "randomize" in request.form
-    num_teams  = int(request.form.get("num_teams", len(team_ids)))
-    raw_timer  = request.form.get("pick_timer", "").strip()
-    pick_timer = int(raw_timer) if raw_timer else None
-    draft_manager.init_state(team_ids[:num_teams], randomize=randomize,
-                             pick_timer_seconds=pick_timer)
-    db.clear_draft_picks()
-    flash("Draft initialised — good luck!")
-    return redirect(url_for("draft.draft"))
+            draft_id = _find_draft()
+            answer, code = view(draft_id), 200
+        except DraftError as error:
+            answer, code = _refused(str(error), draft_id)
+        except rules.RuleError as error:                 # for example more playoff places than teams
+            answer = {"ok": False, "error": "rules", "message": ". ".join(error.problems.values())}
+            code = 409
+        response = jsonify(answer)
+        response.headers["Cache-Control"] = "no-store"   # private to one person and old after a second
+        return response, code
+    return inner
 
 
-@draft_bp.route("/draft")
-@login_required
-def draft():
-    state = draft_manager.load_state()
-    if not state:
-        return redirect(url_for("draft.draft_setup"))
+def _refused(error, draft_id):
+    if draft_id is None:
+        return {"ok": False, "error": error, "message": draft_text.REFUSED.get(error, error)}, 404
+    body = request.get_json(silent=True)
+    item = body.get("item") if isinstance(body, dict) else None
+    message = draft_text.refusal(error, _league_id(), draft_id, item if error == "taken" else None, draft.now_ms())
+    return ({"ok": False, "error": error, "message": message, "state": _state(draft_id)},
+            400 if error == "bad_request" else 409)
 
-    fantasy_teams = {ft["id"]: ft for ft in db.get_all_fantasy_teams()}
 
-    def build_full_roster(team_id):
-        picked = {row["slot"]: row for row in db.get_roster(team_id)}
-        return [picked.get(s) for s in draft_manager.SLOTS]
+def _done(draft_id, **more):
+    return {"ok": True, **more, "state": _state(draft_id)}
 
-    rosters = {tid: build_full_roster(tid) for tid in state["team_order"]}
 
-    if state["complete"]:
-        player_images = {p["player_name"]: p["image_url"] for p in db.get_all_players()}
-        pick_numbers = {(p["team_id"], p["player"]): p["pick_num"] + 1
-                        for p in state.get("picks", [])}
-        return render_template("draft.html", state=state, complete=True,
-                               fantasy_teams=fantasy_teams, rosters=rosters,
-                               slots=draft_manager.SLOTS,
-                               player_images=player_images,
-                               pick_numbers=pick_numbers)
+# ── Pages ────────────────────────────────────────────────────────────────────
 
-    pick_num, current_team_id = draft_manager.current_pick_info(state)
+def room():
+    """The page. It shows the state from the start, so it is right even before the first poll."""
+    try:
+        draft_id = _find_draft()
+    except DraftError as error:
+        if request.args.get("draft"):
+            abort(404)
+        # A season that never had a draft here: a page that says so, not an error.
+        return render_template("draft/room.html", draft_id=None, state=None, message=draft_text.REFUSED[str(error)])
+    return render_template("draft/room.html", draft_id=draft_id, state=_state(draft_id), message=None)
 
-    # Self-heal: advance past any team whose slots are all filled.
-    while not state["complete"]:
-        _filled = db.get_team_filled_slots(current_team_id)
-        if len(_filled) < len(draft_manager.SLOTS):
-            break
-        draft_manager.advance(state)
-        pick_num, current_team_id = draft_manager.current_pick_info(state)
 
-    if state["complete"]:
-        rosters = {tid: build_full_roster(tid) for tid in state["team_order"]}
-        player_images = {p["player_name"]: p["image_url"] for p in db.get_all_players()}
-        pick_numbers = {(p["team_id"], p["player"]): p["pick_num"] + 1
-                        for p in state.get("picks", [])}
-        return render_template("draft.html", state=state, complete=True,
-                               fantasy_teams=fantasy_teams, rosters=rosters,
-                               slots=draft_manager.SLOTS,
-                               player_images=player_images,
-                               pick_numbers=pick_numbers)
+def mock_page():
+    """Your practice draft if you have one, otherwise the normal room, where you can start one."""
+    mock = draft_mock.mine(_league_id(), g.user["id"])
+    return redirect(url_for("draft.room", league_id=_league_id(), draft=mock["id"] if mock else None))
 
-    can_pick = is_team_owner(current_team_id)
 
-    drafted_player_ids = set(db.get_all_drafted_player_ids())
-    drafted_team_names = set(db.get_drafted_team_picks())
-    filled_slots       = db.get_team_filled_slots(current_team_id)
-    role_filter        = request.args.get("role", "")
+# ── Reading ──────────────────────────────────────────────────────────────────
 
-    def can_place(role):
-        return role not in filled_slots or "Flex" not in filled_slots
+def state(draft_id):
+    """?v= and ?mine= are the numbers the page already has. Asking counts as being in the room."""
+    if _team_id():
+        draft.seen(_league_id(), draft_id, _team_id())
+    return _state(draft_id, request.args.get("v", type=int), request.args.get("mine", type=int))
 
-    if role_filter:
-        pool = db.get_players_by_role(role_filter)
+
+def players(draft_id):
+    return {"players": draft.pool_list(_league_id(), draft_id)}
+
+
+# ── Taking part. Always for the signed-in manager's own team, whoever he is ──
+
+def choose(draft_id):
+    body = _body()
+    item = None if body.get("item") is None else _item(body["item"])
+    draft.choose(_league_id(), draft_id, _number(body.get("turn")), _team_id(), item)
+    return _done(draft_id, saved=item)
+
+
+def pick(draft_id):
+    body = _body()
+    result = draft.pick(_league_id(), draft_id, _number(body.get("turn")), _team_id(), _item(body.get("item")),
+                        _token(body.get("token")), g.user["id"])
+    return _done(draft_id, result=result)
+
+
+def queue(draft_id):
+    """`before` is the list the page was showing, so an old page cannot overwrite a newer list."""
+    body = _body()
+    problems = draft.set_queue(_league_id(), draft_id, _team_id(),
+                               _list_of(_item, body.get("items")), _list_of(_item, body.get("before")))
+    return _done(draft_id, not_saved=[{"item": item, "reason": reason} for item, reason in problems])
+
+
+def here(draft_id):
+    draft.i_am_here(_league_id(), draft_id, _team_id())
+    return _done(draft_id)
+
+
+def ready(draft_id):
+    draft.ready(_league_id(), draft_id, _team_id(), _yes_or_no(_body().get("on")))
+    return _done(draft_id)
+
+
+def autopick(draft_id):
+    """"I can't make it, use my list." """
+    draft.autopick(_league_id(), draft_id, _team_id(), _yes_or_no(_body().get("on")), g.user["id"])
+    return _done(draft_id)
+
+
+def start_mock(_real_draft_id):
+    """Alone against bots. It starts at once."""
+    league_id = _league_id()
+    mock_id = draft_mock.start_alone(league_id, _team_id(), g.user["id"], draft.projected_points(league_id))
+    return _done(mock_id, draft=mock_id)
+
+
+def end_mock(_draft_id):
+    draft_mock.end(_league_id(), g.user["id"])
+    return {"ok": True}
+
+
+# ── The commissioner's panel. Every action is written in the feed ────────────
+
+def start(draft_id):
+    draft.kick_off(_league_id(), draft_id, draft.projected_points(_league_id()), g.user["id"])
+    return _done(draft_id)
+
+
+def pause(draft_id):
+    draft.pause(_league_id(), draft_id, g.user["id"])
+    return _done(draft_id)
+
+
+def resume(draft_id):
+    draft.resume(_league_id(), draft_id, g.user["id"])
+    return _done(draft_id)
+
+
+def undo(draft_id):
+    """{"turn": first pick to take back, "current_turn": the turn the page showed as current}"""
+    body = _body()
+    draft.undo_to(_league_id(), draft_id, _number(body.get("turn")), g.user["id"],
+                  expected_turn=_number(body.get("current_turn")))
+    return _done(draft_id)
+
+
+def assign(draft_id):
+    body = _body()
+    result = draft.assign(_league_id(), draft_id, _number(body.get("turn")), _number(body.get("team")),
+                          _item(body.get("item")), g.user["id"], _token(body.get("token")))
+    return _done(draft_id, result=result)
+
+
+def order(draft_id):
+    """{"teams": [3, 1, 2]}, or {"how": "random"} or {"how": "reverse_last_season"}"""
+    body = _body()
+    if "how" in body:
+        draft.draw_order(_league_id(), draft_id, body["how"], g.user["id"])
     else:
-        pool = db.get_all_players()
-    available_players = [p for p in pool
-                         if p["id"] not in drafted_player_ids and can_place(p["role"])]
-
-    available_teams = (
-        [t for t in db.get_pro_team_names() if t not in drafted_team_names]
-        if "Team" not in filled_slots else []
-    )
-
-    upcoming = draft_manager.full_order(state)[pick_num: pick_num + 8]
-
-    player_stats = {row["id"]: row for row in db.get_players_with_stats()}
-    team_stats   = db.get_pro_team_stats()
-
-    available_players.sort(
-        key=lambda p: float(player_stats[p["id"]]["avg_pts"]) if p["id"] in player_stats else 0.0,
-        reverse=True,
-    )
-
-    return render_template(
-        "draft.html",
-        state=state,
-        complete=False,
-        pick_num=pick_num,
-        total_picks=len(state["team_order"]) * len(draft_manager.SLOTS),
-        current_team=fantasy_teams.get(current_team_id),
-        filled_slots=filled_slots,
-        available_players=available_players,
-        available_teams=available_teams,
-        fantasy_teams=fantasy_teams,
-        rosters=rosters,
-        upcoming=upcoming,
-        role_filter=role_filter,
-        slots=draft_manager.SLOTS,
-        can_pick=can_pick,
-        player_stats=player_stats,
-        team_stats=team_stats,
-    )
+        draft.set_order(_league_id(), draft_id, _list_of(_number, body.get("teams")), g.user["id"])
+    return _done(draft_id)
 
 
-@draft_bp.route("/draft/pick", methods=["POST"])
-@login_required
-def draft_pick():
-    state = draft_manager.load_state()
-    if not state or state["complete"]:
-        flash("Draft is not active.")
-        return redirect(url_for("draft.draft"))
-    if state.get("paused"):
-        flash("Draft is paused.")
-        return redirect(url_for("draft.draft"))
-
-    pick_num, current_team_id = draft_manager.current_pick_info(state)
-
-    if not is_team_owner(current_team_id):
-        flash("It's not your turn!")
-        return redirect(url_for("draft.draft"))
-
-    submitted_team_id = int(request.form.get("fantasy_team_id", 0))
-    if submitted_team_id != current_team_id:
-        flash("Team mismatch — please refresh and try again.")
-        return redirect(url_for("draft.draft"))
-
-    team_pick = request.form.get("team_pick", "").strip()
-    if team_pick:
-        filled = db.get_team_filled_slots(current_team_id)
-        if "Team" in filled:
-            flash("Your Team slot is already filled.")
-            return redirect(url_for("draft.draft"))
-        if team_pick in db.get_drafted_team_picks():
-            flash(f"{team_pick} is already drafted.")
-            return redirect(url_for("draft.draft"))
-        db.set_draft_pick(current_team_id, "Team", player_id=None, team_pick=team_pick)
-        db.remove_team_from_all_queues(team_pick)
-        draft_manager.record_pick(state, current_team_id, team_pick, "Team")
+def clock(draft_id):
+    """{"add_seconds": 60} for this pick, or {"pick_seconds": 90} from the next pick on (0 = no clock)"""
+    body = _body()
+    if "add_seconds" in body:
+        draft.add_time(_league_id(), draft_id, _number(body["add_seconds"]), g.user["id"])
     else:
-        raw = request.form.get("player_id", "").strip()
-        if not raw:
-            flash("Select a player or pro team.")
-            return redirect(url_for("draft.draft"))
-        player_id = int(raw)
-        if player_id in db.get_all_drafted_player_ids():
-            flash("That player is already drafted.")
-            return redirect(url_for("draft.draft"))
-        player = db.get_player_by_id(player_id)
-        slot   = db.find_slot_for_player(current_team_id, player["role"])
-        if not slot:
-            flash(f"No open slot for {player['player_name']} ({player['role']}) — "
-                  f"your {player['role']} and Flex slots are both filled.")
-            return redirect(url_for("draft.draft"))
-        db.set_draft_pick(current_team_id, slot, player_id=player_id)
-        db.remove_from_all_queues(player_id)
-        draft_manager.record_pick(state, current_team_id, player["player_name"], slot)
-
-    draft_manager.advance(state)
-    return redirect(url_for("draft.draft"))
+        draft.set_pick_seconds(_league_id(), draft_id, _number(body.get("pick_seconds")), g.user["id"])
+    return _done(draft_id)
 
 
-@draft_bp.route("/draft/reset", methods=["POST"])
-@admin_required
-def draft_reset():
-    draft_manager.reset_state()
-    db.clear_draft_picks()
-    flash("Draft reset.")
-    return redirect(url_for("draft.draft_setup"))
+def rehearse(_real_draft_id):
+    """A practice draft for the whole group, with its own lobby. Every other address here works for it
+    too, with ?draft=<id>, so the commissioner can practise his part."""
+    mock_id = draft_mock.open_for_everyone(_league_id(), g.user["id"])
+    return _done(mock_id, draft=mock_id)
 
 
-@draft_bp.route("/draft/full-reset", methods=["POST"])
-@admin_required
-def draft_full_reset():
-    """Reset draft state and all picks, but keep fantasy teams intact."""
-    draft_manager.reset_state()
-    db.clear_draft_picks()
-    db.clear_all_draft_queues()
-    flash("Draft fully reset — teams are intact, picks and queue cleared.")
-    return redirect(url_for("draft.draft_setup"))
+def autopick_for(draft_id):
+    """{"team": 3, "on": true} for a friend who sends a message that he cannot come."""
+    body = _body()
+    draft.autopick(_league_id(), draft_id, _number(body.get("team")), _yes_or_no(body.get("on")), g.user["id"])
+    return _done(draft_id)
 
 
-@draft_bp.route("/draft/pause", methods=["POST"])
-@admin_required
-def draft_pause():
-    state = draft_manager.load_state()
-    if state and not state.get("complete"):
-        state["paused"] = True
-        state["pick_started_at"] = None
-        draft_manager.save_state(state)
-        flash("Draft paused.")
-    return redirect(url_for("draft.draft"))
+# ── Addresses, and who may use them ──────────────────────────────────────────
+
+PAGES = {"/draft": room, "/draft/mock": mock_page}
+
+READ = {"/draft/state": state, "/draft/players": players}
+
+MANAGER = {                                              # needs a team in this league
+    "/draft/choose": choose,
+    "/draft/pick": pick,
+    "/draft/queue": queue,
+    "/draft/here": here,
+    "/draft/ready": ready,
+    "/draft/autopick": autopick,
+    "/draft/mock": start_mock,
+    "/draft/mock/end": end_mock,
+}
+
+COMMISSIONER = {
+    "/draft/admin/start": start,
+    "/draft/admin/pause": pause,
+    "/draft/admin/resume": resume,
+    "/draft/admin/undo": undo,
+    "/draft/admin/assign": assign,
+    "/draft/admin/order": order,
+    "/draft/admin/clock": clock,
+    "/draft/admin/autopick": autopick_for,
+    "/draft/admin/mock": rehearse,
+}
 
 
-@draft_bp.route("/draft/resume", methods=["POST"])
-@admin_required
-def draft_resume():
-    state = draft_manager.load_state()
-    if state and not state.get("complete"):
-        state["paused"] = False
-        state["pick_started_at"] = clock.now_utc().replace(microsecond=0).isoformat()
-        draft_manager.save_state(state)
-        flash("Draft resumed.")
-    return redirect(url_for("draft.draft"))
+def register(app):
+    """Called once by app.py.
 
+    league_blueprint() lets only members of the league in. The two other functions check for a team
+    and for the commissioner. They are imported here and not at the top because the old app, which
+    also reads this file, does not have them.
+    """
+    from blueprints._league import commissioner_required, league_blueprint, manager_required
 
-@draft_bp.route("/draft/queue", methods=["GET"])
-@login_required
-def draft_queue_page():
-    user = get_current_user()
-    team_id = user.get("fantasy_team_id")
-    if not team_id:
-        flash("You don't have a fantasy team assigned yet.")
-        return redirect(url_for("views.standings"))
-
-    state       = draft_manager.load_state()
-    draft_live  = state and not state.get("complete")
-
-    queue             = db.get_draft_queue(team_id)
-    queued_player_ids = {row["player_id"] for row in queue if row["player_id"]}
-    queued_team_names = {row["team_pick"] for row in queue if row["team_pick"]}
-
-    if draft_live:
-        drafted_ids   = set(db.get_all_drafted_player_ids())
-        drafted_teams = set(db.get_drafted_team_picks())
-    else:
-        drafted_ids   = set()
-        drafted_teams = set()
-
-    all_players    = db.get_all_players()
-    unqueued       = [p for p in all_players
-                      if p["id"] not in drafted_ids and p["id"] not in queued_player_ids]
-
-    all_team_names = sorted({p["team_name"] for p in db.get_all_players()})
-    unqueued_teams = [t for t in all_team_names
-                      if t not in drafted_teams and t not in queued_team_names]
-
-    return render_template("draft_queue.html",
-                           queue=queue,
-                           unqueued=unqueued,
-                           unqueued_teams=unqueued_teams,
-                           team_id=team_id,
-                           draft_live=draft_live)
-
-
-@draft_bp.route("/draft/queue/save", methods=["POST"])
-@login_required
-def draft_queue_save():
-    user    = get_current_user()
-    team_id = user.get("fantasy_team_id")
-    if not team_id:
-        flash("No team assigned.")
-        return redirect(url_for("draft.draft"))
-
-    queue_items = request.form.getlist("queue_items")
-    db.set_draft_queue(team_id, queue_items)
-    flash("Queue saved.")
-    return redirect(url_for("draft.draft_queue_page"))
-
-
-@draft_bp.route("/draft/autopick", methods=["POST"])
-@login_required
-def draft_autopick():
-    """Autopick — triggered by JS timer expiry or the 'Autopick' button."""
-    state = draft_manager.load_state()
-    if not state or state["complete"]:
-        return redirect(url_for("draft.draft"))
-    if state.get("paused"):
-        return redirect(url_for("draft.draft"))
-
-    pick_num, current_team_id = draft_manager.current_pick_info(state)
-
-    timer_secs      = state.get("pick_timer_seconds")
-    pick_started_at = state.get("pick_started_at")
-    timer_expired   = False
-    if timer_secs and pick_started_at:
-        started  = datetime.fromisoformat(pick_started_at)
-        elapsed  = (clock.now_utc() - started).total_seconds()
-        timer_expired = elapsed >= timer_secs
-
-    if not (is_team_owner(current_team_id) or timer_expired):
-        flash("It's not your turn.")
-        return redirect(url_for("draft.draft"))
-
-    drafted_ids   = set(db.get_all_drafted_player_ids())
-    drafted_teams = set(db.get_drafted_team_picks())
-    pick          = db.get_best_autopick(current_team_id, drafted_ids, drafted_teams)
-
-    if not pick:
-        flash("No available players to autopick.")
-        return redirect(url_for("draft.draft"))
-
-    if pick["type"] == "team":
-        db.set_draft_pick(current_team_id, "Team",
-                          player_id=None, team_pick=pick["team_pick"])
-        db.remove_team_from_all_queues(pick["team_pick"])
-        draft_manager.record_pick(state, current_team_id, pick["team_pick"], "Team")
-    else:
-        player = db.get_player_by_id(pick["player_id"])
-        if not player:
-            flash("Autopick failed — player not found.")
-            return redirect(url_for("draft.draft"))
-        slot = db.find_slot_for_player(current_team_id, player["role"])
-        if not slot:
-            flash("Autopick failed — no valid slot.")
-            return redirect(url_for("draft.draft"))
-        db.set_draft_pick(current_team_id, slot, player_id=pick["player_id"])
-        db.remove_from_all_queues(pick["player_id"])
-        draft_manager.record_pick(state, current_team_id, player["player_name"], slot)
-
-    draft_manager.advance(state)
-    return redirect(url_for("draft.draft"))
-
-
-@draft_bp.route("/draft/recap")
-@login_required
-def draft_recap():
-    state = draft_manager.load_state()
-    if not state:
-        flash("Draft has not taken place yet.")
-        return redirect(url_for("views.standings"))
-
-    fantasy_teams = {ft["id"]: ft for ft in db.get_all_fantasy_teams()}
-    n_teams       = len(state.get("team_order", [1]))
-    pick_records  = state.get("picks", [])
-
-    picks = []
-    conn  = db.get_db()
-    for record in pick_records:
-        pick_num    = record["pick_num"]
-        team_id     = record["team_id"]
-        slot        = record["slot"]
-        player_name = record["player"]
-
-        total_pts_row = conn.execute(
-            "SELECT ROUND(SUM(points),2) AS total FROM fantasy_scores WHERE player_name = ?",
-            (player_name,)
-        ).fetchone()
-        season_pts = (total_pts_row["total"] or 0.0) if total_pts_row else 0.0
-
-        p_row = conn.execute(
-            "SELECT role FROM players WHERE player_name = ?", (player_name,)
-        ).fetchone()
-        if p_row:
-            role = p_row["role"]
-        elif slot == "Team":
-            role = "Team"
-        else:
-            role = slot
-
-        picks.append({
-            "pick_num":   pick_num + 1,
-            "round":      pick_num // n_teams + 1,
-            "team_id":    team_id,
-            "team":       fantasy_teams.get(team_id),
-            "slot":       slot,
-            "player":     player_name,
-            "role":       role,
-            "season_pts": season_pts,
-        })
-    conn.close()
-
-    if not picks:
-        flash("No picks recorded yet.")
-        return redirect(url_for("views.standings"))
-
-    all_pts    = [p["season_pts"] for p in picks if p["slot"] != "Team"]
-    max_pts    = max(all_pts) if all_pts else 0
-    min_pts    = min(all_pts) if all_pts else 0
-    median_pts = sorted(all_pts)[len(all_pts)//2] if all_pts else 0
-
-    def value_score(p):
-        if p["slot"] == "Team":
-            return -999
-        return p["season_pts"] - (median_pts * (1 - (p["pick_num"] / len(picks)) * 0.5))
-    best_pick = max(picks, key=value_score) if picks else None
-
-    reach_candidates = [p for p in picks if p["slot"] != "Team" and p["season_pts"] < median_pts]
-    biggest_reach = min(reach_candidates, key=lambda p: p["pick_num"]) if reach_candidates else None
-
-    team_pts = {}
-    for p in picks:
-        tid = p["team_id"]
-        team_pts.setdefault(tid, []).append(p["season_pts"])
-    avg_total = sum(sum(v) for v in team_pts.values()) / len(team_pts) if team_pts else 1
-    team_grades = {
-        tid: {"total": round(sum(pts), 2), "grade": round(sum(pts) / avg_total * 100, 1)}
-        for tid, pts in team_pts.items()
-    }
-
-    return render_template("draft_recap.html", picks=picks, max_pts=max_pts,
-                           min_pts=min_pts, best_pick=best_pick,
-                           biggest_reach=biggest_reach, team_grades=team_grades,
-                           fantasy_teams=fantasy_teams)
+    pages = league_blueprint("draft", __name__)
+    for address, view in PAGES.items():
+        pages.add_url_rule(address, view.__name__, view)
+    for address, view in READ.items():
+        pages.add_url_rule(address, view.__name__, _json_answer(view))
+    for address, view in MANAGER.items():
+        pages.add_url_rule(address, view.__name__, manager_required(_json_answer(view)), methods=["POST"])
+    for address, view in COMMISSIONER.items():
+        pages.add_url_rule(address, view.__name__, commissioner_required(_json_answer(view)), methods=["POST"])
+    app.register_blueprint(pages)
