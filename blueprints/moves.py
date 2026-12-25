@@ -200,11 +200,13 @@ def _said(status, add, drop):
 @bp.post("/moves/<int:move_id>/cancel")
 @manager_required
 def cancel(move_id):
-    status = moves.cancel(g.league["id"], g.team["id"], move_id, now())
+    status = moves.cancel(g.league["id"], g.team["id"], move_id, now(), moves.read_item(request.form.get("item")))
     if status is None:
         abort(404)
     if status == "cancelled":
         flash("Cancelled. Nothing changes.")
+    elif status == "moved":
+        flash("Your list has changed since you opened that page, so nothing was cancelled. Here it is now.", "warn")
     else:
         flash("That was settled already, so it can't be cancelled.", "warn")
     return redirect(url_for("moves.index"))
@@ -213,6 +215,6 @@ def cancel(move_id):
 @bp.post("/moves/<int:move_id>/earlier")
 @manager_required
 def earlier(move_id):
-    if not moves.try_earlier(g.league["id"], g.team["id"], move_id, now()):
+    if not moves.try_earlier(g.league["id"], g.team["id"], move_id, now(), moves.read_item(request.form.get("item"))):
         flash("That one isn't waiting any more.", "warn")
     return redirect(url_for("moves.index") + "#mine")

@@ -294,6 +294,12 @@ def done_moves(league_id, how_many):
                        ORDER BY resolved_at DESC, id DESC LIMIT ?""", (league_id, how_many))
 
 
+def last_done(league_id, team_id):
+    """The latest move of this team that went through, or None."""
+    return db.one("""SELECT * FROM roster_moves WHERE league_id = ? AND fantasy_team_id = ? AND status = 'done'
+                     ORDER BY resolved_at DESC, id DESC LIMIT 1""", (league_id, team_id))
+
+
 def missed_moves_of(league_id, team_id, since):
     """What did not work out for this team lately. Nobody else gets to see it."""
     return db.query("""SELECT * FROM roster_moves

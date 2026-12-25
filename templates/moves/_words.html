@@ -1,7 +1,7 @@
 {# Words that the pages about moves and trades share. In a template: {% import "moves/_words.html" as words with context %} #}
 
-{# Who runs a team: "You", their name, or the team's name if nobody does. #}
-{% macro person(team_id) %}{% if g.team and g.team.id == team_id %}You{% elif team_id in managers %}{{ managers[team_id] }}{% else %}{% for team in g.teams if team.id == team_id %}{{ team.name }}{% endfor %}{% endif %}{% endmacro %}
+{# Who runs a team: "You", their name, or the team's name if nobody does. small=true in the middle of a sentence: "you". #}
+{% macro person(team_id, small=false) %}{% if g.team and g.team.id == team_id %}{{ "you" if small else "You" }}{% elif team_id in managers %}{{ managers[team_id] }}{% else %}{% for team in g.teams if team.id == team_id %}{{ team.name }}{% endfor %}{% endif %}{% endmacro %}
 
 {# Where rosters stand, for the line under a title. situation is what services/moves.py says, or None. #}
 {% macro rosters_are(situation) %}
@@ -20,7 +20,7 @@ Rosters are open.
 {% macro trade_row(line) %}
 <li><a class="who" href="{{ url_for('trades.show', trade_id=line.id) }}">{{ crest(kit(line.from_team_id), 34) }}<span class="t">
   <b class="name">{{ line.gives }} for {{ line.gets }}</b>
-  <small>{{ person(line.from_team_id) }} and {{ person(line.to_team_id)|replace("You", "you") }}.
+  <small>{{ person(line.from_team_id) }} and {{ person(line.to_team_id, true) }}.
     {% if line.status == "accepted" %}Goes through {{ line.completes_at|when }}{% elif g.team and line.to_team_id == g.team.id %}Waiting for your answer{% else %}Waiting for an answer{% endif %}</small>
 </span></a>{{ icon("right", 18) }}</li>
 {% endmacro %}

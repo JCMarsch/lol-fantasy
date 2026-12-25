@@ -37,6 +37,11 @@ def _read_items(texts):
     return [item for item in items if item]
 
 
+def _trade_number(text):
+    """The number of a trade from a form or an address. None if it is not one, or too big for the database."""
+    return int(text) if text and text.isascii() and text.isdigit() and len(text) <= 18 else None
+
+
 def _other_team(number):
     """The fantasy team with this number, or None if there is none or it is your own."""
     return next((team for team in g.teams if str(team["id"]) == str(number) and team["id"] != g.team["id"]), None)
@@ -54,7 +59,7 @@ def _people(league_id, team_id):
 @bp.get("/trades/new")
 @manager_required
 def new():
-    answers = request.args.get("answers", type=int)
+    answers = _trade_number(request.args.get("answers"))
     other = _other_team(request.args.get("with"))
     gives, gets = _read_items(request.args.getlist("give")), _read_items(request.args.getlist("get"))
     if answers:
@@ -132,7 +137,7 @@ def check():
 def create():
     other = _other_team(request.form.get("with"))
     gives, gets = _read_items(request.form.getlist("give")), _read_items(request.form.getlist("get"))
-    answers, note = request.form.get("answers", type=int), request.form.get("note", "")
+    answers, note = _trade_number(request.form.get("answers")), request.form.get("note", "")
     if other is None:
         flash(trades.WORDS["own_team"], "error")
         return redirect(url_for("trades.new"))

@@ -10,6 +10,7 @@
 {% set asked = g.team and g.team.id == trade.to_team_id %}
 {% set offered = trade.status == "offered" %}
 {% set first = effect.weeks[0] if effect.weeks else None %}
+{% set later = effect.weeks[1:]|sum(attribute="change") %}
 {% set them = words.person(right) %}
 
 {# The headline: for the two managers what it does to them, for the others who is in it. #}
@@ -19,15 +20,16 @@
 {%- elif trade.status == "declined" %}{{ "You declined this offer" if asked else words.person(trade.to_team_id) ~ " declined this offer" }}
 {%- elif trade.status == "withdrawn" %}{{ "This offer was withdrawn" if asked else "You withdrew this offer" }}
 {%- elif trade.status == "failed" %}This trade didn't go through
-{%- elif is_mine and first %}{% if first.change|round(1) > 0 %}Better for you in {{ first.label }}{% elif first.change|round(1) < 0 %}Worse for you in {{ first.label }}{% else %}Even for you in {{ first.label }}{% endif %}
-{%- else %}{{ words.person(trade.from_team_id) }} and {{ words.person(trade.to_team_id)|replace("You", "you") }} want to trade
+{%- elif not situation %}This trade never went through
+{%- elif is_mine and first %}{% if first.change|round(1) > 0 %}Better for you in {{ first.label }}{{ ", worse after that" if later|round(1) < 0 }}{% elif first.change|round(1) < 0 %}Worse for you in {{ first.label }}{{ ", better after that" if later|round(1) > 0 }}{% else %}Even for you in {{ first.label }}{% endif %}
+{%- else %}{{ words.person(trade.from_team_id) }} and {{ words.person(trade.to_team_id, true) }} {{ "want to trade" if offered else "have agreed a trade" }}
 {%- endif -%}
 {% endset %}
 
 {% block content %}
 {% set say %}
 {%- if offered %}{{ "Offer from " ~ words.person(trade.from_team_id) if asked else "Your offer to " ~ words.person(trade.to_team_id) }}, {{ trade.offered_at|when }}
-{%- elif trade.status == "accepted" %}Agreed. It goes through {{ trade.completes_at|when }}
+{%- elif trade.status == "accepted" and situation %}Agreed. It goes through {{ trade.completes_at|when }}
 {%- elif trade.resolved_at %}{{ trade.resolved_at|when }}{% endif -%}
 {% endset %}
 {{ ui.strip(heading|trim, say|trim, team_kit=kit(trade.from_team_id)) }}

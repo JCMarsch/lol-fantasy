@@ -35,6 +35,7 @@ WORDS = {
     "same_player": "You chose the same player twice.",
     "already_owned": "Somebody else has that player now.",
     "not_available": "That player can't be added at the moment.",
+    "is_yours": "That player is on your team already.",
     "not_on_roster": "That player isn't on the team any more.",
     "no_slot": "There is no free place for that role. Choose somebody else to drop.",
     "in_trade": "A trade with that player has been agreed and is about to go through.",
@@ -105,26 +106,45 @@ def request(league_id, team_id, add, drop, user_id, now):
         return {"status": status, "move_id": move_id}
 
 
-def cancel(league_id, team_id, move_id, now):
+def cancel(league_id, team_id, move_id, now, item=None):
     """Take back a move that has not happened yet. Returns how it stands afterwards, for example 'cancelled',
-    or 'done' if it was too late. None if this team has no such move."""
+    or 'done' if it was too late. None if this team has no such move.
+
+    item = who the page showed on that line. try_earlier() lets two wishes trade places, so on a page that was
+    opened before, the line can stand for somebody else by now. Then nothing is cancelled: 'moved'.
+    """
     catch_up(league_id, now)
     with db.transaction():
         move = stored.move(league_id, move_id)
         if move is None or move["fantasy_team_id"] != team_id:
             return None
+        if item and item != _shown(move):
+            return "moved"
         stored.resolve_move(league_id, move_id, "cancelled", None, now)
         return stored.move(league_id, move_id)["status"]
 
 
-def try_earlier(league_id, team_id, move_id, now):
-    """Move one of your own wishes one place up. Returns False if it is not waiting any more."""
+def _shown(move):
+    """Who a line in the list of wishes is about: the player who comes, or for a drop alone the one who goes."""
+    return stored.item_in(move, "add_") or stored.item_in(move, "drop_")
+
+
+def try_earlier(league_id, team_id, move_id, now, item=None):
+    """Move one of your own wishes one place up. Returns False if it is not waiting any more.
+
+    item = who the page showed on that line, as in cancel(). After a second tap somebody else stands there, and
+    moving that one up would undo the first tap.
+    """
     catch_up(league_id, now)
     with db.transaction():
         mine = stored.open_moves_of(league_id, team_id)
         move = next((one for one in mine if one["id"] == move_id), None)
         if move is None:
             return False
+        if item and item != _shown(move):
+            return True
+        if move["status"] == "queued" and rules_now(league_id, now)["waivers"]["mode"] == "first_come":
+            return True                                  # whoever asked first goes first, so places cannot be swapped
         above = [one for one in mine if one["status"] == move["status"] and one["id"] < move_id]
         if above:
             stored.change_places(league_id, above[-1], move)
@@ -166,7 +186,7 @@ def run_claims(league_id, now):
         league_rules = rules_now(league_id, now)
         if league_rules["waivers"]["mode"] == "weekly_run":
             stored.follow_the_claim_runs(league_id)
-        until = _claims_due_until(league_id, now)
+        until = due_until(league_id, now)
         if until is None:
             return
         due = stored.waivers_due(league_id, until)
@@ -181,10 +201,10 @@ def run_claims(league_id, now):
     _tell(league_id, news)
 
 
-def _claims_due_until(league_id, now):
-    """Claims up to this moment can be settled now. None while rosters are locked.
+def due_until(league_id, now):
+    """Claims and trades that were due up to this moment can be settled now. None while rosters are locked.
 
-    If the site was down when the claims were due, they are still settled after the lock as long as no match of
+    If the site was down when they were due, they are still settled after the lock as long as no match of
     the week has begun. Nobody can have moved in between, because every click settles them first.
     """
     locked = stored.lock_at(league_id, now)
@@ -278,16 +298,20 @@ def rules_now(league_id, now):
 
 
 def _has_happened(league_id, team_id, add, drop):
-    """Somebody tapped twice: the player who arrives is here already, and the one who leaves is gone."""
-    if add:
-        return stored.owner(league_id, add) == team_id and (not drop or stored.owner(league_id, drop) != team_id)
-    return stored.owner(league_id, drop) is None and stored.open_waiver(league_id, drop) is not None
+    """Somebody tapped twice: this is the last thing the team did, and nobody has come back or gone since."""
+    last = stored.last_done(league_id, team_id)
+    if last is None or (stored.item_in(last, "add_"), stored.item_in(last, "drop_")) != (add, drop):
+        return False
+    return (not add or stored.owner(league_id, add) == team_id) and (not drop or stored.owner(league_id, drop) != team_id)
 
 
 def _check(league_id, team_id, add, drop, league_rules):
     """Can this be done as things stand? Raises MoveError if not."""
     if add:
-        if stored.owner(league_id, add) is not None:
+        owner = stored.owner(league_id, add)
+        if owner == team_id:
+            raise MoveError("is_yours")
+        if owner is not None:
             raise MoveError("already_owned")
         if stored.role_in_pool(league_id, add) is None:
             raise MoveError("not_available")
@@ -379,6 +403,7 @@ def situation(league_id, now):
     locked_until   when rosters open again, or None if they are open
     locks_at       when they lock next, or None if that is not known, or never happens
     claims_at      the next weekly claim run, or None
+    counts_from    the first day on which a move made now scores. Not today if a match of today has begun
     mode           the rule for dropped players: weekly_run, rolling or first_come
     rules          all rules that count now
     week           the first week that a move made now counts for in full, or None
@@ -393,6 +418,7 @@ def situation(league_id, now):
         "locked_until": locked["unlocks_at"] if locked else None,
         "locks_at": stored.next_lock(league_id, now),
         "claims_at": stored.next_claim_run(league_id, now) if weekly else None,
+        "counts_from": first_day,
         "mode": league_rules["waivers"]["mode"],
         "rules": league_rules,
         "week": stored.next_open_week(league_id, now, first_day),

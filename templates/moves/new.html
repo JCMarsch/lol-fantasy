@@ -54,8 +54,10 @@
       <li><b>When</b>{{ star }} is on waivers. Claims are settled {{ settled_at|when }}, in waiver order. Only you can see yours.</li>
       {% elif settled_at %}
       <li><b>When</b>Rosters are locked, so this is tried when they open, {{ settled_at|when }}. {% if add %}{{ "It doesn't matter who asked first: the waiver order decides." if in_order else "Whoever asked first goes first." }}{% endif %}</li>
-      {% elif add %}<li><b>When</b>At once.</li>
-      {% else %}<li><b>When</b>At once. You have an empty place until you add somebody.</li>{% endif %}
+      {% else %}
+      {# With a lock ahead, no match is on while rosters are open. Without one, today's matches may have begun. #}
+      {% set counts = "" if situation.locks_at else " It counts for matches from " ~ situation.counts_from|day ~ "." %}
+      <li><b>When</b>At once.{{ counts }}{{ " You have an empty place until you add somebody." if not add }}</li>{% endif %}
       {% if add and in_order %}
       <li><b>What it costs</b>{% if not costs_place %}Nothing.{% elif place == last_place %}Nothing. You are last in the waiver order already.{% else %}{{ "If you win it, you" if kind == "claim" or settled_at else "You" }} go from {{ place|ordinal }} to {{ last_place|ordinal }} in the waiver order.{% endif %}</li>
       {% endif %}

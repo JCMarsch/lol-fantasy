@@ -201,8 +201,11 @@ def deadline(league_id, league_rules):
 # ── Stopping one ─────────────────────────────────────────────────────────────
 
 def who_can_object(league_id, league_rules):
-    """'managers', 'commissioner' or None. In a league of two there are no other managers."""
+    """'managers', 'commissioner' or None. In a league of two there are no other managers, and with 0 hours
+    there is no time to object."""
     veto = league_rules["trades"]["veto"]
+    if not league_rules["trades"]["veto_hours"]:
+        return None
     if veto == "managers":
         return veto if votes_needed(league_id, league_rules) else None
     return veto if veto == "commissioner" else None
@@ -221,6 +224,8 @@ def vote(league_id, trade_id, team_id, objects, now):
     """A manager who is not in the trade objects, or takes the objection back. Returns how the trade stands."""
     with db.transaction():
         trade = stored.trade(league_id, trade_id)
+        if objects and trade and trade["status"] == "vetoed" and team_id in stored.objectors(league_id, trade_id):
+            return "vetoed"                              # tapped twice
         league_rules = _still_stoppable(league_id, trade, now)
         if who_can_object(league_id, league_rules) != "managers":
             raise MoveError("no_objections")
@@ -240,6 +245,8 @@ def stop(league_id, trade_id, user_id, why, now):
     why = _reason(why)
     with db.transaction():
         trade = stored.trade(league_id, trade_id)
+        if trade and trade["status"] == "vetoed" and trade["reason"] == why:
+            return                                       # tapped twice
         if who_can_object(league_id, _still_stoppable(league_id, trade, now)) != "commissioner":
             raise MoveError("no_objections")
         stored.resolve(league_id, trade_id, "vetoed", why, now)
@@ -267,6 +274,7 @@ def force(league_id, trade_id, user_id, why, now):
     """
     why = _reason(why)
     moves.catch_up(league_id, now)
+    complete_due(league_id, now)                         # it may be due already, and then the lock no longer matters
     with db.transaction():
         if moves_stored.league_status(league_id) != "active":
             raise MoveError("not_open")
@@ -299,15 +307,17 @@ def complete_due(league_id, now):
     """For the job: complete accepted trades whose time to object is over. Nothing happens the second time.
 
     A trade that cannot be done any more is closed with the reason. It does not stop the next one.
+    One that was due before the lock still goes through after it, as long as no match of the week has begun:
+    the page has promised it for this week, and the job may just be a few minutes late.
     """
     news = []
     with db.transaction():
         if moves_stored.league_status(league_id) != "active":
             return
+        until = moves.due_until(league_id, now)
         for trade in stored.due(league_id, now):
-            opens_at = _first_open_moment(league_id, now)
-            if opens_at > now:                           # the lock has moved since it was agreed
-                stored.move_completion(league_id, trade["id"], opens_at)
+            if until is None or trade["completes_at"] > until:       # the lock has moved, or the job is very late
+                stored.move_completion(league_id, trade["id"], _first_open_moment(league_id, now))
                 continue
             news.append((trade, _try(league_id, trade, now)))
         _close_dead_offers(league_id, now)
