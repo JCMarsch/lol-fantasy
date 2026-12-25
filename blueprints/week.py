@@ -10,7 +10,7 @@ from services import headlines, matchups, week_facts
 
 bp = league_blueprint("week", __name__)
 
-SHORT_NAME = 12                                          # a pro team's full name if it is no longer than this
+SHORT_NAME = 8                                           # a pro team's full name if it is no longer than this
 
 
 @bp.get("/")

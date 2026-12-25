@@ -7,8 +7,9 @@
 
 /* ---------- 1 the matchup ---------- */
 .arena { --sk: clamp(-14deg, calc(var(--ln, 0) * -1.3deg), 14deg); --lt: calc(50% + var(--ln, 0) * 1%); --lb: calc(50% - var(--ln, 0) * 1%); --rh: 56px; --txt: 230px; --up: 26px; position: relative; isolation: isolate; background: var(--night); color: #fff; overflow: hidden; }
-/* On a phone the picture takes what the words and the bands leave, so that all of it fits on the screen */
-.ring { position: relative; isolation: isolate; display: flex; flex-direction: column; min-height: calc(100dvh - 144px - var(--n, 6) * (var(--rh) + 2px)); }
+/* On a phone the picture takes what the words and the bands leave, so that all of it fits on the screen. With many
+   bands that is too little for a face: then it gets 108px, and the last band goes a few pixels under the tabs. */
+.ring { position: relative; isolation: isolate; display: flex; flex-direction: column; min-height: max(calc(100dvh - 144px - var(--n, 6) * (var(--rh) + 2px)), calc(var(--txt) + 108px)); }
 .ring > :not(.bg) { position: relative; z-index: 2; }
 
 /* two grounds and the line between them */

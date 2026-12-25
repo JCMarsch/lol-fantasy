@@ -317,3 +317,9 @@ def test_the_other_matchups_fill_the_row_of_a_lonely_panel(season_app):
     read(client, ALEX, "/l/2/")
     assert 'class="panel wide3"' in client.get("/l/2/").get_data(as_text=True)                # two panels above them
     assert 'class="panel wide2"' in client.get("/l/2/week/5").get_data(as_text=True)          # only the slot by slot table
+
+
+def test_a_long_team_name_gives_way_to_its_short_one():
+    from blueprints.week import _short
+    assert _short({"full_name": "KT Rolster", "name": "KT"}) == "KT"        # it ran into the number beside it on a phone
+    assert _short({"full_name": "Gen.G", "name": "GEN"}) == "Gen.G"
