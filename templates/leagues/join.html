@@ -11,13 +11,13 @@
               "Ask the person who sent it for a new one." if does != "started" else "Ask the person who sent it whether there is a team you can take over.") }}
 </section></div>
 {% else %}
-{{ ui.strip(invite.league.name, (competition.name if competition else invite.league.season_label) ~ ", run by " ~ runs_it|join(" and "), kit_at(team_place)) }}
+{{ ui.strip(invite.league.name, (competition.name if competition else invite.league.season_label) ~ ", run by " ~ runs_it|join(" and "), team_kit) }}
 <div class="narrow"><section class="panel">
   <h2>{{ {"new team": "Name your team", "take over": "Take over " ~ (invite.team.name if invite.team else ""), "look": "Have a look around"}[does] }}</h2>
   <p class="note">{% if does == "new team" %}{{ teams|length }} of {{ invite.league.max_teams }} places are taken. This is the crest you'll get.{% elif does == "take over" %}You get the team as it is, with its players and its points.{% else %}This season is over. You can read everything, but you have no team in it.{% endif %}</p>
   {% if error %}<p class="ferr" id="err-team" role="alert">{{ error }}</p>{% endif %}
   <form method="post">{{ ui.csrf() }}
-    {% if does == "new team" %}<div class="nameit">{{ crest(kit_at(team_place), 52) }}{{ ui.field("Team name", "team_name", team_name, help="Up to 30 characters", maxlength=longest, required=true, autocomplete="off") }}</div>{% endif %}
+    {% if does == "new team" %}<div class="nameit">{{ crest(team_kit, 52) }}{{ ui.field("Team name", "team_name", team_name, help="Up to 30 characters", maxlength=longest, required=true, autocomplete="off") }}</div>{% endif %}
     <div class="acts"><button class="btn main">{{ {"new team": "Join the league", "take over": "Take over the team", "look": "Come in"}[does] }}</button></div>
   </form>
 </section></div>

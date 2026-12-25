@@ -36,7 +36,7 @@ REFUSED = {
 
 
 def refusal(code, league_id, draft_id, item=None, now=None):
-    """The sentence for an error code. For a taken player it says who has him, and since when."""
+    """The sentence for an error code. For a taken player it says who has them, and since when."""
     if code == "taken" and item:
         player_id, pro_team_id = columns(item)
         row = db.one("""SELECT t.name, s.made_ms FROM draft_selections s

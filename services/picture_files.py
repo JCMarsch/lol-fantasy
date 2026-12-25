@@ -94,7 +94,7 @@ def _known_names():
     for row in pro.names_and_teams():
         name, team = file_name_of(row["name"]), file_name_of(row["pro_team"] or "")
         if row["called_that"] > 1:
-            players[name] = f"Several players are called {row['name']}. Name the file after his pro team too, for example {name}-{team or 'gen'}."
+            players[name] = f"Several players are called {row['name']}. Name the file after their pro team too, for example {name}-{team or 'gen'}."
             players[f"{name}-{team}"] = None
         else:
             players[name] = None

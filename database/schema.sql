@@ -11,7 +11,7 @@
 --   * Queries that read a league table say `WHERE league_id = ?`. A test reads the code and checks.
 --   * "One of player_id / pro_team_id": a roster spot holds either a player or a whole pro team.
 
-PRAGMA user_version = 1;
+PRAGMA user_version = 2;
 
 -- ═══ PEOPLE ══════════════════════════════════════════════════════════════════
 
@@ -24,7 +24,18 @@ CREATE TABLE users (
     time_zone       TEXT    NOT NULL DEFAULT 'Europe/London',
     is_site_admin   INTEGER NOT NULL DEFAULT 0 CHECK (is_site_admin IN (0,1)),  -- runs the website, not a league
     session_version INTEGER NOT NULL DEFAULT 1,      -- +1 on password change: signs out every other device
+    quiet_kinds     TEXT    NOT NULL DEFAULT '[]' CHECK (json_valid(quiet_kinds)),      -- messages they don't want, see services/notify.py
+    wants_email     INTEGER NOT NULL DEFAULT 0 CHECK (wants_email IN (0,1)),
     created_at      TEXT    NOT NULL
+) STRICT;
+
+-- A link with which somebody who has forgotten their password chooses a new one. The site admin makes it. Only a
+-- hash is stored, so whoever reads the database cannot use it. One for each person: a new link ends the old one.
+CREATE TABLE password_resets (
+    user_id    INTEGER PRIMARY KEY REFERENCES users(id),
+    token_hash TEXT    NOT NULL UNIQUE,
+    made_by    INTEGER NOT NULL REFERENCES users(id),
+    expires_at TEXT    NOT NULL
 ) STRICT;
 
 -- ═══ PRO DATA (shared) ═══════════════════════════════════════════════════════
@@ -204,6 +215,8 @@ CREATE TABLE fantasy_teams (
     league_id   INTEGER NOT NULL REFERENCES leagues(id),
     name        TEXT    NOT NULL COLLATE NOCASE CHECK (length(name) BETWEEN 1 AND 40),
     waiver_rank INTEGER,                             -- 1 = first choice. NULL before the draft
+    colour      TEXT CHECK (colour IN ('blue','clay','ochre','green','teal','lilac','violet','slate')),
+                                                     -- of the crest. NULL = the one that goes with its place, see helpers.py
     UNIQUE (league_id, name),
     UNIQUE (league_id, id)                           -- lets other tables point at (league, team) together
 ) STRICT;
@@ -548,10 +561,13 @@ CREATE TABLE notifications (
     id         INTEGER PRIMARY KEY,
     user_id    INTEGER NOT NULL REFERENCES users(id),
     league_id  INTEGER REFERENCES leagues(id),
+    kind       TEXT NOT NULL DEFAULT '',             -- 'trade', 'draft' and so on, see services/notify.py
     message    TEXT NOT NULL,
     link       TEXT,
+    once_key   TEXT,                                 -- 'week:2:3'. Nobody gets two messages with the same key
     created_at TEXT NOT NULL,
-    read_at    TEXT
+    read_at    TEXT,
+    UNIQUE (user_id, once_key)                       -- several NULLs do not clash
 ) STRICT;
 CREATE INDEX notifications_by_user ON notifications(user_id, read_at);
 

@@ -9,7 +9,7 @@
   {% if leagues %}
   <ul class="lgs">
     {% for league in leagues %}
-    {% set worn = kit_at(league.team_place) %}
+    {% set worn = kit_at(league.team_place, league.team_colour) %}
     {% set address = page_url("week.index", league_id=league.id) %}
     {% set tag = "a" if address else "div" %}
     <li><{{ tag }} class="lg on-colour kit-{{ worn[0] }}{{ ' over' if league.status == 'complete' }}"{% if address %} href="{{ address }}"{% endif %}>

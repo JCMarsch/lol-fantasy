@@ -1,0 +1,31 @@
+{# A manager's own team: its name and the colour of its crest. colours = the ones no other team wears. #}
+{% extends "base.html" %}
+{% set tab = "team" %}
+{% block title %}Your team's name and crest{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/people.css') }}">{% endblock %}
+{% block content %}
+{% set mine = kit(g.team.id) %}
+{{ ui.strip("Your team", g.team.name) }}
+<div class="narrow">
+  <section class="panel">
+    {% if league.status == "complete" %}
+    <h2>This season is over</h2>
+    <p class="note">The name and the crest stay as they are. When the next season is made, you can change them there.</p>
+    {% else %}
+    <h2>Name and crest</h2>
+    <form method="post">{{ ui.csrf() }}
+      {{ ui.field("Team name", "team_name", form.get("team_name", g.team.name), help="Up to " ~ longest ~ " characters.", maxlength=[longest, g.team.name|length]|max, required=true, autocomplete="off") }}
+      {% for name, sentence in problems.items() if name != "colour" %}<p class="ferr" role="alert">{{ sentence }}</p>{% endfor %}
+      <fieldset class="crest-choice"><legend>Crest colour</legend>
+        <div class="colours">
+          {% for one in colours %}<label><input type="radio" name="colour" value="{{ one }}"{% if form.get("colour", mine[0]) == one %} checked{% endif %}>{{ crest((one, mine[1]), 44) }}<b>{{ colour_words[one] }}</b></label>{% endfor %}
+        </div>
+        {% if problems.colour %}<p class="ferr" role="alert">{{ problems.colour }}</p>{% endif %}
+        <p class="note">{% if colours|length == 1 %}Every other colour is worn by another team at the moment.{% else %}Colours that another team wears are not in the list.{% endif %} The sign on the crest stays the same.</p>
+      </fieldset>
+      <div class="acts"><button class="btn main">Save</button></div>
+    </form>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

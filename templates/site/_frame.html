@@ -1,0 +1,22 @@
+{# The frame of the site admin's pages, like that of a league's Admin pages: the list of sections beside the page. On a
+   phone the list is on the first page, and the others have a link back to it. A page fills the block "section_body". #}
+{% extends "base.html" %}
+{% import "_shared/forms.html" as forms with context %}
+{% block title %}This site{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/leagues.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/people.css') }}">{% endblock %}
+{% block content %}
+{{ ui.strip("This site", "Only whoever runs the site sees these pages.") }}
+<div class="wrap setcols{{ ' first' if section == 'index' }}">
+  <nav class="side-nav" aria-label="This site"><ul>
+    <li class="wide-only"><a href="{{ url_for('site.index') }}"{% if section == "index" %} aria-current="page"{% endif %}><span>Overview</span></a></li>
+    {% for key, title, what, address in sections %}
+    <li><a href="{{ address }}"{% if section == key %} aria-current="page"{% endif %}><span>{{ title }}<small>{{ what }}</small></span>{{ icon("right", 18) }}</a></li>
+    {% endfor %}
+  </ul></nav>
+  <div class="setbody">
+    {% if section != "index" %}<a class="setback" href="{{ url_for('site.index') }}">{{ icon("left", 18) }}All site pages</a>{% endif %}
+    {% block section_body %}{% endblock %}
+  </div>
+</div>
+{% endblock %}

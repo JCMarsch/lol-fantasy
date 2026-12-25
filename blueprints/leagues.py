@@ -81,10 +81,11 @@ def join(token):
     if invite["league"]:
         league_id = invite["league"]["id"]
         members = store.members(league_id)
+        teams = users.teams_in(league_id)
+        crest_now = helpers.kits_of(teams).get(invite["team"]["id"]) if invite["team"] else None
         details = {"runs_it": [one["display_name"] for one in members if one["role"] == "commissioner"],
-                   "teams": users.teams_in(league_id), "competition": store.competition_of(league_id),
-                   "team_place": next((place for place, team in enumerate(users.teams_in(league_id))
-                                       if invite["team"] and team["id"] == invite["team"]["id"]), len(users.teams_in(league_id)))}
+                   "teams": teams, "competition": store.competition_of(league_id),
+                   "team_kit": crest_now or helpers.kit_at(len(teams), helpers.next_colour(teams))}
     page = render_template("leagues/join.html", invite=invite, error=error, team_name=request.form.get("team_name", ""),
                            longest=leagues.LONGEST_TEAM_NAME, **details)
     return page, 400 if error else 200

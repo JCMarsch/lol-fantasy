@@ -181,7 +181,7 @@ def players(draft_id):
     return {"players": draft.pool_list(_league_id(), draft_id)}
 
 
-# ── Taking part. Always for the signed-in manager's own team, whoever he is ──
+# ── Taking part. Always for the signed-in manager's own team, whoever that is ──
 
 def choose(draft_id):
     body = _body()
@@ -294,19 +294,19 @@ def clock(draft_id):
 
 def rehearse(_real_draft_id):
     """A practice draft for the whole group, with its own lobby. Every other address here works for it
-    too, with ?draft=<id>, so the commissioner can practise his part."""
+    too, with ?draft=<id>, so the commissioner can practise their part."""
     mock_id = draft_mock.open_for_everyone(_league_id(), g.user["id"])
     return _done(mock_id, draft=mock_id)
 
 
 def end_rehearsal(_draft_id):
-    """The same as end_mock(), for a commissioner who has no team himself."""
+    """The same as end_mock(), for a commissioner without a team of their own."""
     draft_mock.end(_league_id(), g.user["id"])
     return {"ok": True}
 
 
 def autopick_for(draft_id):
-    """{"team": 3, "on": true} for a friend who sends a message that he cannot come."""
+    """{"team": 3, "on": true} for a friend who sends a message that they cannot come."""
     body = _body()
     draft.autopick(_league_id(), draft_id, _number(body.get("team")), _yes_or_no(body.get("on")), g.user["id"])
     return _done(draft_id)

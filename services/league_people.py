@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from database import connection as db
 from database import leagues as store
 from database import users
-from helpers import utc_text
+from helpers import free_colours, next_colour, utc_text
 from services import draft
 from services.leagues import LONGEST_TEAM_NAME, MOST_TEAMS, LeagueError, clean_name
 
@@ -122,9 +122,20 @@ def add_team(league_id, name):
         name = clean_name(name, LONGEST_TEAM_NAME, "team_name", "A team's name")
         if store.team_named(league_id, name):
             raise LeagueError({"team_name": "Another team in this league already has that name."})
-        if len(users.teams_in(league_id)) >= league["max_teams"]:
+        teams = users.teams_in(league_id)
+        if len(teams) >= league["max_teams"]:
             raise LeagueError({"team_name": f"All {league['max_teams']} places are taken."})
-        return store.add_team(league_id, name)
+        return store.add_team(league_id, name, next_colour(teams))
+
+
+def save_own_team(league_id, team_id, name, colour):
+    """A manager's own team: its name, and the colour of its crest. Nobody can take a colour that another team wears."""
+    with db.transaction():
+        teams = users.teams_in(league_id)
+        if colour not in free_colours(teams, team_id):
+            raise LeagueError({"colour": "Another team wears that colour now. Choose one of these."})
+        _save_names(league_id, {team["id"]: team for team in teams}, {team_id: name})
+        store.set_colour(league_id, team_id, colour)
 
 
 def delete_team(league_id, team_id):

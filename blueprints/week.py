@@ -140,7 +140,7 @@ def _half(state, slot, one_side):
     elif upcoming and state == "in play":
         half["say"] = f"{slot['projected']:.1f} proj"
         half["next"] = ", ".join(f"{soon(match['starts_at'])[:3]} v {match['against']}".strip() for match in upcoming)
-    elif upcoming:                                       # the week is over, and his statistics are on their way
+    elif upcoming:                                       # the week is over, and its statistics are on their way
         half["say"] = "Waiting"                          # short, or it does not fit beside the role on a phone
     elif games:
         half["say"] = "1 game" if games == 1 else f"{games} games"

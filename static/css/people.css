@@ -1,0 +1,46 @@
+/* The inbox, the account page, a manager's own team, and the pages of the site admin. */
+
+.outside-link { margin: 16px; text-align: center; }
+.outside-link a:not(.btn) { display: inline-block; padding: 12px; text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---------- Inbox ---------- */
+.with-button { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.mail li { border-top: 1px solid var(--line); }
+.mail a { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 10px 16px; color: var(--text); }
+.mail a:hover { text-decoration: none; background: var(--sunken); }
+.mail .t { flex: 1; min-width: 0; }
+.mail b, .mail small { display: block; }
+.mail b { font-weight: 450; line-height: 1.35; overflow-wrap: anywhere; }
+.mail small { margin-top: 2px; color: var(--text-2); }
+.mail .sign { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--sunken); color: var(--text-2); }
+.mail a > .i { flex: none; color: var(--text-2); }
+.mail .new b { font-weight: 680; }
+.mail .new .sign { background: var(--fill); color: #fff; }
+
+/* ---------- A manager's own team ---------- */
+.colours { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 8px; margin: 10px 0 4px; }
+.colours label { display: grid; justify-items: center; gap: 6px; padding: 12px 6px 10px; border-radius: var(--r-ctl); box-shadow: inset 0 0 0 1px var(--line-strong); cursor: pointer; text-align: center; }
+.colours label:has(:checked) { box-shadow: inset 0 0 0 3px var(--fill); }
+.colours label:has(:focus-visible) { outline: 3px solid var(--fill); outline-offset: 2px; }
+.colours input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.colours :checked ~ b { font-weight: 720; }
+.colours b { font-weight: 500; }
+.colours + .note { margin-top: 10px; }
+.crest-choice { margin-top: 20px; }
+.crest-choice legend { font-weight: 600; }
+
+/* ---------- Site admin ---------- */
+.rows .who b { overflow-wrap: anywhere; }
+.rows form { flex: none; }
+.rows .btn { flex: none; }
+.rows.wide-form li { flex-wrap: wrap; }
+.rows.wide-form .who { flex: 1 1 200px; }
+.rows.wide-form form { display: flex; flex-wrap: wrap; gap: 8px; }
+.rows.wide-form select { min-height: 44px; max-width: 220px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: var(--r-ctl); background: var(--surface); color: var(--text); }
+.panel > form + .kv { margin-top: 20px; }
+.panel > .note + form, .panel > form + .note { margin-top: 12px; }
+.filebox { width: 100%; padding: 12px; border: 1px dashed var(--line-strong); border-radius: var(--r-ctl); background: var(--sunken); }
+.said { white-space: pre-line; overflow-wrap: anywhere; }
+.said.bad { color: var(--loss); }
+.linkbox { margin: 12px 0; padding: 12px 14px; border-radius: var(--r-ctl); background: var(--sunken); font-weight: 600; word-break: break-all; }
+.checks .todo + .todo { margin-top: 8px; }

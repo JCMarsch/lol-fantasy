@@ -1,0 +1,46 @@
+{# One competition: row, labels, loose, teams, maybe_out (ids), problems [(source, sentence)], today, can_fetch #}
+{% extends "site/_frame.html" %}
+{% block title %}{{ row.name }}{% endblock %}
+{% block section_body %}
+<section class="panel"><h2>{{ row.name }}</h2>
+  <p class="note">{{ row.code }}, {{ row.split }}, {{ row.year }}. Days are counted in {{ row.time_zone.replace("_", " ") }} time.</p>
+  <form method="post" action="{{ url_for('site.save_dates', competition_id=row.id) }}">{{ ui.csrf() }}
+    {{ ui.field("First day", "starts_on", row.starts_on or "", type="date") }}
+    {{ ui.field("Last day", "ends_on", row.ends_on or "", type="date") }}
+    {{ forms.toggle("confirmed", "These dates are official", row.dates_confirmed, "Off if they are your best guess.") }}
+    <div class="acts"><button class="btn main">Save</button></div></form>
+</section>
+<section class="panel"><h2>Where the results come from</h2>
+  {% if not labels %}{{ ui.empty("Nowhere yet", "Say below what a source calls this competition.") }}{% else %}
+  <p class="note">If two sources disagree, the one in charge is right.</p>
+  <ul class="rows wide-form">
+    {% for one in labels %}<li><span class="who"><span class="t"><b class="name">{{ one.source_key }}</b><small>{{ source_words.get(one.source, one.source) }}{% if one.is_main %}. In charge{% endif %}</small></span></span>
+      <form method="post" action="{{ url_for('site.save_label') }}">{{ ui.csrf() }}<input type="hidden" name="source" value="{{ one.source }}"><input type="hidden" name="label" value="{{ one.source_key }}"><input type="hidden" name="competition_id" value="{{ row.id }}">
+        {% if not one.is_main %}<button class="btn" name="do" value="in charge">Put in charge</button>{% endif %}
+        <button class="btn plain" name="do" value="take off" aria-label="Take {{ one.source_key }} off">Take off</button></form></li>{% endfor %}
+  </ul>{% endif %}
+  {% if can_fetch and labels %}<form class="acts" method="post" action="{{ url_for('site.fetch', competition_id=row.id) }}">{{ ui.csrf() }}<button class="btn">Fetch the results now</button></form>{% endif %}
+  {% call forms.more("Add a label", "What a source calls this competition") %}
+  <form method="post" action="{{ url_for('site.save_label') }}">{{ ui.csrf() }}<input type="hidden" name="competition_id" value="{{ row.id }}">
+    {{ forms.select("source", "Source", [("leaguepedia", source_words.leaguepedia), ("oracle", source_words.oracle)], "leaguepedia") }}
+    {{ ui.field("Label", "label", help="On Leaguepedia it is the address of the page, such as LCK/2027 Season/Cup. In a file it is league, year and split, such as LCK|2027|Cup.", maxlength=200, required=true, autocomplete="off", list="seen") }}
+    <datalist id="seen">{% for one in loose %}<option value="{{ one.source_key }}">{% endfor %}</datalist>
+    <div class="acts"><button class="btn">Add it</button></div></form>
+  {% endcall %}
+</section>
+{% if problems %}
+<section class="panel"><h2>Left over from the last time</h2>
+  <ul class="rows">{% for source, sentence in problems %}<li><span class="who"><span class="t"><span>{{ sentence }}</span><small>{{ source_words.get(source, source) }}</small></span></span></li>{% endfor %}</ul>
+</section>
+{% endif %}
+<section class="panel"><h2>Teams</h2>
+  {% if not teams %}{{ ui.empty("No teams yet", "They come with the first results.") }}{% else %}
+  <p class="note">When a team is knocked out, say so here. Nobody can draft or add its players any more. Whoever has them keeps them.</p>
+  <ul class="rows wide-form">
+    {% for team in teams %}<li><span class="who"><span class="t"><b class="name">{{ team.name }}</b><small>{% if team.out_since %}Out since {{ team.out_since|day }}{% elif team.pro_team_id in maybe_out %}No match left. Are they out?{% else %}Still in{% endif %}</small></span></span>
+      <form method="post" action="{{ url_for('site.save_team_out', competition_id=row.id, pro_team_id=team.pro_team_id) }}">{{ ui.csrf() }}
+        {% if team.out_since %}<button class="btn" aria-label="{{ team.name }} is back in">Back in</button>
+        {% else %}<input type="hidden" name="out" value="1"><input type="hidden" name="day" value="{{ today }}"><button class="btn plain" aria-label="{{ team.name }} is out">Knocked out</button>{% endif %}</form></li>{% endfor %}
+  </ul>{% endif %}
+</section>
+{% endblock %}

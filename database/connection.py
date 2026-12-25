@@ -21,8 +21,8 @@ from contextlib import contextmanager
 
 SCHEMA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "schema.sql")
 
-# Kept in the database file itself. The 2026 app never set it, so its files say 0.
-SCHEMA_VERSION = 1
+# Kept in the database file itself, also at the top of schema.sql. The 2026 app never set it, so its files say 0.
+SCHEMA_VERSION = 2
 
 # Each web request and each job runs in its own thread, and each thread has its own values here.
 _local = threading.local()
@@ -94,13 +94,26 @@ def transaction():
                 conn.execute("ROLLBACK")
             raise
         conn.execute("COMMIT")
+        to_do = _local.afterwards
     finally:
         _local.conn = None
         conn.close()
+    for function in to_do:
+        function()
+
+
+def after_commit(function):
+    """Do this once the change is really saved, for example send an email. If the transaction is undone, it is not
+    done at all. Outside a transaction it happens now."""
+    if _shared_connection():
+        _local.afterwards.append(function)
+    else:
+        function()
 
 
 @contextmanager
 def _savepoint(conn):
+    waiting = len(_local.afterwards)
     _local.depth += 1
     name = f"part_{_local.depth}"
     conn.execute(f"SAVEPOINT {name}")
@@ -109,6 +122,7 @@ def _savepoint(conn):
     except BaseException:
         if conn.in_transaction:
             conn.execute(f"ROLLBACK TO {name}")
+        del _local.afterwards[waiting:]
         raise
     finally:
         _local.depth -= 1
@@ -136,6 +150,7 @@ def reading():
 def _share(conn, read_only):
     _local.conn = conn
     _local.depth = 0
+    _local.afterwards = []                               # see after_commit()
     _local.read_only = read_only
 
 
@@ -179,6 +194,9 @@ def _check_file(path):
     try:
         conn = sqlite3.connect(path)
         version = conn.execute("PRAGMA user_version").fetchone()[0]
+        if 0 < version < SCHEMA_VERSION:
+            raise SystemExit(f"{path} was made by an earlier state of this app (version {version}, needed is "
+                             f"{SCHEMA_VERSION}). Make it again: with scripts/migrate_2026.py, or on a test site with an empty one.")
         if version != SCHEMA_VERSION:
             raise SystemExit(f"{path} is not a v2 database (version {version}). "
                              "Is DATABASE_PATH still pointing at the 2026 file?")

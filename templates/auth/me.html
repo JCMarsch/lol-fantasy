@@ -1,14 +1,33 @@
 {% extends "base.html" %}
+{% import "_shared/forms.html" as forms with context %}
 {% block title %}Your account{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/people.css') }}">{% endblock %}
 {% block content %}
 {{ ui.strip(g.user.display_name, "Your account, the same in every league.") }}
 <div class="narrow">
+  {% set my_teams = my_leagues()|selectattr("fantasy_team_id")|rejectattr("status", "equalto", "complete")|list %}
+  {% if my_teams %}
+  <section class="panel">
+    <h2>Your teams</h2>
+    <ul class="rows">
+      {% for one in my_teams %}<li>{{ crest(kit_at(one.team_place, one.team_colour), 36) }}<span class="who"><span class="t"><b class="name">{{ one.team_name }}</b><small>{{ one.name }}, {{ one.season_label }}</small></span></span>
+        <a class="btn" href="{{ url_for('manage.own_team', league_id=one.id) }}" aria-label="Change {{ one.team_name }}">Change</a></li>{% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+  {% if g.user.is_site_admin %}
+  <section class="panel">
+    <h2>You run this site</h2>
+    <p class="note">Competitions, accounts, leagues and pictures.</p>
+    <div class="acts"><a class="btn" href="{{ url_for('site.index') }}">Open the site pages</a></div>
+  </section>
+  {% endif %}
   <section class="panel">
     <h2>Details</h2>
     <form class="form" method="post" action="{{ url_for('auth.save_details') }}">
       {{ ui.csrf() }}
-      {{ ui.field("Name", "display_name", g.user.display_name, help="What the others see.", maxlength=40, required=true) }}
-      {{ ui.field("Username", "username", g.user.username, help="What you sign in with.", maxlength=40, autocapitalize="none", spellcheck="false", required=true) }}
+      {{ ui.field("Name", "display_name", g.user.display_name, help="What the others see.", maxlength=longest, required=true) }}
+      {{ ui.field("Username", "username", g.user.username, help="What you sign in with.", maxlength=longest, autocapitalize="none", spellcheck="false", required=true) }}
       <label class="field"><b>Time zone</b>
         <select name="time_zone">
           {% for zone in zones %}<option value="{{ zone }}"{% if zone == g.user.time_zone %} selected{% endif %}>{{ zone.replace("_", " ") }}</option>{% endfor %}
@@ -18,6 +37,19 @@
       <button class="btn main">Save</button>
     </form>
   </section>
+  <section class="panel" id="messages">
+    <h2>Messages</h2>
+    <p class="note">What you want to hear about in your inbox{% if email_works %}, and by email if you like{% endif %}. If something is wrong with your team, or a season ends, we always tell you.</p>
+    <form method="post" action="{{ url_for('auth.save_messages') }}">
+      {{ ui.csrf() }}
+      {% for kind, (title, what) in kinds.items() %}{{ forms.toggle(kind, title, kind not in quiet, what) }}{% endfor %}
+      {% if email_works %}
+      {{ forms.toggle("wants_email", "Send them by email too", g.user.wants_email) }}
+      {{ ui.field("Email address", "email", g.user.email or "", type="email", help="Only you and whoever runs this site can see it.", autocomplete="email", maxlength=254) }}
+      {% endif %}
+      <div class="acts"><button class="btn main">Save</button></div>
+    </form>
+  </section>
   <section class="panel">
     <h2>Password</h2>
     <p class="note">Changing it signs out your other devices.</p>
@@ -25,8 +57,8 @@
       {{ ui.csrf() }}
       <input type="text" name="username" value="{{ g.user.username }}" autocomplete="username" hidden>
       {{ ui.field("Current password", "current_password", type="password", autocomplete="current-password", required=true) }}
-      {{ ui.field("New password", "new_password", type="password", help="At least 8 characters.", minlength=8, autocomplete="new-password", required=true) }}
-      {{ ui.field("New password again", "new_password_again", type="password", minlength=8, autocomplete="new-password", required=true) }}
+      {{ ui.field("New password", "new_password", type="password", help="At least " ~ shortest ~ " characters.", minlength=shortest, autocomplete="new-password", required=true) }}
+      {{ ui.field("New password again", "new_password_again", type="password", minlength=shortest, autocomplete="new-password", required=true) }}
       <button class="btn main">Change password</button>
     </form>
   </section>

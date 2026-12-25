@@ -323,6 +323,7 @@ def close(league_id, week_no, now, user_id=None):
         db.query("UPDATE fantasy_weeks SET finalised_at = ? WHERE league_id = ? AND week_no = ?",
                  (now, league_id, week_no))
         matchups.write_results(league_id, week["starts_on"])
+        matchups.tell_results(league_id, week_no)
         if gaps:
             db.query("""INSERT INTO league_log (league_id, at, user_id, action, message)
                         VALUES (?, ?, ?, 'week_closed', ?)""",

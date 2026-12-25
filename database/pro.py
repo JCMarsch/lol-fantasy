@@ -401,3 +401,8 @@ def names_and_teams():
                                JOIN pro_teams t ON t.id = cp.pro_team_id
                                WHERE cp.player_id = p.id ORDER BY c.year DESC, c.starts_on DESC LIMIT 1) AS pro_team
                        FROM players p ORDER BY p.id""")
+
+
+def everybody():
+    """Every player we know, for a list to choose from."""
+    return db.query("SELECT id, name FROM players ORDER BY name COLLATE NOCASE, id")

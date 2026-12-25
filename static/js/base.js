@@ -90,6 +90,11 @@
     field.dispatchEvent(new Event("change", { bubbles: true }));
   });
 
+  // A new account starts in the time zone of the person's own device.
+  document.querySelectorAll("[data-time-zone]").forEach(function (field) {
+    field.value = field.value || Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+  });
+
   applyVars(document);
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/static/sw.js").catch(function () {});   // nothing depends on it, so no message

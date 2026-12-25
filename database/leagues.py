@@ -70,6 +70,21 @@ def finish(league_id, champion_team_id, now):
              (now, champion_team_id, league_id))
 
 
+def reopen(league_id, status):
+    """A finished league can change again. The champion stays until the league is closed the next time."""
+    db.query("UPDATE leagues SET status = ?, completed_at = NULL WHERE id = ?", (status, league_id))
+
+
+def all_leagues():
+    """For the site admin: every league, the running ones first, and the names of those who run it."""
+    return db.query("""
+        -- all leagues
+        SELECT l.*, (SELECT COUNT(*) FROM fantasy_teams t WHERE t.league_id = l.id) AS teams,
+               (SELECT GROUP_CONCAT(u.display_name, ', ') FROM league_members m JOIN users u ON u.id = m.user_id
+                WHERE m.league_id = l.id AND m.role = 'commissioner') AS run_by
+        FROM leagues l ORDER BY l.status = 'complete', l.id DESC""")
+
+
 def next_league(league_id):
     """The season that followed this one, or None."""
     return db.one("SELECT * FROM leagues WHERE previous_league_id = ?", (league_id,))
@@ -113,8 +128,8 @@ def remove_member(league_id, user_id):
     db.query("DELETE FROM league_members WHERE league_id = ? AND user_id = ?", (league_id, user_id))
 
 
-def add_team(league_id, name):
-    db.query("INSERT INTO fantasy_teams (league_id, name) VALUES (?, ?)", (league_id, name))
+def add_team(league_id, name, colour=None):
+    db.query("INSERT INTO fantasy_teams (league_id, name, colour) VALUES (?, ?, ?)", (league_id, name, colour))
     return db.one("SELECT last_insert_rowid() AS id")["id"]
 
 
@@ -125,6 +140,10 @@ def team_named(league_id, name):
 
 def rename_team(league_id, team_id, name):
     db.query("UPDATE fantasy_teams SET name = ? WHERE league_id = ? AND id = ?", (name, league_id, team_id))
+
+
+def set_colour(league_id, team_id, colour):
+    db.query("UPDATE fantasy_teams SET colour = ? WHERE league_id = ? AND id = ?", (colour, league_id, team_id))
 
 
 def delete_team(league_id, team_id):

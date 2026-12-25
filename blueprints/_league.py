@@ -15,8 +15,8 @@ The door runs before the page. It fills in
 
     g.user      the person who is signed in (a row of users)
     g.league    this league (a row of leagues)
-    g.member    his row in league_members, with his role
-    g.team      his fantasy team, or None if he only runs the league
+    g.member    their row in league_members, with their role
+    g.team      their fantasy team, or None if they have none
     g.teams     all fantasy teams of this league, in the order they were made
 
 Somebody who is not in the league gets "page not found", exactly as for a league that does not exist.

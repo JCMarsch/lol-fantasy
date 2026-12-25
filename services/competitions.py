@@ -243,7 +243,7 @@ def let_the_source_decide(competition_id, player_id):
     """Undo set_player's hold: the next import may change him again."""
     row = pro.pool_row(competition_id, player_id)
     if row is None:
-        raise CompetitionError("He is not in this competition.")
+        raise CompetitionError("This player is not in this competition.")
     pro.set_pool_row(competition_id, player_id, row["pro_team_id"], row["role"], row["active"], set_by_admin=False)
 
 
@@ -290,7 +290,7 @@ def correct_player_game(game_id, player_id, **numbers):
         game = pro.game(game_id)
         line = {row["player_id"]: dict(row) for row in pro.player_lines(game_id)}.get(player_id)
         if line is None:
-            raise CompetitionError("He has no line in that game.")
+            raise CompetitionError("This player has no line in that game.")
         pro.save_player_line(game_id, {**line, **numbers, "corrected": 1})
         team = {row["pro_team_id"]: dict(row) for row in pro.team_lines(game_id)}.get(line["pro_team_id"])
         if team and not team["corrected"]:               # the team's deaths are its players' deaths

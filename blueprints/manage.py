@@ -1,4 +1,4 @@
-"""Running a league, and the two pages everybody can read: the rules and the history.
+"""Running a league, the two pages everybody can read (rules and history), and what a manager's own team is called.
 
 Everything under /l/<number>/manage is for the league's commissioner. The rest is for all members.
 The forms that still work in a finished league carry @also_when_finished: people, invites, next season.
@@ -14,7 +14,7 @@ from flask import abort, flash, g, redirect, render_template, request, url_for
 import clock
 import helpers
 import pictures
-from blueprints._league import also_when_finished, commissioner_required, league_blueprint
+from blueprints._league import also_when_finished, commissioner_required, league_blueprint, manager_required
 from database import leagues as store
 from database import users
 from services import draft, league_people, leagues, notify, rosters, rule_words, rules, weeks
@@ -50,6 +50,23 @@ def _is(*statuses):
 def _tell_everyone(kind, text, page):
     others = [one["user_id"] for one in store.members(g.league["id"]) if one["user_id"] != g.user["id"]]
     notify.send(others, g.league["id"], kind, text, url_for(page))
+
+
+def _tell_the_date(league_id, moment):
+    """When the draft is, to each person in their own time."""
+    for one in store.members(league_id):
+        if one["user_id"] != g.user["id"]:
+            zone = users.get(one["user_id"])["time_zone"]
+            notify.send([one["user_id"]], league_id, "draft", f"The draft is on {helpers.when(moment, zone)}.",
+                        url_for("manage.read_rules", league_id=league_id))
+
+
+def _tell_about_next_season(league_id, moment):
+    others = [one["user_id"] for one in store.members(league_id) if one["user_id"] != g.user["id"]]
+    notify.send(others, league_id, "league", "The next season is ready, and you're in it.",
+                url_for("manage.read_rules", league_id=league_id))
+    if moment:
+        _tell_the_date(league_id, moment)
 
 
 def _champion(role):
@@ -120,6 +137,31 @@ def _rules_now():
 def _draft_now():
     real_draft = draft.real_draft(g.league["id"])
     return helpers.when(real_draft["scheduled_at"]) if real_draft and real_draft["scheduled_at"] else "Not set yet"
+
+
+# ── A manager's own team ─────────────────────────────────────────────────────
+
+COLOUR_WORDS = {"blue": "Blue", "clay": "Rust", "ochre": "Gold", "green": "Green", "teal": "Teal", "lilac": "Lilac",
+                "violet": "Purple", "slate": "Slate"}
+
+
+@bp.route("/your-team", methods=["GET", "POST"])
+@manager_required
+def own_team():
+    """Its name and the colour of its crest. In a finished league it can only be read."""
+    problems = {}
+    if request.method == "POST":
+        try:
+            league_people.save_own_team(g.league["id"], g.team["id"], request.form.get("team_name", ""),
+                                        request.form.get("colour", ""))
+        except LeagueError as error:
+            problems = error.problems
+        else:
+            flash("Saved.")
+            return redirect(url_for("manage.own_team"))
+    page = render_template("manage/own_team.html", problems=problems, form=request.form, colour_words=COLOUR_WORDS,
+                           colours=helpers.free_colours(g.teams, g.team["id"]), longest=leagues.LONGEST_TEAM_NAME)
+    return page, 400 if problems else 200
 
 
 # ── What everybody can read ──────────────────────────────────────────────────
@@ -544,7 +586,7 @@ def draft_date():
         except DraftError:
             return _refused("The draft has already started", "draft")
         if moment:
-            _tell_everyone("draft", "The draft has a new date.", "manage.read_rules")
+            _tell_the_date(g.league["id"], moment)
         return _done("Saved. Everyone sees it in their own time." if moment else "Saved. There is no date for now.", "draft")
     at = real_draft["scheduled_at"] if real_draft else None
     return _show("draft", "draft", at=at, local=_local(at))
@@ -596,6 +638,8 @@ def next_season():
         except LeagueError as error:
             problems = error.problems
         else:
+            if not already:                              # not when the form was sent twice
+                _tell_about_next_season(new_id, moment)
             flash("The next season is ready. Have a look at the list below.")
             return redirect(url_for("manage.index", league_id=new_id))
     page = _show("next", "next_season", competitions=leagues.offered(now[:10]), errors=problems, form=request.form,

@@ -226,6 +226,26 @@ def _write_week(league_id, week_no):
                  (home, away, _winner(matchup, home, away), league_id, matchup["id"]))
 
 
+def tell_results(league_id, week_no):
+    """A message to every manager who had a match that week: who won, and the points."""
+    week = db.one("SELECT label FROM fantasy_weeks WHERE league_id = ? AND week_no = ?", (league_id, week_no))
+    names = {row["id"]: row["name"] for row in db.query("SELECT * FROM fantasy_teams WHERE league_id = ?", (league_id,))}
+    for matchup in db.query("SELECT * FROM matchups WHERE league_id = ? AND week_no = ? AND is_final = 1", (league_id, week_no)):
+        home, away = matchup["home_team_id"], matchup["away_team_id"]
+        sides = [(home, matchup["home_points"], away, matchup["away_points"]),
+                 (away, matchup["away_points"], home, matchup["home_points"])]
+        for team, points, other, other_points in sides:
+            result = {None: "You drew", team: "You won"}.get(matchup["winner_team_id"], "You lost")
+            text = f"{week['label']} is final. {result} against {names[other]}, {points:.1f} to {other_points:.1f}."
+            notify.send_once(_managers_of(league_id, team), league_id, "week", text,
+                             f"/l/{league_id}/week/{week_no}/{matchup['id']}", key=f"result:{matchup['id']}")
+
+
+def _managers_of(league_id, team_id):
+    return [row["user_id"] for row in db.query(
+        "SELECT user_id FROM league_members WHERE league_id = ? AND fantasy_team_id = ?", (league_id, team_id))]
+
+
 def _winner(matchup, home, away):
     """The winning team, or None for a draw. In the playoffs a tie goes to the better seed."""
     if home > away:

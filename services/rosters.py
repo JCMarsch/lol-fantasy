@@ -12,6 +12,8 @@ from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from database import connection as db
+from database import moves as stored
+from services import notify
 
 
 class MoveError(Exception):
@@ -243,3 +245,20 @@ def correct(league_id, slots, changes, user_id, why, now):
         db.query("""INSERT INTO league_log (league_id, at, user_id, action, message)
                     VALUES (?, ?, ?, 'roster_corrected', ?)""",
                  (league_id, now, user_id, f"Rosters corrected: {why.strip()}"))
+        for _, arrives in changes.values():
+            for item in arrives:
+                _end_waiver(league_id, item, now)
+
+
+def _end_waiver(league_id, item, now):
+    """Somebody who has a team now can't be claimed any more. Whoever had a claim in for them is told."""
+    waiver = stored.open_waiver(league_id, item)
+    if waiver is None:
+        return
+    stored.end_waiver(league_id, waiver["id"], "cleared")
+    reason = f"The league's admin gave {stored.names([item])[item]} to another team."
+    for move in stored.open_moves(league_id, "waiting"):
+        if move["waiver_id"] == waiver["id"]:
+            stored.resolve_move(league_id, move["id"], "failed", reason, now)
+            notify.send(stored.people_of(league_id, move["fantasy_team_id"]), league_id, "move",
+                        f"Your claim can't go ahead. {reason}", f"/l/{league_id}/moves")
