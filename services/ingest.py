@@ -430,6 +430,9 @@ class _Import:
                 pro.save_player_line(game_id, row)
                 changed = True
 
+        if may_change:
+            changed = self._keep_wins_together(game_id, game, stored.values()) or changed
+
         # A line the source has since given to somebody else must go, or the game counts twice.
         # Only when the new list of that team is complete, so a half-loaded page removes nothing.
         # A line of a team that is not in this match goes too: its name was matched wrongly before.
@@ -441,6 +444,17 @@ class _Import:
                 pro.delete_player_line(game_id, number)
                 changed = True
         return listed, changed
+
+    def _keep_wins_together(self, game_id, game, stored):
+        """The numbers in a corrected line stay, but who won is the same for the whole team."""
+        won = {self.team_ids[line.team]: line.win for line in game.teams}
+        changed = False
+        for old in stored:
+            win = won.get(old["pro_team_id"], old["win"])
+            if old["corrected"] and win != old["win"]:
+                pro.save_player_line(game_id, {**old, "win": win})
+                changed = True
+        return changed
 
     def _kept_by_hand(self, game, line):
         if line["corrected"]:

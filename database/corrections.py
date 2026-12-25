@@ -49,6 +49,22 @@ def winners_in(series_id):
     return {row["game_no"] for row in rows}
 
 
+def of_winners(series_id):
+    """The corrections of a winner in this series that count, the oldest first."""
+    return db.query("""SELECT c.* FROM corrections c JOIN pro_games g ON g.id = c.game_id
+                       WHERE g.series_id = ? AND c.winner_id IS NOT NULL AND c.undone_at IS NULL ORDER BY c.id""", (series_id,))
+
+
+def days_changed_since(league_id, moment):
+    """{(competition id, match day)} of the results that were put right, or back, after this moment."""
+    rows = db.query("""SELECT DISTINCT s.competition_id, s.match_date FROM league_competitions lc
+                       JOIN corrections c ON c.competition_id = lc.competition_id
+                       JOIN pro_games g ON g.id = c.game_id
+                       JOIN pro_series s ON s.id = g.series_id
+                       WHERE lc.league_id = ? AND (c.made_at >= ? OR c.undone_at >= ?)""", (league_id, moment, moment))
+    return {(row["competition_id"], row["match_date"]) for row in rows}
+
+
 def leagues_on_day(competition_id, day):
     """The running leagues that play with this competition and have a week on this day."""
     rows = db.query("""SELECT DISTINCT l.id FROM leagues l

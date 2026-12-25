@@ -280,3 +280,22 @@ def test_only_who_runs_the_league_decides(drawn, league_id, runs_it):
     answer = drawn.post(address, data=form)
     assert answer.status_code == (409 if league_id == FINISHED else 302)
     assert (everything_in(league_id) == before) == (league_id == FINISHED or league_id == EMPTY)
+
+
+# ── Said twice, and said right ───────────────────────────────────────────────
+
+def test_the_same_answer_twice_counts_once(drawn):
+    """A second click on Save must not tell everybody again."""
+    cancel(WEEK_7, "2027-05-23")
+    sign_in(drawn, COMMISSIONER)
+    decide(drawn, 7, WEEK_7, "keep")
+    before = everything_in(RUNNING)
+    assert "The weeks have changed" in decide(drawn, 7, WEEK_7, "keep")
+    assert everything_in(RUNNING) == before
+
+
+def test_a_typed_week_that_never_had_matches_has_not_lost_them(drawn):
+    leagues.add_week(RUNNING, "", "2027-06-09", "2027-06-13", "2027-05-14T17:40:00Z")
+    sign_in(drawn, COMMISSIONER)
+    said = decide(drawn, 10, "2027-06-09", "move", "2027-06-10", "2027-06-14")
+    assert "Week 10 has new days: Thu 10 Jun to Mon 14 Jun." in said and "Week 10 has no matches any more" not in said

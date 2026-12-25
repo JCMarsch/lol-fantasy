@@ -7,7 +7,7 @@
 {% block section_body %}
 <section class="panel"><h2>{{ match.name_a }} v {{ match.name_b }}</h2>
   <p class="note">{{ match.match_date|day }}. {{ match.wins_a }} to {{ match.wins_b }}. <a href="{{ url_for('corrections.matches', competition_id=match.competition_id) }}">All matches</a></p>
-  <p class="note">What you put right stays, whatever the source says later. The points of that day are worked out again in every league that plays with this match, also in weeks that are closed. A finished season doesn't change.</p>
+  <p class="note">What you put right stays, whatever the source says later. The points of that day are worked out again in every league that plays with this match, also in weeks that are closed. A finished season doesn't change until you open it again.</p>
 </section>
 {% if corrected %}
 <section class="panel"><h2>Put right by hand</h2>{{ corrections.table(corrected, can_undo) }}</section>

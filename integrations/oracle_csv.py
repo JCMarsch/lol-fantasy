@@ -18,6 +18,9 @@ from integrations import base
 NEEDED = ("gameid", "league", "year", "split", "date", "game", "position", "teamname", "result", "playername")
 KEPT = NEEDED + ("playerid", "champion", "kills", "deaths", "assists", "total cs", "barons", "dragons", "gamelength")
 
+# A real line has about a thousand characters.
+LONGEST_LINE = 100_000
+
 # Two games further apart than this are not one series.
 SAME_SERIES = timedelta(hours=12)
 
@@ -51,7 +54,7 @@ class OracleCsv:
         games, rows = {}, []
         try:
             with open(self.path, newline="", encoding="utf-8-sig") as f:
-                reader = csv.DictReader(f)
+                reader = csv.DictReader(_lines(f))
                 missing = [name for name in NEEDED if name not in (reader.fieldnames or [])]
                 if missing:
                     raise base.SourceError("This is not an Oracle's Elixir match file. "
@@ -86,6 +89,14 @@ class OracleCsv:
         for series, games in series_list:
             _set_result(series, [game for game, _ in games])
         return [series for series, _ in series_list]
+
+
+def _lines(f):
+    """One line after the other. A broken file can be a single line of many megabytes, and that must not fill the memory."""
+    while line := f.readline(LONGEST_LINE + 1):
+        if len(line) > LONGEST_LINE:
+            raise base.SourceError("This is not an Oracle's Elixir match file. It has a line that is far too long.")
+        yield line
 
 
 def _follows(previous, game, starts_at):

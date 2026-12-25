@@ -102,12 +102,31 @@ def correct_winner(game_id, pro_team_id, user_id):
         old_winner = next(number for number in teams if number != pro_team_id)
         said = f"{teams[pro_team_id]['name']} won, not {teams[old_winner]['name']}."
         pro.set_winner(game_id, pro_team_id)
-        store.add(game["competition_id"], user_id, _now(), said, json.dumps({"winner_id": old_winner}), game_id=game_id,
-                  winner_id=pro_team_id)
+        before = {"winner_id": old_winner, "result": _result_before(game["series_id"])}
+        store.add(game["competition_id"], user_id, _now(), said, json.dumps(before), game_id=game_id, winner_id=pro_team_id)
         ingest.count_the_result(game["series_id"])
         scoring.queue_day(game["competition_id"], game["match_date"], _now())
         _tell_leagues(game, user_id, f"Corrected by hand, {_which(game)}: {said}")
     return said
+
+
+def _result_before(series_id):
+    """[wins_a, wins_b] as they were before anybody put a winner in this series right."""
+    earlier = store.of_winners(series_id)
+    if earlier:
+        return json.loads(earlier[0]["before_json"])["result"]
+    series = pro.series(series_id)
+    return [series["wins_a"], series["wins_b"]]
+
+
+def _put_result_back(series_id, before):
+    """The games alone can't say what the result was: often it was right, and only the statistics were wrong. While
+    another winner of this series is still put right, or if more games came in, the result follows the games."""
+    series = dict(pro.series(series_id))
+    if store.of_winners(series_id) or sum(before) != series["wins_a"] + series["wins_b"]:
+        ingest.count_the_result(series_id)
+    else:
+        pro.save_series({**series, "wins_a": before[0], "wins_b": before[1]})
 
 
 # ── A player's pro team and role ─────────────────────────────────────────────
@@ -153,16 +172,16 @@ def undo(correction_id, user_id):
         if correction_id not in newest(store.alive(row["competition_id"])):
             raise CompetitionError("There is a newer correction of the same thing. Undo that one first.")
         before = json.loads(row["before_json"])
+        store.set_undone(correction_id, user_id, _now())
         if row["game_id"] is None:
             now = _pool_row(row["competition_id"], row["player_id"])
             pro.set_pool_row(row["competition_id"], row["player_id"], before["pro_team_id"], before["role"], now["active"],
                              before["set_by_admin"])
         elif row["winner_id"]:
             pro.set_winner(row["game_id"], before["winner_id"])
-            ingest.count_the_result(_game(row["game_id"])["series_id"])
+            _put_result_back(_game(row["game_id"])["series_id"], before["result"])
         else:
             _put_line_back(row, before)
-        store.set_undone(correction_id, user_id, _now())
 
         text = f"A correction was undone: {row['said']}"
         if row["game_id"] is None:
@@ -175,10 +194,11 @@ def undo(correction_id, user_id):
 
 
 def _put_line_back(row, before):
-    """The source can have changed the winner since, so the line gets the result its team has now."""
-    team = next(one for one in pro.team_lines(row["game_id"]) if one["pro_team_id"] == before["pro_team_id"])
+    """The source can have changed the winner since, so the line gets the result its team has now. The team can have
+    left the match, if its name was matched wrongly. Then the next import takes the line away."""
+    won = {team["pro_team_id"]: team["win"] for team in pro.team_lines(row["game_id"])}
     pro.delete_player_line(row["game_id"], row["now_player_id"])
-    pro.save_player_line(row["game_id"], {**before, "win": team["win"]})
+    pro.save_player_line(row["game_id"], {**before, "win": won.get(before["pro_team_id"], before["win"])})
     competitions.add_up_deaths(row["game_id"], before["pro_team_id"])
 
 

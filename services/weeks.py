@@ -261,7 +261,8 @@ def set_days(league_id, week_no, seen_from, new_days, now):
     with db.transaction():
         weeks = _all_weeks(league_id)
         week = next((w for w in weeks if w["week_no"] == week_no and w["starts_on"] == seen_from), None)
-        if week is None or week_no not in can_get_new_days(league_id, now):
+        is_kept_already = week is not None and week["by_hand"] and not new_days          # a second click on Save
+        if week is None or is_kept_already or week_no not in can_get_new_days(league_id, now):
             raise WeekError("The weeks have changed since you opened this page. Look again.")
         first, last = new_days or (week["starts_on"], week["ends_on"])
         if new_days:

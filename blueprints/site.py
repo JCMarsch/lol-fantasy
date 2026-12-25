@@ -61,8 +61,12 @@ def _uploaded(field):
     if not sent or not sent.filename:
         return None
     handle, path = tempfile.mkstemp()
-    with os.fdopen(handle, "wb") as saved:
-        sent.save(saved)
+    try:
+        with os.fdopen(handle, "wb") as saved:
+            sent.save(saved)
+    except OSError:                                      # the disk is full, and half a big file must not stay on it
+        os.remove(path)
+        raise
     return path
 
 

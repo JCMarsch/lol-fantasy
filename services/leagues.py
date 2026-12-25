@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 
 import clock
 from database import connection as db
+from database import corrections
 from database import leagues as store
 from database import pro, users
 from helpers import day, kits_of, next_colour, utc_text
@@ -258,6 +259,7 @@ def settle_week(league_id, user_id, week_no, seen_from, new_days, now):
     """The commissioner has decided about a week that has lost its matches. new_days = (first, last), or None if it
     keeps the days it has. Returns the sentence for the history."""
     with db.transaction():
+        has_lost_matches = week_no in [week["week_no"] for week in weeks.undecided(league_id, now)]
         before = weeks.set_days(league_id, week_no, seen_from, new_days, now)
         try:
             with db.transaction():
@@ -265,7 +267,9 @@ def settle_week(league_id, user_id, week_no, seen_from, new_days, now):
         except weeks.WeekWithoutMatches:                 # another week still waits for its answer
             fill_weeks(league_id)
         if new_days:
-            said = f"{before['label']} has no matches any more. It has new days: {day(new_days[0])} to {day(new_days[1])}."
+            new = f"has new days: {day(new_days[0])} to {day(new_days[1])}."
+            # A week that was typed before its matches are known has not lost any.
+            said = f"{before['label']} has no matches any more. It {new}" if has_lost_matches else f"{before['label']} {new}"
         else:
             said = f"{before['label']} has no matches any more. It stays, and counts as it stands."
         store.add_log(league_id, user_id, "week_settled", said, now)
@@ -534,7 +538,14 @@ def reopen(league_id, user_id, now):
         real_draft = draft.real_draft(league_id)
         was_drafted = real_draft is not None and real_draft["status"] == "complete"
         store.reopen(league_id, "active" if was_drafted else "setup")
-        store.add_log(league_id, user_id, "league_reopened", "The season was opened again by the person who runs this site.", now)
+        said = "The season was opened again by the person who runs this site."
+        # Nothing was scored while it was over, so what was put right in the meantime counts only now.
+        days = corrections.days_changed_since(league_id, league["completed_at"]) if was_drafted else set()
+        for competition_id, match_day in sorted(days):
+            scoring.queue_day(competition_id, match_day, now)
+        if days:
+            said += " Results that were put right since it ended count now."
+        store.add_log(league_id, user_id, "league_reopened", said, now)
 
 
 # ── The next season ──────────────────────────────────────────────────────────
