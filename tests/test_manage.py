@@ -48,13 +48,13 @@ def rules_form(league_id=None, **changes):
     form = {"switches": []}
     for group, key, kind, *_ in rules.FIELDS:
         name, value = f"{group}.{key}", league_rules[group][key]
-        if kind == "switch":
+        if kind == "bool":
             form["switches"].append(name)
             if value:
                 form[name] = "1"
         elif kind == "roster":
             form[name] = next((shape for shape, slots in rules.SHAPES.items() if slots == value), "as it is")
-        elif kind in ("number", "choice"):
+        elif name not in rules.NOT_YET:
             form[name] = str(value)
     return {**form, **changes}
 

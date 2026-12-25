@@ -60,7 +60,7 @@ def refresh(league_id, now):
         typed = [w for w in weeks if w["by_hand"] and w not in started]
         moving = [w for w in weeks if w not in started and w not in typed]
 
-        periods = _periods(_open_fixtures(league_id, started, typed, today), started + typed)
+        periods = _periods(_open_fixtures(league_id, started, typed, today, now), started + typed)
         _refuse_losing_matchups(league_id, moving[len(periods):])
 
         # The new calendar: (first day, last day, label, existing row or None). The first moving week
@@ -81,9 +81,9 @@ def _has_started(week, today, now):
     return week["starts_on"] <= today or is_locked or week["finalised_at"] is not None
 
 
-def _open_fixtures(league_id, started, typed, today):
+def _open_fixtures(league_id, started, typed, today, now):
     """Series that still need a week: not in a typed week, and after the weeks that have started."""
-    series = db.query("""SELECT s.match_date, s.stage, c.kind
+    series = db.query("""SELECT s.match_date, s.stage, s.starts_at, s.state, c.kind
                          FROM league_competitions lc
                          JOIN competitions c ON c.id = lc.competition_id
                          JOIN pro_series s ON s.competition_id = c.id
@@ -91,10 +91,24 @@ def _open_fixtures(league_id, started, typed, today):
                          ORDER BY s.match_date""", (league_id,))
     if not started and not typed and not _all_weeks(league_id):
         return series                                    # the first build takes everything
+    if not started:
+        # A league that was made in the middle of a season starts with a later week (leagues.drop_begun_weeks).
+        # The week that had begun without it must not come back through its last matches.
+        begun = {_period_of(s) for s in series
+                 if s["state"] in ("live", "finished") or (s["starts_at"] and s["starts_at"] <= now)}
+        series = [s for s in series if _period_of(s) not in begun]
     last_started = max((w["ends_on"] for w in started), default="")
     return [s for s in series
             if s["match_date"] > last_started and s["match_date"] >= today
             and not any(w["starts_on"] <= s["match_date"] <= w["ends_on"] for w in typed)]
+
+
+def _period_of(series):
+    """What makes a week: the stage of an international event, or the Monday before the match."""
+    if series["kind"] == "international":
+        return series["stage"]
+    day = date.fromisoformat(series["match_date"])
+    return str(day - timedelta(days=day.weekday()))
 
 
 def _periods(series, taken):
@@ -102,12 +116,8 @@ def _periods(series, taken):
     `taken` = weeks that already have their days. A period next to one of them is cut short."""
     stages, normal_weeks = {}, {}                        # stage or Monday -> its match days
     for s in series:
-        if s["kind"] == "international":
-            stages.setdefault(s["stage"], []).append(s["match_date"])
-        else:
-            day = date.fromisoformat(s["match_date"])
-            monday = str(day - timedelta(days=day.weekday()))
-            normal_weeks.setdefault(monday, []).append(s["match_date"])
+        kind = stages if s["kind"] == "international" else normal_weeks
+        kind.setdefault(_period_of(s), []).append(s["match_date"])
 
     periods = [(min(days), max(days), stage) for stage, days in stages.items()]
     for monday, days in normal_weeks.items():

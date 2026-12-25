@@ -14,6 +14,14 @@ def add_league(name, season_label, max_teams, time_zone, created_by, now, previo
     return db.one("SELECT last_insert_rowid() AS id")["id"]
 
 
+def just_made(user_id, name, competition_id, since):
+    """The league this person made a moment ago with the same answers, or None."""
+    return db.one("""SELECT l.id FROM leagues l JOIN league_competitions lc ON lc.league_id = l.id
+                     WHERE l.created_by = ? AND l.name = ? AND lc.competition_id = ? AND l.created_at >= ?
+                       AND l.status = 'setup' AND l.previous_league_id IS NULL  -- all leagues""",
+                  (user_id, name, competition_id, since))
+
+
 def add_competition(league_id, competition_id):
     """The first releases have one competition for each league, so it is always the first."""
     db.query("INSERT INTO league_competitions (league_id, competition_id, position) VALUES (?, ?, 1)",
@@ -30,6 +38,12 @@ def add_first_rules(league_id, league_rules):
     """The rules before the season. Later changes go through rules.change()."""
     db.query("INSERT INTO league_rules (league_id, applies_from, rules_json) VALUES (?, '0001-01-01', ?)",
              (league_id, json.dumps(league_rules)))
+
+
+def save_first_rules(league_id, league_rules):
+    """Before the season there is only this one row."""
+    db.query("UPDATE league_rules SET rules_json = ? WHERE league_id = ? AND applies_from = '0001-01-01'",
+             (json.dumps(league_rules), league_id))
 
 
 def rule_dates(league_id):
@@ -251,10 +265,12 @@ _WHO = """(SELECT u.display_name FROM league_members m JOIN users u ON u.id = m.
 
 
 def done_moves(league_id):
-    """Adds, claims and drops that went through, the newest first."""
+    """Adds, claims and drops that went through, the newest first. manager = who did it, even if somebody else has
+    the team by now. Moves of 2026 do not say who, so there it is who has the team."""
     return db.query(f"""
         SELECT x.id, x.kind, x.fantasy_team_id, x.resolved_at AS at, x.add_player_id, x.add_pro_team_id,
-               x.drop_player_id, x.drop_pro_team_id, f.name AS team_name, {_WHO.format("x", "x.fantasy_team_id")} AS manager,
+               x.drop_player_id, x.drop_pro_team_id, f.name AS team_name,
+               COALESCE((SELECT u.display_name FROM users u WHERE u.id = x.submitted_by), {_WHO.format("x", "x.fantasy_team_id")}) AS manager,
                COALESCE(ap.name, at.name) AS added, COALESCE(dp.name, dt.name) AS dropped
         FROM roster_moves x JOIN fantasy_teams f ON f.league_id = x.league_id AND f.id = x.fantasy_team_id
         LEFT JOIN players ap ON ap.id = x.add_player_id LEFT JOIN pro_teams at ON at.id = x.add_pro_team_id

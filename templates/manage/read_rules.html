@@ -35,8 +35,8 @@
   </section>
 </div>
 <aside class="rail">
-  <section><h2>Who sets these</h2><p class="note">{{ runs_it|join(" and ") }} run{{ "s" if runs_it|length == 1 }} this league and can change them. During the season a change starts with the next week that hasn't begun, so points from before stay as they are.</p></section>
-  <section><h2>Last change</h2>{% if last_change %}<p class="note">{{ last_change.who or "The server" }}, {{ last_change.at|when }}</p>{% if last_change.changes %}<ul class="plainlist">{% for line in last_change.changes %}<li>{{ line }}</li>{% endfor %}</ul>{% else %}<p>{{ last_change.message }}</p>{% endif %}{% else %}<p class="note">None since the season started.</p>{% endif %}</section>
+  <section><h2>Who sets these</h2><p class="note">{% if league.status == "complete" %}The season is over, so nothing changes any more. {{ runs_it|join(" and ") }} ran this league.{% else %}{{ runs_it|join(" and ") }} run{{ "s" if runs_it|length == 1 }} this league and can change them{{ " until the setup is done" if league.status == "setup" else " once the draft is over" if league.status == "drafting" }}. During the season a change starts with the next week that hasn't begun, so points from before stay as they are.{% endif %}</p></section>
+  <section><h2>Last change</h2>{% if last_change %}<p class="note">{{ last_change.who or "The server" }}, {{ last_change.at|when }}</p>{% if last_change.changes %}<ul class="plainlist">{% for line in last_change.changes %}<li>{{ line }}</li>{% endfor %}</ul>{% else %}<p>{{ last_change.message }}</p>{% endif %}{% else %}<p class="note">{{ "None since the season started." if league.status in ("active", "complete") else "The season hasn't started yet." }}</p>{% endif %}</section>
 </aside></div>
 {% endif %}
 {% endblock %}

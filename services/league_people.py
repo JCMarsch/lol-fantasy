@@ -58,9 +58,13 @@ def look_at(token, user_id, now):
         return {"does": does, "league": league, "team": team}
 
     invite = store.invite(token)
-    if invite is None or invite["expires_at"] <= now or invite["uses_left"] < 1:
+    if invite is None:
         return answer("gone")
     league = users.league(invite["league_id"])
+    if invite["expires_at"] <= now or invite["uses_left"] < 1:
+        # Somebody who taps twice has used the link up with the first tap, and is in.
+        member = users.membership(league["id"], user_id)
+        return answer("already in", league) if member and member["fantasy_team_id"] else answer("gone")
     teams = users.teams_in(league["id"])
     member = users.membership(league["id"], user_id)
 

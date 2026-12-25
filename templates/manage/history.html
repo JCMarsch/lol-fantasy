@@ -16,7 +16,7 @@
         {% call bands.move(kit(line.from_team_id), line.at|when, (("player", first.player_id) if first.player_id else ("team", first.pro_team_id)) if first else None) %}<b>{{ line.from_manager or line.from_name }}</b> traded {{ names(line.gave) }} to {{ line.to_manager or line.to_name }} for {{ names(line.got) }}{% endcall %}
       {% else %}
         {% set who = ("player", line.add_player_id) if line.add_player_id else ("team", line.add_pro_team_id) if line.add_pro_team_id else ("player", line.drop_player_id) if line.drop_player_id else ("team", line.drop_pro_team_id) %}
-        {% call bands.move(kit(line.fantasy_team_id), line.at|when, who) %}<b>{{ line.manager or line.team_name }}</b>{% if line.added %} added {{ line.added }}{% endif %}{% if line.added and line.dropped %} and{% endif %}{% if line.dropped %} dropped {{ line.dropped }}{% endif %}{% endcall %}
+        {% call bands.move(kit(line.fantasy_team_id), line.at|when, who) %}<b>{{ line.manager or line.team_name }}</b>{% if line.added %} {{ "claimed" if line.kind == "claim" else "added" }} {{ line.added }}{% endif %}{% if line.added and line.dropped %} and{% endif %}{% if line.dropped %} dropped {{ line.dropped }}{% endif %}{% endcall %}
       {% endif %}
       {% endfor %}</ul>
       {% if number > lines|length %}<div class="acts pad"><a class="btn" href="{{ url_for('manage.history', all=1) }}">Show all {{ number }}</a></div>{% endif %}

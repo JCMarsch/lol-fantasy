@@ -133,9 +133,10 @@ def read_rules():
               "runs_it": [one["display_name"] for one in people if one["role"] == "commissioner"],
               "last_change": next((line for line in _log() if line["action"] == "rules"), None)}
     if league_rules:
-        values["groups"] = rule_words.page(league_rules, max(len(g.teams), g.league["max_teams"]))
+        # Until the setup is done we count the teams that are expected, and after that those that are there.
+        values["groups"] = rule_words.page(league_rules, g.league["max_teams"] if _is("setup") else len(g.teams))
         values["example"] = rule_words.example(league_rules["scoring"])
-        values["coming"] = leagues.coming_changes(g.league["id"], today)
+        values["coming"] = [] if _is("complete") else leagues.coming_changes(g.league["id"], today)
         values["weeks"] = store.weeks(g.league["id"])
     return render_template("manage/read_rules.html", **values)
 
@@ -183,11 +184,12 @@ def index():
 
 
 def _weeks_that_wait():
-    """Weeks that are over but not final, because something is missing."""
+    """Weeks that are over but not final, because something is missing. The others close by themselves in a moment."""
     if not _is("active"):
         return []
     today = _today()
-    return [week for week in store.weeks(g.league["id"]) if not week["finalised_at"] and week["ends_on"] < today]
+    return [week for week in store.weeks(g.league["id"]) if not week["finalised_at"] and week["ends_on"] < today
+            and weeks.missing(g.league["id"], week["week_no"])]
 
 
 @bp.post("/manage/start")
@@ -330,7 +332,7 @@ def edit_rules():
         return _rules_form(new_rules, error.problems, today), 400
     if _is("setup"):
         return _done("Saved.", "rules")
-    if new_rules == old_rules or rule_words.differences(old_rules, _rules()) == {}:
+    if start is None:
         return _done("Saved. No rule has changed.", "rules")
     _tell_everyone("rules", f"The rules change on {helpers.day(start)}.", "manage.read_rules")
     return _done(f"Saved. The new rules start on {helpers.day(start)}. Points from before stay as they are.", "rules")
@@ -436,9 +438,14 @@ ROSTER_PROBLEMS = {
 }
 
 
+NO_ROSTERS_NOW = "Teams can be corrected between the draft and the end of the season"
+
+
 @bp.get("/manage/rosters", endpoint="rosters")
 @commissioner_required
 def choose_roster():
+    if not _is("active"):
+        return _refused(NO_ROSTERS_NOW, "index")
     return _show("rosters", "rosters", team=None, owned=store.owned(g.league["id"]))
 
 
@@ -448,6 +455,8 @@ def correct_roster(team_id):
     team = next((one for one in g.teams if one["id"] == team_id), None)
     if team is None or not _rules():
         abort(404)
+    if not _is("active"):                                # a player given out before the draft would block its last pick
+        return _refused(NO_ROSTERS_NOW, "index")
     if request.method == "POST":
         problem = _correct(team)
         if not problem:
@@ -466,8 +475,11 @@ def _correct(team):
     leaves, arrives = _read_item(request.form.get("out", "")), _read_item(request.form.get("in", ""))
     if not leaves and not arrives:
         return "Choose somebody to take out, somebody to put in, or both."
-    owner = {("player", row["player_id"]) if row["player_id"] else ("team", row["pro_team_id"]): row["fantasy_team_id"]
-             for row in store.owned(g.league["id"])}
+    why = request.form.get("why", "").strip()[:300]
+    if not why:
+        return ROSTER_PROBLEMS["say_why"]
+    owned = store.owned(g.league["id"])
+    owner = {_item(row): row["fantasy_team_id"] for row in owned}
     if arrives and owner.get(arrives) == team["id"]:
         return "They are in this team already."
     changes = {team["id"]: ([leaves] if leaves else [], [arrives] if arrives else [])}
@@ -476,12 +488,29 @@ def _correct(team):
         changes[other] = ([arrives], [leaves] if leaves else [])
     try:
         rosters.correct(g.league["id"], _rules(_today())["season"]["roster"], changes, g.user["id"],
-                        request.form.get("why", "")[:300], _now())
+                        f"{_what_changes(changes, owned)} {why}", _now())
     except rosters.MoveError as error:
         return ROSTER_PROBLEMS.get(str(error), "That didn't work. Nothing was changed.")
     people = [one["user_id"] for one in store.members(g.league["id"]) if one["fantasy_team_id"] in changes]
     notify.send(people, g.league["id"], "roster", "Your team was corrected. The history says why.", url_for("manage.history"))
     return None
+
+
+def _what_changes(changes, owned):
+    """For the history: "Smite Club gives up Faker and gets Chovy." for every team that changes."""
+    free = [*store.free_players(g.league["id"]), *store.free_pro_teams(g.league["id"])]
+    names = {_item(row): row["name"] for row in [*map(dict, free), *map(dict, owned)]}
+    sentences = []
+    for team in g.teams:
+        leaving, arriving = changes.get(team["id"], ([], []))
+        parts = [f"{verb} {names.get(item, 'somebody')}" for verb, items in (("gives up", leaving), ("gets", arriving)) for item in items]
+        if parts:
+            sentences.append(f"{team['name']} {' and '.join(parts)}.")
+    return " ".join(sentences)
+
+
+def _item(row):
+    return ("player", row["player_id"]) if dict(row).get("player_id") else ("team", row["pro_team_id"])
 
 
 def _read_item(text):
@@ -563,5 +592,5 @@ def next_season():
             flash("The next season is ready. Have a look at the list below.")
             return redirect(url_for("manage.index", league_id=new_id))
     page = _show("next", "next_season", competitions=leagues.offered(now[:10]), errors=problems, form=request.form,
-                 people=store.members(g.league["id"]))
+                 people=leagues.who_comes_along(g.league["id"]))
     return page, 400 if problems else 200

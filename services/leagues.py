@@ -120,16 +120,20 @@ def read_moment(day_text, time_text, time_zone, now):
         return None
     try:
         moment = datetime.fromisoformat(f"{day_text}T{time_text or '19:00'}").replace(tzinfo=ZoneInfo(time_zone))
-    except ValueError:
+        in_utc = utc_text(moment)
+    except (ValueError, OverflowError):                  # Overflow: the very first or last day a computer knows
         raise LeagueError({"draft_day": "Write the date like 2027-04-03 and the time like 19:00."}) from None
-    if utc_text(moment) <= now:
+    if in_utc <= now:
         raise LeagueError({"draft_day": "That moment has passed. Pick a later one."})
-    return utc_text(moment)
+    return in_utc
 
 
 def clean_name(text, longest, field, what):
-    """Without spaces around it, and never two in a row."""
-    name = " ".join(text.split())
+    """Without spaces around it, never two in a row, and without signs that nobody can see: with those a name
+    could look empty, or the same as another one. One of them is allowed, because it holds some emojis together."""
+    joiner = "\u200d"
+    seen = "".join(sign for sign in " ".join(text.split()) if sign.isprintable() or sign == joiner)
+    name = seen.strip(" " + joiner)
     if not 1 <= len(name) <= longest:
         raise LeagueError({field: f"{what} needs 1 to {longest} characters."})
     return name
@@ -141,6 +145,7 @@ def create(user_id, name, team_name, competition_id, teams, new_rules, draft_at,
     """A new league, run by this person. Returns its id. An empty team_name = they only run it.
 
     Everything that is wrong is found first, so that the form can show it all at once.
+    Sending the form twice gives the same league, not two.
     """
     problems = {}
 
@@ -162,11 +167,18 @@ def create(user_id, name, team_name, competition_id, teams, new_rules, draft_at,
         raise LeagueError(problems)
 
     with db.transaction():
+        already = store.just_made(user_id, name, competition["id"], _a_minute_before(now))
+        if already:
+            return already["id"]
         league_id = store.add_league(name, competition["name"], teams, users.get(user_id)["time_zone"], user_id, now)
         team_id = store.add_team(league_id, team_name) if team_name.strip() else None
         store.add_member(league_id, user_id, "commissioner", team_id, now)
         _follow(league_id, competition["id"], new_rules, draft_at, user_id, now)
     return league_id
+
+
+def _a_minute_before(now):
+    return utc_text(datetime.fromisoformat(now.replace("Z", "+00:00")) - timedelta(minutes=1))
 
 
 def _follow(league_id, competition_id, first_rules, draft_at, user_id, now):
@@ -214,7 +226,7 @@ def make_weeks(league_id, now):
     Returns how many weeks the league has."""
     with db.transaction():
         weeks.refresh(league_id, now)
-        if users.league(league_id)["status"] == "setup":
+        if users.league(league_id)["status"] in ("setup", "drafting"):
             drop_begun_weeks(league_id, now)
         mark_playoffs(league_id)
         return len(store.weeks(league_id))
@@ -231,6 +243,17 @@ def drop_begun_weeks(league_id, now):
         store.drop_week(league_id, week["week_no"])
     for number, week in enumerate(all_weeks[len(begun):], 1):
         store.renumber_week(league_id, week["week_no"], number)
+    _move_deadline(league_id, len(begun))
+
+
+def _move_deadline(league_id, dropped):
+    """The last week for trades is kept as a number. When week 3 becomes week 1, it has to follow."""
+    if not store.rule_dates(league_id):
+        return
+    league_rules = rules.for_day(league_id, "9999-12-31")
+    if league_rules["trades"]["deadline_week"]:
+        league_rules["trades"]["deadline_week"] = max(1, league_rules["trades"]["deadline_week"] - dropped)
+        store.save_first_rules(league_id, league_rules)
 
 
 def playoff_rounds(places):
@@ -297,7 +320,9 @@ def _check_managers(league_id, teams):
 
 
 def _check_weeks(league_id, now):
-    to_come = [week for week in store.weeks(league_id) if not week["first_start"] or week["first_start"] > now]
+    today = match_date(now, "UTC")
+    to_come = [week for week in store.weeks(league_id)
+               if week["ends_on"] >= today and (not week["first_start"] or week["first_start"] > now)]
     if not to_come:
         return _line("Weeks", "There are no weeks to play yet. They come from the fixture list, or you can type them.", "todo", "weeks")
     first = to_come[0]
@@ -332,7 +357,7 @@ def _check_rules(league_id, league_rules, teams):
 
 def save_settings(league_id, user_id, name, teams, new_rules, today, now):
     """The settings form. Before the draft everything can change, afterwards only what the draft has not used.
-    teams = None once the draft is set up. Returns the first day the new rules apply."""
+    teams = None once the draft is set up. Returns the first day the new rules apply, or None if no rule is new."""
     with db.transaction():
         league = users.league(league_id)
         store.set_name(league_id, clean_name(name, LONGEST_NAME, "name", "The league's name"))
@@ -346,6 +371,8 @@ def save_settings(league_id, user_id, name, teams, new_rules, today, now):
             if competition:
                 _check_players(competition["id"], new_rules["season"]["roster"], teams)
             store.set_max_teams(league_id, teams)
+        elif league["status"] == "active" and rules.check(new_rules) == rules.for_day(league_id, "9999-12-31"):
+            return None                                  # only the name: that works in the last week too
         start = rules.change(league_id, user_id, new_rules, today, now)
         mark_playoffs(league_id)
         return start
@@ -355,12 +382,15 @@ def start_season(league_id, user_id):
     """The commissioner is done with the setup: from here on the draft can start.
 
     No new teams and no other rules from now on. The weeks that have begun meanwhile are left out.
-    Sending the form twice does no harm. Returns the id of the draft.
+    Sending the form twice does no harm, and it is right to call this again just before the first pick: more
+    weeks can have begun since. Returns the id of the draft.
     """
     now = utc_text(clock.now_utc())
     with db.transaction():
         status = users.league(league_id)["status"]
         if status == "drafting":
+            drop_begun_weeks(league_id, now)
+            mark_playoffs(league_id)
             return draft.open_lobby(league_id, user_id)
         if status != "setup":
             raise LeagueError({"league": "The season has already started."})
@@ -424,12 +454,21 @@ def close(league_id, user_id, champion_team_id, now):
         if champion_team_id is not None and champion_team_id not in teams:
             raise LeagueError({"champion": "Choose a team from this league."})
         store.cancel_what_is_open(league_id, now)
+        store.end_invites(league_id, None)               # a link to start a team is not a link to look around
         won = f" {teams[champion_team_id]} won it." if champion_team_id else ""
         store.add_log(league_id, user_id, "league_closed", f"The season is over.{won}", now)
         store.finish(league_id, champion_team_id, now)
 
 
 # ── The next season ──────────────────────────────────────────────────────────
+
+def who_comes_along(league_id):
+    """Everybody who was in the league while it was played. Somebody who was let in later, only to look at the
+    finished season, does not end up in the next one."""
+    closed_at = users.league(league_id)["completed_at"]
+    return [member for member in store.members(league_id)
+            if member["fantasy_team_id"] or member["role"] == "commissioner" or member["joined_at"] < closed_at]
+
 
 def next_season(league_id, user_id, competition_id, draft_at, now):
     """A new league with the same people, names, crests and rules. Returns its id.
@@ -449,7 +488,7 @@ def next_season(league_id, user_id, competition_id, draft_at, now):
         new_id = store.add_league(old["name"], competition["name"], max(old["max_teams"], len(teams), 2), old["time_zone"],
                                   user_id, now, previous_league_id=league_id)
         new_team = {team["id"]: store.add_team(new_id, team["name"]) for team in teams}
-        for member in store.members(league_id):
+        for member in who_comes_along(league_id):
             store.add_member(new_id, member["user_id"], member["role"], new_team.get(member["fantasy_team_id"]), now)
         _follow(new_id, competition["id"], carried_rules(league_id), draft_at, user_id, now)
         return new_id
@@ -511,6 +550,8 @@ def coming_changes(league_id, today):
     for start in sorted(store.rule_dates(league_id)):
         if start > today:
             after = rules.for_day(league_id, start)
-            found.append((start, rule_words.changes(rule_words.differences(before, after))))
+            lines = rule_words.changes(rule_words.differences(before, after))
+            if lines:                                    # none if a change was taken back before it started
+                found.append((start, lines))
             before = after
     return found

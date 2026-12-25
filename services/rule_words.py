@@ -4,6 +4,8 @@ services/rules.py says which settings there are and what is allowed. This file o
 new setting needs a line in both. A test checks that none is missing here.
 """
 
+import re
+
 from services import rules
 
 # ── The form ─────────────────────────────────────────────────────────────────
@@ -325,5 +327,7 @@ def _list(words):
 
 def sentence(problem):
     """"must be a whole number" -> "Must be a whole number.", for the line under a field."""
-    text = _capital(problem.replace("choose one of", "choose one of these:").replace("[", "").replace("]", "").replace("'", ""))
+    if problem.startswith("choose one of"):              # rules.py writes its list as the code has it: ['h2h', 'points']
+        problem = re.sub(r"[\[\]']", "", problem.replace("choose one of", "choose one of these:"))
+    text = _capital(problem)
     return text if text.endswith(".") else text + "."
