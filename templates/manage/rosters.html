@@ -1,0 +1,33 @@
+{% extends "manage/_frame.html" %}
+{% block title %}Correct a team{% endblock %}
+{% block section_body %}
+{% if not team %}
+<section class="panel flush"><div class="phd"><h2>Correct a team</h2><p>For a mistake in the draft, or a move that went wrong. Everyone can read in the history what you did and why.</p></div>
+  {% if g.teams %}<ul class="mgr">{% for one in g.teams %}{% set worn = kit(one.id) %}
+    <li class="kit-{{ worn[0] }}">{{ crest(worn, 30) }}<span class="t"><b>{{ one.name }}</b><small>{{ owned|selectattr("fantasy_team_id", "equalto", one.id)|map(attribute="name")|join(", ") or "Nobody in it yet" }}</small></span>
+      <a class="btn" href="{{ url_for('manage.correct_roster', team_id=one.id) }}" aria-label="Correct {{ one.name }}">Correct</a></li>{% endfor %}</ul>
+  {% else %}{{ ui.empty("No teams yet") }}{% endif %}
+</section>
+{% else %}
+{% set mine = owned|selectattr("fantasy_team_id", "equalto", team.id)|list %}
+{% macro value(row) %}{{ "player:" ~ row.player_id if row.player_id else "team:" ~ row.pro_team_id }}{% endmacro %}
+<section class="panel"><h2>{{ team.name }}</h2>
+  <p class="note">Before the first match of the season has begun, a correction counts from the start. After that it counts from {{ counts_from|day }}. Points from before never change.</p>
+  <form method="post">{{ ui.csrf() }}
+    <fieldset class="choice"><legend>Who goes?</legend>
+      <label><input type="radio" name="out" value=""{% if not form.out %} checked{% endif %}><span><b>Nobody</b></span></label>
+      {% for slot in slots %}{% for row in mine if row.slot == slot.slot %}<label><input type="radio" name="out" value="{{ value(row) }}"{% if form.out == value(row) %} checked{% endif %}><span><b>{{ row.name }}</b><small>{{ row.slot|role_name }}</small></span></label>{% endfor %}{% endfor %}
+    </fieldset>
+    {% macro option(row, words) %}<option value="{{ value(row) }}"{% if form["in"] == value(row) %} selected{% endif %}>{{ words }}</option>{% endmacro %}
+    <label class="field"><b>Who comes?</b>
+      <select name="in"><option value="">Nobody</option>
+        <optgroup label="Free players">{% for row in free_players %}{{ option(row, row.name ~ ", " ~ row.role|role_name ~ ", " ~ row.pro_team) }}{% endfor %}</optgroup>
+        <optgroup label="Free pro teams">{% for row in free_teams %}{{ option(row, row.name) }}{% endfor %}</optgroup>
+        {% for one in g.teams if one.id != team.id %}<optgroup label="{{ one.name }}">{% for row in owned if row.fantasy_team_id == one.id %}{{ option(row, row.name ~ ", " ~ row.role|role_name) }}{% endfor %}</optgroup>{% endfor %}
+      </select><small>If they come from another team, that team gets the one who goes.</small></label>
+    {{ ui.field("Why?", "why", form.why, help="Everyone can read this.", maxlength=300, required=true) }}
+    <div class="acts"><button class="btn main">Correct the team</button><a class="btn plain" href="{{ url_for('manage.rosters') }}">Cancel</a></div>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,38 @@
+{% extends "manage/_frame.html" %}
+{% block title %}Invites{% endblock %}
+{% macro link(invite, says) %}
+<div class="linkrow"><output id="link-{{ invite.fantasy_team_id or 'new' }}">{{ url_for("leagues.join", token=invite.token, _external=True) }}</output>
+  <button type="button" class="btn main js-only" data-copy="link-{{ invite.fantasy_team_id or 'new' }}">{{ icon("copy", 20) }}Copy link</button></div>
+<p class="note">{{ says }} It works until {{ invite.expires_at|when }}.</p>
+{% endmacro %}
+{% macro new_link(team_id, words, look="btn") %}
+<form method="post" action="{{ url_for('manage.new_invite') }}">{{ ui.csrf() }}{% if team_id %}<input type="hidden" name="team_id" value="{{ team_id }}">{% endif %}<button class="{{ look }}">{{ words }}</button></form>
+{% endmacro %}
+
+{% block section_body %}
+{% set status = league.status %}
+{% if status in ("setup", "complete") %}
+<section class="panel"><h2>{{ "Invite the others" if status == "setup" else "Let somebody in to look" }}</h2>
+  {% if status == "setup" and not places %}<p>Every place is taken. To let more people in, raise the number of managers in the <a href="{{ url_for('manage.rules') }}">rules</a>.</p>
+  {% elif links[None] %}{{ link(links[None], "Send this link to the others. Each names their own team." if status == "setup" else "They can read everything, but they have no team.") }}
+  <div class="acts">{{ new_link(None, "Make a new link", "btn plain") }}</div><p class="note">The old link stops working then.</p>
+  {% else %}<p class="note">{{ "One link for everybody. They sign in, name their team, and they're in." if status == "setup" else "They can read everything, but they have no team." }}</p>
+  <div class="acts">{{ new_link(None, "Make a link", "btn main") }}</div>{% endif %}
+  {% if status == "setup" %}
+  <ul class="places">
+    {% for team in g.teams %}<li>{{ crest(kit(team.id), 28) }}<span><b>{{ team.name }}</b>{% if managed[team.id] %}, {{ managed[team.id] }}{% endif %}</span></li>{% endfor %}
+    {% if places %}<li><span class="hole" aria-hidden="true"></span><span>Waiting for {{ places|length }} more</span></li>{% endif %}
+  </ul>{% endif %}
+</section>
+{% else %}
+<section class="panel"><h2>New teams can't join any more</h2><p>{{ "The setup is done. Open it again on the Overview if somebody is missing." if status == "drafting" else "The season has started." }} You can still hand over a team that nobody manages.</p></section>
+{% endif %}
+{% set alone = g.teams|rejectattr("id", "in", managed)|list %}
+{% if alone %}
+<section class="panel"><h2>Teams without a manager</h2><p class="note">Each has its own link, for one person. They take over the team as it is.</p>
+  {% for team in alone %}<div class="handover"><h3>{{ crest(kit(team.id), 28) }}{{ team.name }}</h3>
+    {% if links[team.id] %}{{ link(links[team.id], "For one person.") }}{% else %}{{ new_link(team.id, "Make a link") }}{% endif %}</div>{% endfor %}
+</section>
+{% endif %}
+<p class="note outside">Everybody needs an account before they can use a link.</p>
+{% endblock %}

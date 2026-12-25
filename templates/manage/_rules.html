@@ -1,0 +1,80 @@
+{# The questions about the rules, for making a league and for changing one. In a template:
+     {% import "manage/_rules.html" as rule_form with context %}   {{ rule_form.questions(["season.format"]) }}
+   The page brings: rules, errors {setting: sentence}, words (services/rule_words.py), show_if (rules.SHOW_IF), and if it
+   likes fixed (settings that can't change any more), weeks (for the trade deadline) and last_season (is there one?). #}
+{% import "_shared/forms.html" as forms with context %}
+{% import "_shared/ui.html" as ui with context %}
+
+{% macro questions(names, fixed=()) %}{% for name in names %}{{ question(name, name in fixed or name.split(".")[0] in fixed) }}{% endfor %}{% endmacro %}
+
+{# leagues.js hides a question that does nothing at the moment: data-if says which other one it depends on. #}
+{% macro question(name, is_fixed=False) %}
+{% set depends = show_if.get(name) %}
+<div data-rule="{{ name }}"{% if depends %} data-if="{{ depends[0] }}" data-is="{{ depends[1]|join(' ') }}"{% endif %}>
+  {% if name == "scoring" %}{{ points() }}
+  {% else %}
+    {% set group, key = name.split(".") %}
+    {% if is_fixed %}<p class="fixed-row"><b>{{ words.QUESTIONS[name][0] }}</b><span>{{ words.value_words(name, rules[group][key]) }}</span></p>
+    {% else %}{{ _field(name, rules[group][key]) }}{% endif %}
+  {% endif %}
+</div>
+{% endmacro %}
+
+{% macro _field(name, value) %}
+{% set asked, help = words.QUESTIONS[name] %}
+{% set error = errors.get(name, "") %}
+{% if name == "season.roster" %}{{ _roster(asked, value, error) }}
+{% elif name == "draft.first_pick" %}{{ forms.select(name, asked, words.first_picks(last_season), value, help, error) }}
+{% elif name == "draft.pick_seconds" %}{{ forms.select(name, asked, words.pick_times(value), value, help, error) }}
+{% elif name in words.CHOICES %}{{ forms.choice(name, asked, words.CHOICES[name], value, help, error) }}
+{% elif name == "playoffs.teams" %}{{ forms.select(name, asked, [(0, "None")] + words.up_to(8), value, help, error) }}
+{% elif name == "trades.deadline_week" %}{{ forms.select(name, asked, words.deadlines(weeks, value), value, help, error) }}
+{% elif value is boolean %}<input type="hidden" name="switches" value="{{ name }}">{{ forms.toggle(name, asked, value, help) }}
+{% else %}{{ _number(name, asked, help, value, error) }}
+{% endif %}
+{% endmacro %}
+
+{% macro _number(name, asked, help, value, error) %}
+{% set low, high = words.limits(name) %}
+{{ forms.stepper(name, asked, words.plain_number(value), low, high, 0.5 if name.startswith("scoring.") else 1, help, error) }}
+{% endmacro %}
+
+{% macro _roster(asked, value, error) %}
+{% set now = words.shape_name(value) %}
+<fieldset class="choice"><legend>{{ asked }}</legend>
+  {% if not now %}<label><input type="radio" name="season.roster" value="as it is" checked><span><b>As it is now</b><small>{{ words.roster_words(value) }}</small></span></label>{% endif %}
+  {% for shape in words.SHAPE_NAMES %}{% set called, meaning = words.shape_words(shape) %}
+  <label><input type="radio" name="season.roster" value="{{ shape }}"{% if shape == now %} checked{% endif %}><span><b>{{ called }}</b><small>{{ meaning }} <span data-spare></span></small></span></label>
+  {% endfor %}
+  {% if error %}<p class="ferr">{{ error }}</p>{% endif %}
+</fieldset>
+{% endmacro %}
+
+{% macro points() %}
+<div class="split">
+  <div><h3>Each game a player plays</h3>{% for key in words.PLAYER_POINTS %}{{ _field("scoring." ~ key, rules.scoring[key]) }}{% endfor %}</div>
+  <div><h3>Each game your pro team plays</h3>{% for key in words.TEAM_POINTS %}{{ _field("scoring." ~ key, rules.scoring[key]) }}{% endfor %}</div>
+</div>
+{% endmacro %}
+
+{# The date and the time of the draft, side by side. #}
+{% macro when_to_draft(day, time, error="") %}
+<fieldset class="frow"><legend class="sr">When is the draft?</legend>
+  <span><b>Date and time</b><small>In your time, {{ g.user.time_zone }}. Leave it empty to decide later.</small></span>
+  <span class="dt"><input type="date" name="draft_day" value="{{ day }}" aria-label="Date of the draft"{% if error %} aria-invalid="true" aria-describedby="err-draft_day"{% endif %}><input type="time" name="draft_time" value="{{ time or '19:00' }}" aria-label="Time of the draft"></span>
+  {% if error %}<p class="ferr" id="err-draft_day">{{ error }}</p>{% endif %}
+</fieldset>
+{% endmacro %}
+
+{# The competitions to choose from. The buttons for the regions appear with JavaScript only. #}
+{% macro competitions_list(competitions, chosen, error="") %}
+{% if not competitions %}<div class="panel">{{ ui.empty("No competition is open at the moment", "The next one appears here as soon as it is known.") }}</div>{% else %}
+<fieldset class="panel flush comps"><legend class="sr">Competition</legend>
+  {% if error %}<p class="ferr">{{ error }}</p>{% endif %}
+  {% for one in competitions %}
+  <label data-region="{{ one.region }}"><input type="radio" name="competition_id" value="{{ one.id }}" required{% if one.id|string == chosen|string or (loop.first and not chosen) %} checked{% endif %}>
+    <span><b>{{ one.name }}</b><small>{{ one.dates }}{% if one.weeks %}. {{ one.weeks }} week{{ "s" if one.weeks != 1 }} to play{% endif %}</small></span>
+    <em>{% if one.teams %}{{ one.teams }} teams{% endif %}</em></label>
+  {% endfor %}
+</fieldset>{% endif %}
+{% endmacro %}

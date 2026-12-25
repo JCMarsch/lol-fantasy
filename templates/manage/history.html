@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% import "_shared/bands.html" as bands with context %}
+{% set tab = "league" %}
+{% set page = "history" %}
+{% block title %}History{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/leagues.css') }}">{% endblock %}
+{% macro names(rows) %}{% for row in rows %}{{ row.name }}{{ " and " if loop.revindex == 2 else ", " if not loop.last }}{% else %}nobody{% endfor %}{% endmacro %}
+{% block content %}
+{{ ui.strip("History", "Everything that has happened in this league." if not number else number ~ (" moves since the draft." if number != 1 else " move since the draft."), champion=champion) }}
+<div class="wrap cols"><div>
+  <section class="panel flush"><div class="phd"><h2>Moves</h2></div>
+    {% if lines %}<ul class="moves">
+      {% for line in lines %}
+      {% if line.kind == "trade" %}
+        {% set first = line.got[0] if line.got else line.gave[0] if line.gave else None %}
+        {% call bands.move(kit(line.from_team_id), line.at|when, (("player", first.player_id) if first.player_id else ("team", first.pro_team_id)) if first else None) %}<b>{{ line.from_manager or line.from_name }}</b> traded {{ names(line.gave) }} to {{ line.to_manager or line.to_name }} for {{ names(line.got) }}{% endcall %}
+      {% else %}
+        {% set who = ("player", line.add_player_id) if line.add_player_id else ("team", line.add_pro_team_id) if line.add_pro_team_id else ("player", line.drop_player_id) if line.drop_player_id else ("team", line.drop_pro_team_id) %}
+        {% call bands.move(kit(line.fantasy_team_id), line.at|when, who) %}<b>{{ line.manager or line.team_name }}</b>{% if line.added %} {{ "claimed" if line.kind == "claim" else "added" }} {{ line.added }}{% endif %}{% if line.added and line.dropped %} and{% endif %}{% if line.dropped %} dropped {{ line.dropped }}{% endif %}{% endcall %}
+      {% endif %}
+      {% endfor %}</ul>
+      {% if number > lines|length %}<div class="acts pad"><a class="btn" href="{{ url_for('manage.history', all=1) }}">Show all {{ number }}</a></div>{% endif %}
+    {% else %}{{ ui.empty("No moves yet", "Every add, drop and trade is listed here once the draft is over.") }}{% endif %}
+  </section>
+  <section class="panel"><h2>Rules and draft</h2>
+    {% if log or drafted %}<ul class="loglist">
+      {% for line in log %}<li><b>{{ line.who or "The server" }}</b> <time>{{ line.at|when }}</time>
+        {% if line.changes %}<p>{{ line.changes|join(". ") }}{% if line.start %}, from {{ line.start|day }}{% endif %}.</p>{% else %}<p>{{ line.message }}</p>{% endif %}</li>{% endfor %}
+      {% if drafted %}<li><b>Draft</b> <time>{{ drafted_at|when }}</time><p>{{ drafted.teams }} teams, {{ drafted.picks }} picks.</p></li>{% endif %}
+    </ul>{% else %}<p class="note">Rule changes and what the admins do is written down here.</p>{% endif %}
+  </section>
+</div>
+<aside class="rail">
+  <section><h2>Champions</h2>
+    {% if champions %}<ul class="champs">{% for one in champions %}<li><b>{{ one.team_name }}</b><small>{% if one.manager %}{{ one.manager }}, {% endif %}{{ one.season_label }}</small></li>{% endfor %}</ul>
+    {% else %}<p class="note">None yet. The first winner's name goes here and stays here, season after season.</p>{% endif %}</section>
+  {% if last_season or next_season %}<section><h2>Other seasons</h2>
+    {% for one in (next_season, last_season) if one %}<p><a href="{{ url_for('manage.history', league_id=one.id) }}">{{ one.season_label }}</a></p>{% endfor %}</section>{% endif %}
+</aside></div>
+{% endblock %}

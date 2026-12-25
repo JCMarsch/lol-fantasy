@@ -1,0 +1,37 @@
+{% extends "manage/_frame.html" %}
+{% block section_body %}
+{% set status = league.status %}
+{% if status == "setup" %}
+<section class="panel"><h2>Before the draft</h2>
+  <ul class="checks">
+    {% for line in checks %}
+    <li class="{{ line.state }}">{{ icon({"ok": "check", "todo": "warn", "note": "info"}[line.state], 20) }}
+      <a href="{{ url_for('manage.' ~ line.page) }}"><b>{{ line.title }}{% if line.state == "todo" %}<span class="sr">, still to do</span>{% endif %}</b><small>{{ line.say }}</small></a></li>
+    {% endfor %}
+  </ul>
+  <form class="acts" method="post" action="{{ url_for('manage.start') }}">{{ ui.csrf() }}
+    <button class="btn main"{% if not ready %} disabled{% endif %}>The setup is done</button></form>
+  <p class="note">{% if ready %}After this no more teams can join and the rules are fixed until the draft is over. You start the draft itself in the draft room.{% else %}The draft has to wait for the points marked above.{% endif %}</p>
+</section>
+{% elif status == "drafting" %}
+<section class="panel"><h2>The draft comes next</h2>
+  <p>The teams and the rules are set. You start the draft in the draft room.</p>
+  <div class="acts">
+    {% if page_url("draft.room") %}<a class="btn main" href="{{ page_url('draft.room') }}">Go to the draft room</a>{% endif %}
+    <form method="post" action="{{ url_for('manage.back_to_setup') }}">{{ ui.csrf() }}<button class="btn plain">Open the setup again</button></form>
+  </div>
+</section>
+{% elif status == "complete" %}
+<section class="panel"><h2>This season is over</h2>
+  {% if next_one %}<p>The next one is {{ next_one.season_label }}.</p>
+  {% else %}<p>Nothing in it can change any more. When you're ready, start the next one. You only choose the competition and the draft date.</p>
+  <div class="acts"><a class="btn main" href="{{ url_for('manage.next_season') }}">Start next season</a></div>{% endif %}
+</section>
+{% elif waiting %}
+<section class="panel"><h2>{{ waiting[0].label }} is waiting for you</h2>
+  <p>It is over, but something is missing. It closes by itself when the last results arrive, or you can close it now.</p>
+  <div class="acts"><a class="btn main" href="{{ url_for('manage.weeks') }}">See what is missing</a></div>
+</section>
+{% endif %}
+<section class="panel flush wide-only"><div class="phd"><h2>Managers</h2></div>{% include "manage/_people.html" %}</section>
+{% endblock %}

@@ -1,0 +1,42 @@
+{% extends "manage/_frame.html" %}
+{% block title %}Teams{% endblock %}
+{% block section_body %}
+{% set done = league.status == "complete" %}
+<section class="panel"><h2>Teams</h2>
+  <p class="note">Whose team is whose{{ "" if done else ", and what they are called" }}. A team keeps its crest, its players and its points when it gets a new manager.</p>
+  {% if errors.teams %}<p class="ferr">{{ errors.teams }}</p>{% endif %}
+  {% if not g.teams %}{{ ui.empty("No teams yet", "Everybody who joins with your link names their own team. You can also add one here.") }}{% else %}
+  <form method="post">{{ ui.csrf() }}
+    <ul class="teamrows">
+      {% for team in g.teams %}{% set worn = kit(team.id) %}{% set name = "name-" ~ team.id %}{% set manager = "manager-" ~ team.id %}
+      {% set owner = people|selectattr("fantasy_team_id", "equalto", team.id)|map(attribute="user_id")|first %}
+      <li>{{ crest(worn, 34) }}
+        {% if done %}<b>{{ team.name }}</b>{% else %}<input name="{{ name }}" value="{{ form.get(name, team.name) }}" maxlength="{{ [longest, team.name|length]|max }}" aria-label="Name of {{ team.name }}" required{% if errors[name] %} aria-invalid="true" aria-describedby="err-{{ name }}"{% endif %}>{% endif %}
+        <select name="{{ manager }}" aria-label="Who manages {{ team.name }}">
+          <option value="">Nobody</option>
+          {% for person in people|sort(attribute="display_name", case_sensitive=false) %}<option value="{{ person.user_id }}"{% if form.get(manager, owner or "")|string == person.user_id|string %} selected{% endif %}>{{ person.display_name }}</option>{% endfor %}
+        </select>
+        {% if errors[name] %}<p class="ferr" id="err-{{ name }}">{{ errors[name] }}</p>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    <div class="acts"><button class="btn main">Save</button></div>
+  </form>{% endif %}
+</section>
+{% if league.status == "setup" %}
+<section class="panel"><h2>Add a team</h2>
+  <p class="note">For somebody who can't join by themselves. {{ g.teams|length }} of {{ league.max_teams }} places are taken.</p>
+  <form method="post" action="{{ url_for('manage.add_team') }}">{{ ui.csrf() }}
+    {{ ui.field("Team name", "team_name", maxlength=longest, required=true, autocomplete="off") }}
+    <div class="acts"><button class="btn">Add it</button></div></form>
+</section>
+{% if g.teams %}
+<section class="panel">
+  {% call forms.more("Remove a team", "Before the draft only") %}
+  <ul class="rows">{% for team in g.teams %}<li><span class="who"><span class="t"><b class="name">{{ team.name }}</b></span></span>
+    <form method="post" action="{{ url_for('manage.delete_team', team_id=team.id) }}">{{ ui.csrf() }}<button class="btn danger" aria-label="Remove {{ team.name }}">Remove</button></form></li>{% endfor %}</ul>
+  <p class="note">Its manager stays in the league, without a team.</p>
+  {% endcall %}
+</section>{% endif %}
+{% endif %}
+{% endblock %}
