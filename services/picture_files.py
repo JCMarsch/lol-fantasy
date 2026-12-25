@@ -5,6 +5,7 @@ The zip has the folders champions/, players/ and teams/ in it, or only some of t
     players/chovy.webp       the player's name. Capital letters, spaces and signs make no difference.
     players/smash-dk.webp    with his pro team's short name if two players on the site have the same name
     teams/gen.png            the pro team's short name
+    teams/gen-badge.png      its badge without the name, in dark colours. A player's card is pale, so it needs this one
     champions/Jhin.jpg       Riot's name for the champion, and Jhin-small.webp for a smaller copy
 
 Nothing in a zip file is trusted. The name of a file inside it can be "../../app.py", it can say that it is a
@@ -98,7 +99,11 @@ def _known_names():
             players[f"{name}-{team}"] = None
         else:
             players[name] = None
-    return {"players": players, "teams": {file_name_of(team["short_name"]): None for team in pro.teams()}}
+    teams = {}
+    for team in pro.teams():
+        name = file_name_of(team["short_name"])
+        teams[name] = teams[f"{name}-badge"] = None              # the logo, and the badge alone for the pale cards
+    return {"players": players, "teams": teams}
 
 
 def _read(archive, entry):

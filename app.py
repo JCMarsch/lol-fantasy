@@ -127,7 +127,7 @@ def add_security_headers(response):
     response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
     if request.is_secure:
         response.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
-    if request.endpoint not in ("static", "auth.art_file"):
+    if request.endpoint not in ("static", "auth.art_file", "auth.mood_css"):
         # The browser keeps no copy of a page, so after signing out the Back button shows nothing.
         response.headers["Cache-Control"] = "no-store"
     return response

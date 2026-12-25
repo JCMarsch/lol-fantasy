@@ -5,7 +5,8 @@
 
 About 170 pictures and 40 MB. Run it again when Riot brings out a new champion.
 If Pillow is installed (pip install pillow) it also makes a small copy of each for the lists, which makes
-pages much lighter on a phone. Rifty itself does not need Pillow.
+pages much lighter on a phone, and it works out the colours for the page of a player who plays a champion that
+Rifty does not know yet. Rifty itself does not need Pillow.
 """
 
 import argparse
@@ -22,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from dotenv import load_dotenv  # noqa: E402
 
 import pictures  # noqa: E402
+from scripts import champion_moods  # noqa: E402
 
 try:
     from PIL import Image
@@ -92,7 +94,11 @@ def main():
     fetched, failed = fetch(wanted, os.path.join(pictures.art_folder(), "champions"), again=bool(names))
     print(f"{fetched} fetched, {len(failed)} did not work.")
     if not Image:
-        print("Pillow is not installed, so there are no small copies. Pages work, but load more.")
+        print("Pillow is not installed, so there are no small copies and no colours for new champions. Pages work, but load more.")
+    else:
+        new = champion_moods.add_new(pictures.art_folder())
+        if new:
+            print(f"New colours for {', '.join(new)}.")
     raise SystemExit(1 if failed else 0)
 
 

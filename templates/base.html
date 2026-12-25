@@ -8,22 +8,34 @@
      {% block title %}Table{% endblock %}
      {% block content %}...{% endblock %}
 
+   A page that is a painting, with its champion's colours, has one more line, and card.css and scene.css come with it:
+     {% set painted = card_look(("player", 7)) %}
+
    Own files go into the blocks styles and scripts. The security rules allow no <style>, no style="..." and
    no script inside a page. Hand data to a script like this:
      <script type="application/json" id="data">{{ data|tojson }}</script>
 #}
 {% import "_shared/ui.html" as ui with context %}
+{% import "_shared/cards.html" as card_macros with context %}
 {% set league = g.get("league") %}
+{% set painted = painted|default(none) %}
+{% set mood_here = mood(painted.mood) if painted else none %}
 <!doctype html>
 <html lang="en-GB">
 <head>
-{{ ui.head() }}
+{{ ui.head(mood_here.sunk) if painted else ui.head() }}
 <title>{% block title %}{% endblock %} | {{ league.name if league else "Rifty" }}</title>
 <meta name="csrf-token" content="{{ csrf_token() }}">
+{% if painted %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/card.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/scene.css') }}">
+<link rel="stylesheet" href="{{ url_for('auth.mood_css', champion=painted.mood) }}">
+{% endif %}
 {% block styles %}{% endblock %}
 </head>
 {% set bar = tabs() if league else [] %}
-<body class="kit-{{ my_kit()[0] }}{{ ' has-nav' if bar }} {% block body_class %}{% endblock %}">
+<body class="kit-{{ my_kit()[0] }}{{ ' has-nav' if bar }} {% block body_class %}{% endblock %}{% if painted %} wears{{ ' day' if mood_here.day }}{% endif %}">
+{% if painted %}<div id="paint">{% block painting %}{{ card_macros.painting(painted) }}{% endblock %}</div>{% endif %}
 <a class="skip" href="#main">Skip to content</a>
 
 {% block header %}
@@ -84,6 +96,7 @@
 
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="{{ url_for('static', filename='js/base.js') }}"></script>
+{% if painted %}<script src="{{ url_for('static', filename='js/card.js') }}"></script>{% endif %}
 {% block scripts %}{% endblock %}
 </body>
 </html>

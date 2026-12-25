@@ -1,0 +1,62 @@
+{# The player card and the painting. In a template: {% import "_shared/cards.html" as cards with context %}
+   CSS: static/css/card.css, and static/css/scene.css for a page that is a painting.
+
+   They all take a look, from card_look(("player", 7)) or card_look(("team", 3), lead=("player", 7)). cards.py says
+   what is in it. static/js/card.js draws the same things in the browser. If you change the markup in one, change it
+   in the other: tests/test_cards.py compares them.
+
+   No picture is ever read out, so the name has to stand beside it. On a card it does. #}
+
+{# The window: a champion's painting, and the player in front of it. A pro team is its badge. Without a photo the
+   champion has the window. Without any picture there are two letters on the colour of his pro team. #}
+{% macro window(look) -%}
+{% if look.kind == "team" -%}
+<span class="win club on-{{ look.logo_on }}" aria-hidden="true">{% if look.logo %}<img class="emblem" src="{{ look.logo }}" alt="" loading="lazy">{% else %}<b class="code">{{ look.code }}</b>{% endif %}</span>
+{%- elif not look.painting and not look.photo -%}
+<span class="win bare" data-vars="{{ look.team_vars }}" aria-hidden="true"><b class="code">{{ look.initials }}</b></span>
+{%- else -%}
+<span class="win{{ ' solo' if not look.photo }}" data-vars="{{ look.team_vars }};{{ look.face_vars }};{{ look.head_vars }}" aria-hidden="true">
+  {%- if look.painting_small %}<span class="ch"><img src="{{ look.painting_small }}" alt="" loading="lazy"></span>{% endif %}
+  {%- if look.photo %}<span class="pl"{% if look.photo_cut %} data-cut{% endif %}><img src="{{ look.photo }}" alt="" loading="lazy"></span>{% endif %}
+  {%- if look.stand_in and not look.photo %}<i>{{ look.code }}</i>{% endif -%}
+</span>
+{%- endif %}
+{%- endmacro %}
+
+{# The card at its smallest, for a row in a list: only the window, in its metal edge.
+   width: in pixels, 66 if you say nothing. head=True: a square with his head, where there is no room for more. #}
+{% macro mini(look, width=None, head=False) -%}
+<span class="mini{{ ' head' if head }}"{% if width %} data-vars="--s:{{ width }}px"{% endif %} aria-hidden="true">{{ window(look) }}</span>
+{%- endmacro %}
+
+{# The card. It belongs inside something with the class card-slot, for example <li class="card-slot"><a href="...">.
+     number    the one large figure, as text: 119.1        say   what a screen reader adds to it: " projected"
+     bars      his last games, from form_bars()            role  the bold line: Mid
+     note      the line under it. {% set note %}<span>Wed v KT</span><span>Sat v HLE</span>{% endset %} makes two lines
+     in_form   True if form_of() says "up": a foil edge, and the words In form
+     thin      True for six cards in a row #}
+{% macro card(look, number="", say="", bars="", role="", note="", in_form=False, thin=False) -%}
+<span class="card{{ ' thin' if thin }}{{ ' is-up' if in_form }}" data-vars="{{ look.name_vars }}">{{ window(look) }}
+  {%- if in_form %}<b class="in-form">In form</b>{% endif -%}
+  <span class="card-cap"><b class="card-name">{{ look.name }}</b>
+    {%- if number %}<span class="card-line"><strong class="card-num">{{ number }}<span class="sr">{{ say }}</span></strong>{{ bars }}</span>{% endif %}
+    {%- if role %}<b class="card-role">{{ role }}</b>{% endif %}
+    {%- if note %}<small class="card-note">{{ note }}</small>{% endif -%}
+  </span></span>
+{%- endmacro %}
+
+{# Who a row of a list is about: the small card, the name, and a line under it. For <ul class="rows">, like ui.who(). #}
+{% macro who(look, say="", href=None) -%}
+<{{ "a" if href else "span" }} class="who"{% if href %} href="{{ href }}"{% endif %}>{{ mini(look) }}<span class="t"><b class="name">{{ look.name }}</b>{% if say %}<small>{{ say }}</small>{% endif %}</span></{{ "a" if href else "span" }}>
+{%- endmacro %}
+
+{# The painting a whole page lies on: his champion large, his name, and him in front of it. base.html draws it for
+   every page that has a line {% set painted = card_look(...) %}. The name here is only a picture of it, so the page
+   needs its own <h1>, which can have the class sr. #}
+{% macro painting(look, with_name=True) -%}
+<div class="paint{{ ' alone' if not look.photo }}{{ ' of-team' if look.kind == 'team' }}{{ ' bare' if not look.painting }}" aria-hidden="true"><span class="win" data-vars="{{ look.face_vars }};{{ look.head_vars }};{{ look.name_vars }}">
+  {%- if look.painting %}<span class="far"><img src="{{ look.painting_small }}" alt=""></span><span class="ch"><img src="{{ look.painting }}" alt=""></span>{% endif %}
+  {%- if with_name %}<b class="giant">{{ look.name }}</b>{% endif %}
+  {%- if look.photo %}<span class="pl"{% if look.photo_cut %} data-cut{% endif %}><img src="{{ look.photo }}" alt=""></span>{% endif -%}
+</span></div>
+{%- endmacro %}

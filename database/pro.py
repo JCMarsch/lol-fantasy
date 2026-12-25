@@ -369,8 +369,8 @@ def settings_starting(prefix):
 # ── What a page needs for its pictures ───────────────────────────────────────
 
 def looks(league_id, since):
-    """{("player", 7): {"name", "pro_team", "champion", "shares_name"}, ("team", 3): {...}} for everybody in the
-    competitions of a league. champion = the one he has played most since that day, "" if he has not played.
+    """{("player", 7): {"name", "pro_team", "role", "champion", "shares_name"}, ("team", 3): {...}} for everybody in
+    the competitions of a league. champion = the one he has played most since that day, "" if he has not played.
     shares_name = another player on the site has the same name."""
     found = {}
     for row in db.query("""SELECT DISTINCT t.id, t.name, t.short_name
@@ -378,18 +378,19 @@ def looks(league_id, since):
                            JOIN competition_teams ct ON ct.competition_id = lc.competition_id
                            JOIN pro_teams t ON t.id = ct.pro_team_id
                            WHERE lc.league_id = ?""", (league_id,)):
-        found["team", row["id"]] = {"name": row["name"], "pro_team": row["short_name"], "champion": "", "shares_name": False}
+        found["team", row["id"]] = {"name": row["name"], "pro_team": row["short_name"], "role": "Team", "champion": "",
+                                    "shares_name": False}
 
     # In the order of the competitions, so that his newest pro team stays.
-    for row in db.query("""SELECT p.id, p.name, t.short_name,
+    for row in db.query("""SELECT p.id, p.name, cp.role, t.short_name,
                                   (SELECT COUNT(*) FROM players other WHERE other.name = p.name COLLATE NOCASE) AS called_that
                            FROM league_competitions lc
                            JOIN competition_players cp ON cp.competition_id = lc.competition_id
                            JOIN players p ON p.id = cp.player_id
                            JOIN pro_teams t ON t.id = cp.pro_team_id
                            WHERE lc.league_id = ? ORDER BY lc.position""", (league_id,)):
-        found["player", row["id"]] = {"name": row["name"], "pro_team": row["short_name"], "champion": "",
-                                      "shares_name": row["called_that"] > 1}
+        found["player", row["id"]] = {"name": row["name"], "pro_team": row["short_name"], "role": row["role"],
+                                      "champion": "", "shares_name": row["called_that"] > 1}
 
     # Rarest first, so that the last one written, and kept, is the one he plays most.
     for row in db.query("""SELECT x.player_id, x.champion

@@ -1,0 +1,227 @@
+/* A page that is a painting: a player's page and the draft room.
+   1 the colours  2 the painting  3 header, tabs and buttons on it  4 where the faces go on a player's page
+   5 the same in the draft room  6 other screens
+
+   The painting lies under the header, the words and the buttons, the champion large in it, the player in front and his
+   name behind his head. Everything below keeps the painting's own colours.
+
+   base.html loads this for a page that sets "painted". <body> then has the class "wears", and "day" if the painting is a
+   bright one, and /mood/<champion>.css gives it the colours. What each is for stands in scripts/champion_moods.py.
+   The page itself has the class player-page or draft-page, which say how high the painting is and where the faces go.
+   What stands on the painting is in the page's own CSS file. */
+
+/* ---------- 1 the colours ---------- */
+/* Registered as colours, so that they can fade from one painting to the next */
+@property --ground { syntax: "<color>"; inherits: true; initial-value: #222; }
+@property --sunk { syntax: "<color>"; inherits: true; initial-value: #111; }
+@property --panel { syntax: "<color>"; inherits: true; initial-value: #333; }
+@property --metal { syntax: "<color>"; inherits: true; initial-value: #ca8; }
+@property --pen { syntax: "<color>"; inherits: true; initial-value: #fff; }
+@property --pen2 { syntax: "<color>"; inherits: true; initial-value: #ddd; }
+
+/* The site's own names point at the painting's colours, so the shared pieces need nothing special. A page that is
+   changed by the script fades: #paint and these take the same time */
+.wears {
+  color-scheme: dark;
+  --page: var(--ground); --surface: var(--panel); --sunken: var(--sunk); --ink: var(--sunk); --line-strong: var(--line2);
+  --text: var(--pen); --text-2: var(--pen2); --accent: var(--mt);
+  --fill: var(--metal); --fill-press: color-mix(in srgb, var(--metal) 88%, var(--glow));
+  --you: color-mix(in srgb, var(--metal) 20%, var(--panel));
+  --win: var(--up); --win-bg: var(--sunk); --loss: var(--dn); --loss-bg: var(--sunk); --due: var(--mt); --due-bg: var(--sunk);
+  /* the ground, let through a little: for a fade, or behind words on the painting */
+  --g9: color-mix(in srgb, var(--ground) 91%, transparent);
+  --g7: color-mix(in srgb, var(--ground) 72%, transparent);
+  --g5: color-mix(in srgb, var(--ground) 45%, transparent);
+  position: relative; background: var(--ground); color: var(--pen);
+  transition: --ground .4s, --sunk .4s, --panel .4s, --metal .4s, --pen .4s, --pen2 .4s;
+}
+.wears.day { color-scheme: light; }
+
+/* ---------- 2 the painting ---------- */
+/* --ph is how high it is. It ends on a metal edge, and the player stands behind that */
+.paint { position: absolute; z-index: 0; inset: 0 0 auto; height: var(--ph); pointer-events: none; --sw: 68%; --sh: 42%; }
+.paint::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--metal); }
+.paint.next { animation: next-painting .45s var(--ease-out) backwards; }
+@keyframes next-painting { from { opacity: 0; } }
+
+/* The same window as on a card, without a frame. --from and --to: how far in from each side the painting may begin or
+   end, where it lies under words or behind him. So the champion's face can be put where it is seen, at one size,
+   whatever painting it is. --fade makes its outer edge soft. */
+.paint .win { --from: 0; --to: 1; background: var(--ground); }
+.paint .ch { isolation: isolate; }
+.paint .ch img {
+  --Z: max(
+    calc(var(--T1) / var(--fh) * 100cqh),
+    calc((1 - var(--drop)) * 100cqh),
+    calc((var(--to) - var(--from)) * 59.02cqw),
+    calc((var(--to) - var(--cx)) / (1 - var(--fx)) * 59.02cqw),
+    calc((var(--cx) - var(--from)) / var(--fx) * 59.02cqw));
+  left: clamp(calc(var(--to) * 100cqw - var(--Z) * 1.6944), calc(var(--cx) * 100cqw - var(--fx) * var(--Z) * 1.6944), calc(var(--from) * 100cqw));
+  -webkit-mask-image: var(--fade, none); mask-image: var(--fade, none);
+}
+/* On a phone the painting begins under his name, so the top is filled with its own light: the same painting, far out of
+   focus */
+.paint .far {
+  position: absolute; inset: 0 0 auto; height: 62%; overflow: hidden; opacity: .62;
+  -webkit-mask-image: linear-gradient(rgb(0 0 0 / .2) 62px, #000 108px, #000 50%, transparent);
+  mask-image: linear-gradient(rgb(0 0 0 / .2) 62px, #000 108px, #000 50%, transparent);
+}
+.paint .far img {
+  position: absolute; inset: -30px; width: calc(100% + 60px); height: calc(100% + 60px); max-width: none;
+  object-fit: cover; object-position: 60% 20%; filter: blur(16px);
+}
+/* The page's own colour, laid on the painting where the words are. It lies under the player, so it never touches him.
+   --sw --sh: how much of the painting it covers, from the lower left corner */
+.paint .ch::before {
+  content: ""; position: absolute; z-index: 1; left: 0; bottom: 0; width: var(--sw); height: var(--sh);
+  background: color-mix(in srgb, var(--ground) 86%, transparent);
+  -webkit-mask: linear-gradient(to top, #000 80%, transparent), linear-gradient(to right, #000 64%, transparent);
+  -webkit-mask-composite: source-in;
+  mask: linear-gradient(to top, #000 80%, transparent), linear-gradient(to right, #000 64%, transparent);
+  mask-composite: intersect;
+}
+/* a shade over the painting, so that it ends softly at the page's own colour */
+.paint .ch::after { content: ""; position: absolute; inset: 0; }
+/* his head may stand out of the painting at the top, but he ends where it ends */
+.paint .pl { clip-path: inset(-60px 0 0); }
+/* his name, behind his head. --w is how wide it is, from cards.py. The shadow is the page's own colour, so the name can
+   also be read where a painting is as light as its letters. It keeps close to them, away from the champion's face */
+.giant {
+  position: absolute; color: var(--pen); text-shadow: 0 0 .035em var(--ground), 0 0 .12em var(--ground), 0 .02em .2em var(--g7);
+  font-weight: 900; font-stretch: 115%; line-height: .8; letter-spacing: -.032em; white-space: nowrap;
+}
+
+/* Each page says three times where the champion's face goes: beside a player (--T1 --cx --cy), alone if there is no
+   photo (--T0 --c0 --y0), and beside a pro team's badge (--Tt --ct --yt) */
+.paint.alone .win.win.win { --T1: var(--T0); --cx: var(--c0); --cy: var(--y0); }
+.paint.of-team .win.win.win { --T1: var(--Tt); --cx: var(--ct); --cy: var(--yt); }
+/* no art at all: the page's own colours in slabs, with the slope of the line between two managers */
+.paint.bare .win {
+  background: linear-gradient(107deg, var(--ground) 0 46%, color-mix(in srgb, var(--panel) 55%, var(--ground)) 0 63%,
+    var(--panel) 0 84%, color-mix(in srgb, var(--metal) 26%, var(--panel)) 0);
+}
+
+/* ---------- 3 header, tabs and buttons on it ---------- */
+.wears > :where(:not(#paint, dialog, #toast, .skip)) { position: relative; z-index: 1; }
+.wears > .top { position: sticky; z-index: 20; background: none; color: var(--pen); transition: background-color .2s ease; }
+.wears.scrolled > .top { background: var(--sunk); }              /* card.js: words now come up behind it */
+.wears .top :is(.brand, .switch, .switch small, .tool) { color: var(--pen); }
+.wears .top .switch::before { background: var(--line2); }
+.wears .top :is(.tool, button.switch):hover { background: color-mix(in srgb, var(--ground) 60%, transparent); }
+.wears .top :focus-visible, .wears :focus-visible { outline-color: var(--pen); }
+.wears .top .count { background: var(--metal); color: var(--on); }
+.wears .nav { background: var(--sunk); }
+.wears .nav a { color: var(--pen2); }
+.wears .nav :is(a:hover, [aria-current]) { color: var(--pen); }
+.wears .nav [aria-current]::before { background: var(--metal); }
+
+/* A main button is the painting's metal under a lamp */
+.wears .btn.main { background: linear-gradient(var(--glow), var(--metal) 42%); color: var(--on); }
+.wears .btn.main:hover { background: var(--glow); }
+.wears.day .btn.main { background: linear-gradient(var(--glow), var(--metal) 60%); }
+.wears.day .btn.main:hover { background: var(--metal); }
+.wears .btn:not(.main) { background: var(--sunk); color: var(--pen); box-shadow: inset 0 0 0 1.5px var(--line2); }
+.wears .btn.plain { background: color-mix(in srgb, var(--sunk) 86%, transparent); }
+.wears .btn.danger { color: var(--dn); }
+.wears .btn:disabled { background: var(--sunk); color: var(--pen2); box-shadow: inset 0 0 0 1px var(--line2); }
+
+/* ---------- 4 where the faces go on a player's page ---------- */
+.player-page { --ph: 392px; }
+.player-page .paint .win {
+  --T1: .24; --cx: .22; --cy: .515; --drop: .3; --T2: .42; --px: .67; --py: .33;
+  --T0: .42; --c0: .6; --y0: .6;
+  --Tt: .25; --ct: .25; --yt: .53;
+}
+.player-page .paint .ch { --fade: linear-gradient(transparent 13%, #000 27%); }
+.player-page .paint .ch::after { background: linear-gradient(to top, var(--ground), transparent 16%), linear-gradient(to top, var(--g5), transparent 30%); }
+.player-page .giant { left: 0; right: 0; top: 72px; text-align: center; font-size: min(126px, calc(91vw / var(--w, 2.6))); }
+
+/* ---------- 5 the same in the draft room ---------- */
+/* The room's <body> also has .taken for the few seconds after your pick, and .done once the draft is over */
+.draft-page { --ph: 440px; }
+.draft-page .paint { --sw: 72%; --sh: 45%; }
+.draft-page .paint .win {
+  --T1: .24; --cx: .2; --cy: .49; --drop: .3; --T2: .385; --px: .69; --py: .345;
+  --T0: .4; --c0: .58; --y0: .6;
+  --Tt: .24; --ct: .24; --yt: .51;
+}
+.draft-page .paint .ch { --fade: linear-gradient(transparent 4%, #000 26%); }
+.draft-page .paint .ch::after {
+  background: linear-gradient(to top, var(--ground), var(--g9) 15%, transparent 30%), linear-gradient(to top, var(--g5), transparent 30%);
+}
+.draft-page .giant { left: 0; right: 0; top: 100px; text-align: center; font-size: min(118px, calc(91vw / var(--w, 2.6))); }
+
+/* he is yours: larger, and no words on the painting */
+.draft-page.taken .paint { --sw: 0%; }
+.draft-page.taken .paint .win { --T1: .28; --cx: .21; --cy: .5; --T2: .42; --px: .6; --py: .33; }
+.draft-page.taken .paint .ch::after { background: linear-gradient(to top, var(--g5), transparent 14%); }
+
+/* the end: everybody's painting stays on their first pick, and the words are about the whole team */
+.draft-page.done .giant { display: none; }
+.draft-page.done { --ph: 350px; }
+.draft-page.done .paint { --sw: 80%; --sh: 62%; }
+.draft-page.done .paint .win { --T1: .36; --cx: .2; --cy: .42; --drop: 0; --from: 0; --T2: .44; --px: .72; --py: .2; }
+.draft-page.done .paint .ch { --fade: none; }
+.draft-page.done .paint .ch::after {
+  background: linear-gradient(to top, var(--ground), transparent 16%),
+    radial-gradient(80% 60% at 0 100%, var(--g9) 45%, transparent), linear-gradient(to bottom, var(--g9) 30px, transparent 130px);
+}
+
+/* ---------- 6 other screens ---------- */
+@media (max-width: 739px) {
+  /* A champion alone is larger and reaches higher, up to the name across the top. So the painting comes up out of the
+     page's own colour there. Once the pick is in, or the draft is over, no large name is in the way */
+  :is(.player-page, .draft-page:not(.taken, .done)) .paint.alone:not(.of-team) .ch::after {
+    background: linear-gradient(to bottom, var(--ground) 18%, var(--g7) 42%, transparent 60%), linear-gradient(to top, var(--ground), transparent 16%);
+  }
+}
+@media (min-width: 740px) {
+  .paint .far { display: none; }
+  .wears .nav { background: none; }
+
+  .player-page { --ph: 600px; }
+  .player-page .paint { --sw: 50%; --sh: 68%; }
+  .player-page .paint .win {
+    --T1: .4; --cx: .81; --cy: .46; --drop: 0; --from: .24; --to: 1; --T2: .4; --px: .545; --py: .27;
+    --T0: .5; --c0: .7; --y0: .46;
+    --Tt: .4; --ct: .82; --yt: .46;
+  }
+  /* a photo that ends at his shoulder: his edge is the edge of the page, and his champion takes the middle */
+  .player-page .paint:has([data-cut]) .win { --px: .835; --py: .2; --cx: .6; --cy: .5; --T1: .38; --from: .1; }
+  .player-page .paint .ch { --fade: linear-gradient(90deg, transparent, #000 24%); }
+  .player-page .paint.paint.paint .ch::after {
+    background: linear-gradient(to bottom, var(--g9) 0 44px, transparent 112px), linear-gradient(to top, var(--ground), transparent 14%),
+      linear-gradient(to right, var(--g7), transparent 40%);
+  }
+  .player-page .giant { top: 108px; left: max(24px, calc(50vw - 580px)); right: auto; font-size: min(240px, calc(min(590px, 45.5vw) / var(--w, 2.6))); }
+
+  .draft-page { --ph: 508px; }
+  .draft-page .paint { --sw: 38%; --sh: 60%; }
+  .draft-page.taken .paint { --sw: 36%; --sh: 46%; }
+  .draft-page .paint .win {
+    --T1: .36; --cx: .6; --cy: .42; --drop: 0; --from: .16; --T2: .42; --px: .435; --py: .245;
+    --T0: .5; --c0: .5; --y0: .44;
+    --Tt: .36; --ct: .61; --yt: .42;
+  }
+  .draft-page.taken .paint .win { --T1: .36; --cx: .6; --cy: .42; --T2: .42; --px: .435; --py: .245; }
+  .draft-page .paint .ch { --fade: linear-gradient(90deg, transparent, #000 22%); }
+  .draft-page:not(.done) .paint.paint.paint .ch::after {
+    background: linear-gradient(to bottom, var(--g9) 0 70px, transparent 140px), linear-gradient(to top, var(--ground), transparent 12%),
+      linear-gradient(to right, var(--g5), transparent 34%), linear-gradient(to left, var(--g7), transparent 38%);
+  }
+  .draft-page .giant { left: 24px; right: auto; top: 104px; font-size: min(188px, calc(min(560px, 37.5vw) / var(--w, 2.6))); }
+
+  .draft-page.done { --ph: 430px; }
+  .draft-page.done .paint { --sw: 80%; --sh: 62%; }
+  .draft-page.done .paint .win { --T1: .42; --cx: .83; --cy: .46; --T2: .46; --px: .6; --py: .17; --from: 0; }
+}
+@media (min-width: 740px) and (max-width: 1099px) {
+  .player-page .paint .win { --px: .58; --cx: .84; }
+  .draft-page:not(.done) .paint .win { --px: .52; --cx: .82; }
+}
+/* a phone on its side: the painting is a band, and the list below it has the room */
+@media (max-height: 480px) and (max-width: 960px) {
+  .draft-page:not(.done) { --ph: 166px; }
+  .draft-page:not(.done) .paint .win.win { --T1: .5; --cx: .6; --cy: .55; --drop: 0; --T2: .5; --px: .42; --py: .3; }
+  .draft-page:not(.done) .giant { display: none; }
+}

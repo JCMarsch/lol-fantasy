@@ -1,0 +1,214 @@
+/* The player card, and the window that every card and every painted page is made of. Macros: templates/_shared/cards.html
+   1 what it is made of  2 the window  3 the card  4 six in a row  5 in a list  6 places for cards  7 wide screens
+
+   A card is a straight frame with a metal edge. In its window is his champion's painting, him in front of it, and his
+   head rising out of the top. Under it, pale stock with his name and one large number.
+
+   Only the outer edge of a player or a champion may ever be cut off or faded. Never tint, stretch or turn them, and
+   lay nothing across a face. */
+
+/* ---------- 1 what it is made of ---------- */
+/* Ivory and old brass, for the pages in a manager's colour. A painted page brings its own, from data/champion_moods.json.
+   stock: the paper, at its top and foot. sink: words on it. metal glow on: the frame, its lit edge, and words on it.
+   ms: the metal as a word. sunk: the ground behind a painting that has not loaded yet */
+:root {
+  --stock: #f6eedd; --stock2: #e6d8b9; --sink: #17171b; --sink2: #54503f;
+  --metal: #d3b06a; --glow: #f7e6bd; --on: #1a1408; --ms: #765208; --sunk: #152a54;
+}
+
+/* ---------- 2 the window ---------- */
+/* Everything is measured from the window's own height, so it can be any size.
+   Where it is used you say how large the two faces are and where they go, as shares of the window:
+     --T1 --cx --cy     how tall the champion's face is, and its middle
+     --T2 --px --py     how wide the player's head is, its middle, and the top of it
+     --cut              how far his head may rise above the frame
+     --drop             how far down the painting begins
+   The page itself says where the faces are in the two pictures, from data/:
+     --fx --fy --fh     the middle of the champion's face, and how tall it is
+     --a --x --t --hw   the photo's width by its height, the middle and the top of the head, and how wide it is
+   The numbers here are the usual ones. They hold until the script has put in the real ones. */
+.win {
+  --T1: .4; --cx: .26; --cy: .28; --T2: .42; --px: .62; --py: .1; --cut: 0; --drop: 0; --pin: 1;
+  --fx: .55; --fy: .28; --fh: .2; --a: 1.12; --x: .49; --t: .015; --hw: .447;
+  position: relative; display: block; width: 100%; height: 100%; container-type: size; background: var(--sunk);
+}
+.win > :is(.ch, .pl) { position: absolute; inset: 0; display: block; }
+.win > .ch { overflow: hidden; }
+.win > .pl { overflow-x: clip; overflow-y: visible; clip-path: inset(calc(var(--cut) * -100cqh) 0 0); }
+
+/* The painting is 1.6944 times as wide as it is high, so 59.02% of the window's width is the height at which it just
+   covers it. It is drawn large enough for the face to be --T1 tall and to land on --cx --cy without leaving a gap,
+   and then moved there, but never past its own edge. */
+.win > .ch img {
+  --Z: max(
+    calc(var(--T1) / var(--fh) * 100cqh),
+    calc((1 - var(--drop)) * 100cqh),
+    59.02cqw,
+    calc((1 - var(--cx)) / (1 - var(--fx)) * 59.02cqw * var(--pin)),
+    calc(var(--cx) / var(--fx) * 59.02cqw * var(--pin)));
+  position: absolute; display: block; max-width: none; object-fit: cover;
+  height: var(--Z); width: calc(var(--Z) * 1.6944);
+  left: clamp(calc(100cqw - var(--Z) * 1.6944), calc(var(--cx) * 100cqw - var(--fx) * var(--Z) * 1.6944), 0px);
+  top: clamp(calc(100cqh - var(--Z)), calc(var(--cy) * 100cqh - var(--fy) * var(--Z)), calc(var(--drop) * 100cqh));
+}
+/* The player: his head --T2 wide, and always tall enough to reach the foot of the window. A photo we have not measured
+   may have another shape, and "contain" keeps it from being stretched. */
+.win > .pl img {
+  --G: max(calc(var(--T2) / var(--hw) * 100cqh), calc((1.01 - var(--py)) / (1 - var(--t)) * 100cqh));
+  position: absolute; display: block; max-width: none; object-fit: contain; object-position: 50% 0;
+  height: var(--G); width: calc(var(--G) * var(--a));
+  left: calc(var(--px) * 100cqw - var(--x) * var(--G) * var(--a)); top: calc(var(--py) * 100cqh - var(--t) * var(--G));
+  filter: drop-shadow(0 2cqh 4cqh rgb(6 6 14 / .5));          /* his shadow on the painting. It does not touch him */
+}
+
+/* There is no photo of him: his champion has the window, larger and in the middle. The class twice, so that this
+   counts more than the sizes of .card and .mini */
+.win.solo.solo { --cx: .5; --cy: .45; --T1: .62; --pin: .6; }
+/* He has not played yet, so the painting is only one for his role, and his pro team's short name says who he is */
+.win > i {
+  position: absolute; left: 0; bottom: 0; padding: 4px 7px; border-radius: 0 3px 0 0; background: var(--stock); color: var(--sink);
+  font-size: 13px; font-style: normal; font-weight: 750; line-height: 1;
+}
+/* no champion's painting behind him, or no picture at all: his pro team's colour */
+.win:not(.club):not(:has(> .ch)) { background: linear-gradient(var(--team, var(--sunk)), color-mix(in srgb, var(--team, var(--sunk)) 72%, var(--night))); }
+.win .code { position: absolute; inset: 0; display: grid; place-items: center; font-size: min(34cqw, 56cqh); font-weight: 900; line-height: 1; }
+.win.bare .code { color: #fff; }
+
+/* A pro team is its whole badge on pale stock, or on a dark plate if we only have the logo for dark grounds */
+.win.club { overflow: hidden; background: radial-gradient(120% 100% at 50% 20%, #fffaf0, color-mix(in srgb, var(--metal) 34%, #efe6d8)); }
+.win.club.on-dark { background: radial-gradient(120% 100% at 50% 20%, #2b3644, var(--night)); }
+.win.club .code { color: #241d10; }
+.win .emblem { position: absolute; left: 13cqw; top: 13cqh; width: 74cqw; height: 74cqh; max-width: none; object-fit: contain; }
+
+/* ---------- 3 the card ---------- */
+/* --wh is how high its window is */
+.card {
+  --text: var(--sink); --text-2: var(--sink2); --accent: var(--ms); --wh: 88px;
+  --edge: color-mix(in srgb, var(--metal) 82%, var(--sunk));
+  position: relative; display: flex; flex-direction: column; min-width: 0; container-type: inline-size;
+  border: 3px solid transparent; border-radius: 7px; color: var(--sink); text-align: left;
+  background:
+    linear-gradient(var(--stock), var(--stock2)) padding-box,
+    linear-gradient(160deg, var(--glow), var(--edge) 34%, var(--edge) 70%, var(--glow)) border-box;
+  box-shadow: 0 1px 0 rgb(0 0 0 / .35), 0 10px 20px -6px rgb(0 0 0 / .5);
+  transition: transform .2s var(--ease-out);
+}
+.card > .win {
+  --T1: .5; --cx: .22; --cy: .3; --T2: .56; --px: .58; --py: -.17; --cut: .4;
+  flex: none; height: var(--wh); border-bottom: 1.5px solid var(--edge);
+}
+/* In form: foil, the frame's own metal turned under a lamp, and the words for it standing on the window. The frame is
+   2px thicker, which the window and the caption give back, so that all cards in a row stay the same size */
+.card.is-up {
+  border-width: 5px;
+  background:
+    linear-gradient(var(--stock), var(--stock2)) padding-box,
+    conic-gradient(from 214deg at 42% 40%, var(--glow), #e8c3c9 9%, var(--metal) 17%, #f7ecd2 26%, #b9dcd6 35%, var(--glow) 45%,
+      var(--metal) 55%, #e6cbe0 64%, #f7ecd2 74%, var(--metal) 86%, var(--glow)) border-box;
+}
+.is-up > .win { height: calc(var(--wh) - 2px); }
+.is-up > .card-cap { margin: 0 -2px -2px; }
+.in-form {
+  position: absolute; z-index: 3; left: 0; top: calc(var(--wh) - 21px); padding: 0 6px; border-radius: 0 3px 0 0;
+  background: var(--metal); color: var(--on); font-size: 12px; font-weight: 760; line-height: 19px; white-space: nowrap;
+}
+.card-cap {
+  position: relative; z-index: 2; flex: 1; display: flex; flex-direction: column; min-width: 0; padding: 4px 6px 6px;
+  overflow-x: clip; line-height: 1.3;
+}
+/* cards.py measures every name: --name-cut is how wide its letters are set, --name-fit how much a long one shrinks */
+.card-name {
+  display: block; font-size: max(13px, calc(var(--name-fit, 1) * clamp(15px, 15.5cqw, 25px))); font-weight: 850;
+  font-stretch: var(--name-cut, 90%); line-height: 1.2; letter-spacing: -.012em; white-space: nowrap;
+}
+.card-line { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.card-num { font-size: clamp(19px, 20.5cqw, 36px); font-weight: 880; line-height: 1.18; letter-spacing: -.012em; }
+.card-role { display: block; font-size: 13px; font-weight: 720; line-height: 1.35; }
+.card-note { display: block; color: var(--text-2); font-size: 12.5px; line-height: 1.3; }
+.card-note > span:not(.sr) { display: block; }
+/* form_bars(): his last five games, above or below his own average */
+.card .tk { flex: none; width: clamp(32px, 32cqw, 48px); height: auto; aspect-ratio: 40 / 22; }
+
+/* ---------- 4 six in a row ---------- */
+.card.thin { --wh: 44px; border-width: 2px; border-radius: 5px; }
+.thin > .win { --T1: .7; --cx: .15; --T2: .68; --px: .5; --py: -.14; --cut: .32; }
+.thin > .card-cap { padding: 3px 3px 2px; }
+.thin .card-name { font-size: max(12px, calc(var(--thin-fit, 1) * clamp(12px, 21.5cqw, 17px))); font-weight: 800; font-stretch: var(--thin-cut, 80%); }
+.thin .card-num { font-size: clamp(14px, 24cqw, 24px); font-stretch: 86%; }
+.thin :is(.card-note, .card-role) { font-size: 12px; font-weight: 450; font-stretch: 90%; line-height: 1.25; }
+.thin .card-note > span { display: inline; }
+
+/* ---------- 5 in a list ---------- */
+/* the window alone in its metal edge. --s is its width */
+.mini { position: relative; display: block; flex: none; width: var(--s, 66px); height: calc(var(--s, 66px) * .68); border-radius: 4px; overflow: hidden; box-shadow: 0 0 0 1.5px var(--metal); }
+.mini > .win { --T1: .62; --cx: .24; --cy: .45; --T2: .52; --px: .68; --py: .03; }
+.mini .club .emblem { height: 82cqh; top: 9cqh; }
+.mini .pl img { filter: none; }
+.mini .win > i { padding: 2px 4px; font-size: 12px; }
+/* .head: a square with his head, where there is no room for more */
+.mini.head { width: var(--s, 36px); height: var(--s, 36px); border-radius: 3px; box-shadow: none; }
+.mini.head > .win { --T2: .6; --px: .5; --py: .07; }
+.mini.head > .win.solo { --T1: .8; }
+.mini.head .ch:has(+ .pl) { display: none; }
+.mini.head .win > i { display: none; }
+
+/* ---------- 6 places for cards ---------- */
+/* .hand is a list of cards on a dark ground, for example the manager's colour at 62% in --night. The rows have room
+   between them for the heads that rise out of a card. .seven: one more than fits */
+.hand { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 21px 8px; padding: 20px 12px 0; }
+.hand.seven { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 20px 7px; }
+.hand.seven > .card-slot { grid-column: span 3; }
+.hand.seven > .card-slot:nth-child(n + 5) { grid-column: span 4; }
+.card-slot { position: relative; min-width: 0; }
+.hand > .card-slot, .hand > .card-slot > a { display: grid; min-width: 0; }
+.card-slot > a:hover, a.card-slot:hover { text-decoration: none; }
+.card-slot > a:focus-visible, a.card-slot:focus-visible { outline: 3px solid var(--pen, #fff); outline-offset: 4px; border-radius: var(--r-card); }
+.weak .card { outline: 3px solid var(--pen, #fff); outline-offset: 2px; }        /* the one to improve */
+/* .line-up is a list of thin cards, with .empty-slot where nobody is yet and .next for the one that is filled next */
+.line-up { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; }
+.line-up > li { display: grid; min-width: 0; }
+.line-up > .empty-slot {
+  display: flex; flex-direction: column; justify-content: space-between; padding: 6px 4px; border: 1.5px dashed var(--line2, #ffffff80);
+  border-radius: 5px; background: color-mix(in srgb, var(--panel, #ffffff30) 72%, transparent); color: var(--pen, #fff); line-height: 1.15;
+}
+.empty-slot b { font-size: 12.5px; font-weight: 700; font-stretch: 84%; }
+.empty-slot small { color: var(--pen2, #fff); font-size: 12px; font-stretch: 84%; }
+.line-up > .empty-slot.next { border: 2.5px solid var(--metal); background: var(--panel, #ffffff30); }
+.empty-slot.next small { color: var(--pen, #fff); font-weight: 650; }
+
+/* a card comes up to meet the pointer */
+@media (hover: hover) { :is(a, label):hover > .card { transform: translateY(-4px); } }
+a:active > .card { transform: translateY(1px); }
+
+/* ---------- 7 wide screens ---------- */
+@media (max-width: 739px) {
+  .hand .card { --wh: 82px; }
+  .hand.seven .card-name { font-size: 12.5px; font-stretch: min(var(--thin-cut, 80%), 80%); }
+}
+@media (max-width: 380px) {
+  .hand { gap: 22px 6px; padding-inline: 9px; }
+}
+@media (min-width: 740px) {
+  .card { --wh: 200px; }
+  .card > .win { --T1: .34; --cx: .22; --cy: .24; --T2: .5; --px: .56; --py: -.1; }
+  .card-cap { padding: 5px 10px 10px; }
+  .card-note, .card-role { font-size: 14px; }
+  .in-form { top: calc(var(--wh) - 23px); padding: 0 8px; font-size: 13px; line-height: 21px; }
+  .card.thin { --wh: 92px; border-width: 3px; }
+  .thin > .win { --T1: .5; --cx: .2; --T2: .56; --px: .58; --py: -.14; }
+  .thin > .card-cap { padding: 4px 7px 3px; }
+  .thin :is(.card-note, .card-role) { font-size: 13px; font-stretch: 96%; }
+
+  .line-up > .empty-slot { padding: 10px; }
+  .empty-slot b { font-size: 15px; }
+  .empty-slot small { font-size: 13px; }
+
+  .hand { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 38px 16px; padding: 38px 0 0; }
+  .hand .card { --wh: 162px; }
+  .hand.seven { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .hand.seven > .card-slot:nth-child(n) { grid-column: auto; }
+}
+@media (min-width: 1180px) {
+  .hand { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 30px 14px; }
+  .hand.seven { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 12px; }
+}

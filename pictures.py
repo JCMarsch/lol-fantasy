@@ -5,7 +5,8 @@ None of them are in the repository. They lie in a folder on the server's disk, A
     champions/Jhin.jpg          named as Riot names them. scripts/fetch_champions.py gets them.
     champions/Jhin-small.webp   the same picture, smaller, for bands and lists. Not necessary.
     players/chovy.webp          cut out, with nothing behind him. scripts/import_pictures.py puts them there.
-    teams/gen.webp              a pro team's logo, named after its short name.
+    teams/gen.webp              a pro team's logo, named after its short name, as it looks on a dark ground.
+    teams/gen-badge.webp        its badge alone, dark enough for the pale card of a pro team. Not necessary.
 
 A file that is missing never breaks a page: without a photo the champion stands alone, without a champion there
 is a plain field of colour, and without a logo there is the team's short name. The site setting show_art = 0
@@ -31,20 +32,22 @@ ENDINGS = (".webp", ".png", ".jpg")                      # if there are two file
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 
 
-def _read_data(file_name):
+def read_data(file_name):
     """One of the plain files in data/. The names in it are compared in small letters."""
     with open(os.path.join(DATA, file_name), encoding="utf-8") as file:
         return {name.lower(): values for name, values in json.load(file).items()}
 
 
 # Where a champion's face is in the painting: x and y in per cent, s = its height as a share of the picture.
-FACES = _read_data("champion_faces.json")
+FACES = read_data("champion_faces.json")
 USUAL_FACE = {"x": 55, "y": 28, "s": 0.2}
 # A cut-out photo, measured in heads: how wide and high it is (iw, ih), and where the middle of the head is (cx).
-HEADS = _read_data("photo_heads.json")
-USUAL_HEAD = {"iw": 1.93, "cx": 0.96, "ih": 1.73, "cut": False}
+# win is the same for a card, as shares of the photo's height or width: its width by its height, the middle and the
+# top of the head, and how wide the head is.
+HEADS = read_data("photo_heads.json")
+USUAL_HEAD = {"iw": 1.93, "cx": 0.96, "ih": 1.73, "cut": False, "win": [1.12, 0.49, 0.015, 0.447]}
 # The pro teams' own colours, made dark enough for white words.
-TEAM_COLOURS = _read_data("pro_team_colours.json")
+TEAM_COLOURS = read_data("pro_team_colours.json")
 USUAL_TEAM_COLOUR = "#33445a"
 
 
@@ -89,7 +92,7 @@ def _list_folder(folder):
     return found
 
 
-def _address(kind, file_name):
+def address(kind, file_name):
     return url_for("auth.art_file", kind=kind, file_name=file_name)
 
 
@@ -138,20 +141,24 @@ def art(kind, name, x=None, y=None, small=False):
     if x is None:
         placing += f";--fs:{face['s']}"
     return Markup('<span class="art" data-vars="{}" aria-hidden="true"><img src="{}" alt=""{}></span>').format(
-        placing, _address(kind, file_name), Markup(' loading="lazy"') if small else "")
+        placing, address(kind, file_name), Markup(' loading="lazy"') if small else "")
+
+
+def photo_of(look):
+    """(file name of a player's photo or None, the measurements of his head in it)."""
+    name = file_name_of(look["name"])
+    if look["shares_name"]:                              # two people called Smash: only smash-dk.webp is surely him
+        name = f"{name}-{file_name_of(look['pro_team'])}"
+    return find_picture("players", name), HEADS.get(name, USUAL_HEAD)
 
 
 def _photo(look):
     """A player cut out of his photo, or nothing. CSS: --H the height of his head, --X its middle, --hair its top."""
-    name = file_name_of(look["name"])
-    if look["shares_name"]:                              # two people called Smash: only smash-dk.webp is surely him
-        name = f"{name}-{file_name_of(look['pro_team'])}"
-    file_name = find_picture("players", name)
+    file_name, head = photo_of(look)
     if not file_name:
         return ""
-    head = HEADS.get(name, USUAL_HEAD)
     return Markup('<span class="fig" data-vars="--iw:{};--cx:{};--ih:{}"{}><img src="{}" alt="" loading="lazy"></span>').format(
-        head["iw"], head["cx"], head["ih"], Markup(" data-cut") if head["cut"] else "", _address("players", file_name))
+        head["iw"], head["cx"], head["ih"], Markup(" data-cut") if head["cut"] else "", address("players", file_name))
 
 
 def _logo(short_name):
@@ -187,7 +194,7 @@ def pic(item, extra_class=""):
 
 
 def looks():
-    """{item: {"name", "pro_team", "champion", "shares_name"}} for everybody in the competitions of this league.
+    """{item: {"name", "pro_team", "role", "champion", "shares_name"}} for everybody in the competitions of this league.
     Read once per page. A template that wants a champion by himself: looks()[item].champion"""
     if "looks" not in g:
         g.looks = {}

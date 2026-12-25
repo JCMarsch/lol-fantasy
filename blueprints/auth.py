@@ -7,9 +7,12 @@ import threading
 from datetime import timedelta
 from zoneinfo import available_timezones
 
-from flask import Blueprint, abort, flash, g, redirect, render_template, request, send_from_directory, session, url_for
+from flask import (
+    Blueprint, Response, abort, flash, g, redirect, render_template, request, send_from_directory, session, url_for,
+)
 from werkzeug.security import check_password_hash, generate_password_hash
 
+import cards
 import clock
 import helpers
 import pictures
@@ -316,3 +319,13 @@ def art_file(kind, file_name):
         picture.cache_control.public = False
         picture.cache_control.private = True         # only their own browser keeps it
     return picture
+
+
+@bp.get("/mood/<champion>.css")
+@open_to_all
+def mood_css(champion):
+    """The colours of a painted page. The security rules allow no style inside a page, so they come as a small file
+    of their own. Only numbers from data/champion_moods.json are in it, never what somebody typed in the address."""
+    answer = Response(f".wears{{{cards.mood(champion)['vars']}}}\n", mimetype="text/css")
+    answer.cache_control.max_age = 24 * 3600
+    return answer

@@ -7,6 +7,7 @@ from flask import current_app, g, url_for
 from markupsafe import Markup
 
 import clock
+from cards import card_look, champion_look, form_of, mood, moods_of
 from database import users
 from pictures import art, champ_key, find_picture, looks, pic, pro_colour, show_art
 
@@ -229,7 +230,8 @@ def utc_text(moment):
 
 
 TEMPLATE_HELPERS = [page_url, tabs, league_pages, my_leagues, unread, kit, kit_at, my_kit, crest, icon, show_art,
-                    art, champ_key, find_picture, looks, pic, pro_colour, lean, push, form_bars]
+                    art, champ_key, find_picture, looks, pic, pro_colour, lean, push, form_bars,
+                    card_look, champion_look, form_of, mood, moods_of]
 TEMPLATE_FILTERS = [when, day, pts, signed, ordinal, role_name]
 
 
