@@ -58,6 +58,12 @@ def test_a_player_stands_before_the_champion_they_play_most(on_a_page, art_folde
     assert "no-photo" not in shown and 'aria-hidden="true"' in shown
 
 
+def test_a_pro_team_is_its_logo(on_a_page, art_folder):
+    gen = "team", db.one("SELECT id FROM pro_teams WHERE name = 'Gen.G'")["id"]
+    put(art_folder, "teams/gen.webp")
+    assert "/art/teams/gen.webp" in pictures.pic(gen)
+
+
 def test_what_is_missing_is_left_out(on_a_page, art_folder):
     faker, team = player_item("Faker"), ("team", 1)
     letters = pictures.pic(faker)                                    # nothing there: the pro team's letters

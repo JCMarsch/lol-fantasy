@@ -99,7 +99,7 @@ def test_35_a_change_one_second_before_zero_is_used(start, time):
     assert made() == []
     time.wait(3, tom)
     assert made() == [(("player", 3), "chosen")]
-    assert tom.state["feed"][-1]["text"] == "Time ran out for Team1. Drafted Mid1, the player they had selected."
+    assert tom.state["feed"][-1]["text"] == "Time ran out for User 1. Drafted Mid1, the player they had selected."
 
 
 @pytest.mark.parametrize("late_by, counts", [(1.5, True), (1.6, False)])
@@ -200,7 +200,7 @@ def test_38_opening_the_room_stops_the_countdown(start, time, app):
     phone.poll()
     assert phone.state["is_countdown"] == 0 and phone.seconds_left() == 60
     time.wait(1, tom)
-    assert tom.seconds_left() == 59 and tom.state["feed"][-1]["text"] == "Team2 is back in the room."
+    assert tom.seconds_left() == 59 and tom.state["feed"][-1]["text"] == "User 2 is back in the room."
 
 
 def test_38_whoever_is_still_in_the_room_gets_the_full_clock_even_with_autopick_on(start, time):
@@ -526,7 +526,7 @@ def test_pause_time_undo_assign_and_resume(start, time, app):
     assert made() == [(right, "commissioner")] and priya.seconds_left() == 44
     texts = [line["text"] for line in priya.state["feed"]]
     assert "The commissioner took back Mid1. The draft is paused." in texts
-    assert "The commissioner drafted Mid2 for Team1." in texts
+    assert "The commissioner drafted Mid2 for User 1." in texts
 
 
 def test_the_commissioner_says_that_somebody_cannot_come(start, time):

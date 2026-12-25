@@ -27,6 +27,7 @@ REFUSED = {
     "not_enough_players": "There are not enough players for this many teams and places. Choose a shorter roster.",
     "season_started": "The season has already started.",
     "season_over": "This season is over.",
+    "no_rules": "The draft has no rules yet. The commissioner sets them first.",
     "not_in_this_draft": "Your team is not in this draft.",
     "no_such_draft": "There is no such draft.",
     "cannot_finish": "The rosters could not be saved. The commissioner can take the last pick back and try again.",
@@ -57,10 +58,11 @@ def _ago(ms):
 
 # ── The feed ─────────────────────────────────────────────────────────────────
 
-def feed(league_id, draft_id):
-    """Everything worth telling, oldest first: [{"version": 12, "at_ms": ..., "kind": "pick", "text": "..."}]"""
-    teams = {row["id"]: row["name"] for row in
-             db.query("SELECT id, name FROM fantasy_teams WHERE league_id = ?", (league_id,))}
+def feed(league_id, draft_id, names=None):
+    """Everything worth telling, oldest first: [{"version": 12, "at_ms": ..., "kind": "pick", "text": "..."}]
+    names = {team id: what to call it}, if that is not simply the name of the team."""
+    teams = names or {row["id"]: row["name"] for row in
+                      db.query("SELECT id, name FROM fantasy_teams WHERE league_id = ?", (league_id,))}
     lines = []
     for event in db.query("SELECT * FROM draft_events WHERE league_id = ? AND draft_id = ? ORDER BY version",
                           (league_id, draft_id)):

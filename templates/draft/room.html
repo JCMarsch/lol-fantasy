@@ -1,20 +1,75 @@
-{# A plain stand-in, so the address works before the real room is built (package D2 replaces this file).
-   Given to it: draft_id, state (the same as /draft/state) and message, if there is no draft to show. #}
+{# The draft room: the lobby, the draft itself and its end, all in one page. blueprints/_draft_page.py makes `data`,
+   and the scripts draw everything from it. Boxes here are filled by the script named beside them.
+   Given to it: state (the same as /draft/state), data, and painted, whose painting the page opens with. #}
 {% extends "base.html" %}
 {% set tab = "draft" %}
-{% set title = "Practice draft" if state and state.kind == "mock" else "Draft" %}
-{% block title %}{{ title }}{% endblock %}
-{% block content %}
-{{ ui.strip(title) }}
-<div class="narrow">
-  <section class="panel">
-    {% if message %}
-    <p>{{ message }}</p>
-    {% else %}
-    <p>Pick {{ state.turn_no }} of {{ state.order|length }}</p>
-    <ol>{% for line in state.feed %}<li>{{ line.text }}</li>{% endfor %}</ol>
-    {% endif %}
-  </section>
+{% block title %}{{ "Practice draft" if state.kind == "mock" else "Draft" }}{% endblock %}
+{% block body_class %}draft-page{{ " done" if state.status == "complete" }}{% endblock %}
+{% block styles %}
+{% if not painted %}{# the lobby. The room gets its painting without a reload when the draft starts #}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/card.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/scene.css') }}">
+{% endif %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/draft.css') }}">
+{% endblock %}
+{% block header %}{% endblock %}
+
+{% block main %}
+{# These two stay while the room is redrawn, so a screen reader always hears them #}
+<div class="sr" id="say" aria-live="polite"></div>
+<div class="sr" id="shout" aria-live="assertive"></div>
+<template id="mark">{{ ui.mark(22) }}</template>
+
+<div class="room" id="room">
+  <header class="bar" id="bar"><noscript><p class="notice error">{{ icon("x", 20) }}<span>The draft room needs JavaScript. Your list still picks for you.</span></p></noscript></header>
+  <main id="main" tabindex="-1">
+    <div class="lob" id="lobby" hidden>{# draft-lobby.js #}
+      <section class="lcol" id="seats"></section>
+      <section class="lcol" id="lobby-list"></section>
+      <section class="lcol" id="before"></section>
+    </div>
+    <section class="sug" id="suggestion" aria-label="Suggested pick" hidden></section>
+    <section class="news" id="news" aria-label="Latest"></section>
+    <section class="lineup" id="lineup" hidden><div class="lineup-h" id="lineup-head"></div><ul class="line-up" id="lineup-cards"></ul></section>
+    <section id="end" aria-label="Your team" hidden></section>
+    <div class="panes" id="panes" hidden>
+      <section class="pane p-players" data-pane="players" aria-label="Players">
+        <div class="tools" id="tools">
+          <button type="button" class="ficon" data-do="find" aria-expanded="false" aria-controls="find" aria-label="Search">{{ icon("search", 22) }}</button>
+          <label class="find">{{ icon("search") }}<span class="sr">Search players</span><input id="find" type="search" placeholder="Search name or pro team" autocomplete="off"></label>
+          <div class="chips" id="chips" role="group" aria-label="Who to show"></div>
+        </div>
+        <h2 class="sr">Players left</h2>
+        <div class="pool-head" id="pool-head"></div>
+        <ul class="pool" id="pool"></ul>
+      </section>
+      <section class="pane p-list" data-pane="list" id="list" aria-label="My list"></section>
+      <section class="pane p-team" data-pane="team" id="team" aria-label="My team"></section>
+      <section class="pane p-board" data-pane="board" aria-label="Board">
+        <div id="board-head"></div>
+        <div class="bgrid" id="grid"></div>
+        <div class="rounds" id="rounds"></div>
+        <details class="feed"><summary>Everything so far</summary><ol id="feed"></ol></details>
+      </section>
+    </div>
+  </main>
+  <div class="sdock" id="dock" role="region" aria-label="Suggested pick, repeated"></div>
+  <nav class="tabs" id="tabs" aria-label="Draft room" hidden></nav>
 </div>
-<script type="application/json" id="draft-state">{{ state|tojson }}</script>
+
+<dialog id="sheet" aria-labelledby="sheet-title">
+  <div class="sh"><h2 id="sheet-title"></h2><button type="button" class="tool" data-close aria-label="Close">{{ icon("x", 22) }}</button></div>
+  <div class="sr" id="sheet-say" aria-live="assertive"></div>
+  <div id="sheet-turn"></div>
+  <div class="bd" id="sheet-body"></div>
+</dialog>
+<script type="application/json" id="draft-data">{{ data|tojson }}</script>
+{% endblock %}
+
+{% block scripts %}
+{% if not painted %}<script src="{{ url_for('static', filename='js/card.js') }}"></script>{% endif %}
+{% for name in ["talk", "facts", "sheets", "list", "lobby", "admin", "stage", "panes", "windows", "moment"] %}
+<script src="{{ url_for('static', filename='js/draft-' ~ name ~ '.js') }}"></script>
+{% endfor %}
+<script src="{{ url_for('static', filename='js/draft.js') }}"></script>
 {% endblock %}

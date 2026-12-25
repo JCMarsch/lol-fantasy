@@ -1,0 +1,7 @@
+{# No draft to show: the season began without one, or the league has no rules yet. message: which of the two. #}
+{% extends "base.html" %}
+{% set tab = "draft" %}
+{% block title %}Draft{% endblock %}
+{% block content %}
+{% call ui.strip("Draft", message) %}<a class="btn" href="{{ url_for('week.index') }}">Go to this week</a>{% endcall %}
+{% endblock %}

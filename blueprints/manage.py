@@ -58,7 +58,7 @@ def _tell_the_date(league_id, moment, key=None):
         if one["user_id"] != g.user["id"]:
             zone = users.get(one["user_id"])["time_zone"]
             notify.send_once([one["user_id"]], league_id, "draft", f"The draft is on {helpers.when(moment, zone)}.",
-                             url_for("manage.read_rules", league_id=league_id), key)
+                             url_for("draft.room", league_id=league_id), key)
 
 
 def _tell_about_next_season(league_id, moment):
@@ -264,7 +264,7 @@ def start():
     except (LeagueError, DraftError) as error:
         return _refused(error, "index")
     if _is("setup"):                                     # as it was before this click: not when the form was sent twice
-        _tell_everyone("draft", "The setup is done. The draft can start.", "manage.read_rules")
+        _tell_everyone("draft", "The setup is done. The draft can start.", "draft.room")
     return _done("Everything is set. The draft can start.", "index")
 
 
@@ -632,7 +632,7 @@ def draft_date():
         if moment and moment != before:
             _tell_the_date(g.league["id"], moment)
         elif before and not moment:
-            _tell_everyone("draft", "The draft has no date for now.", "manage.read_rules")
+            _tell_everyone("draft", "The draft has no date for now.", "draft.room")
         return _done("Saved. Everyone sees it in their own time." if moment else "Saved. There is no date for now.", "draft")
     at = real_draft["scheduled_at"] if real_draft else None
     return _show("draft", "draft", at=at, local=_local(at))
