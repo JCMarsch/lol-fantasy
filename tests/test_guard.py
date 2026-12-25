@@ -101,6 +101,14 @@ def test_another_leagues_trade_is_not_found(sample):
     assert sample.get("/l/2/sample/trades/3000").status_code == 404
 
 
+@pytest.mark.parametrize("number", ["9223372036854775808", "9" * 30, "9" * 5000])
+def test_a_number_too_long_for_the_database_is_not_found(sample, number):
+    sign_in(sample, COMMISSIONER)
+    assert sample.get(f"/l/{number}/sample/teams").status_code == 404
+    assert sample.get(f"/l/2/sample/trades/{number}").status_code == 404
+    assert sample.get(f"/l/2/sample/trades/{'9' * 18}").status_code == 404
+
+
 @pytest.mark.parametrize("user, any_member, move, rules", [
     (COMMISSIONER, 200, 200, 200), (MANAGER, 200, 200, 403), (WATCHER, 200, 403, 403), (SITE_ADMIN, 404, 404, 404)])
 def test_who_may_send_which_form(sample, user, any_member, move, rules):
@@ -178,6 +186,7 @@ def test_the_crawl_finds_mistakes(app):
     """Each of these is a mistake somebody could make. If a check stops noticing it, this fails."""
     bp = league_blueprint("bad", __name__)
     bp.add_url_rule("/bad/form", "form", lambda: "ok", methods=["POST"])
+    bp.add_url_rule("/bad/other", "other", lambda: "ok", methods=["DELETE"])
 
     @bp.get("/bad/trade/<int:trade_id>")
     def forgot_the_league(trade_id):
@@ -192,7 +201,7 @@ def test_the_crawl_finds_mistakes(app):
     app.add_url_rule("/bad/open", "open", lambda: "ok")
     app.config["PROPAGATE_EXCEPTIONS"] = False           # show the error page instead of raising in the test
 
-    assert website.undeclared(app) == ["POST /l/<int:league_id>/bad/form", "GET /bad/open"]
+    assert website.undeclared(app) == ["POST /l/<int:league_id>/bad/form", "DELETE /l/<int:league_id>/bad/other", "GET /bad/open"]
     assert website.not_through_the_door(app) == ["/l/<int:league_id>/bad/side-door"]
     assert any("side-door" in problem for problem in website.open_to_outsiders(app))
     found = website.leaks_and_crashes(app, 2, COMMISSIONER, items_of=3)
@@ -265,7 +274,7 @@ def template_mistakes(text):
     """What the browser would refuse, or what would leave a form unprotected."""
     text = re.sub(r"\{#.*?#\}", "", text, flags=re.S)
     mistakes = []
-    if re.search(r"<style\b", text) or re.search(r"<[^>]*\sstyle\s*=", text):
+    if re.search(r"<style\b", text, re.I) or re.search(r"<[^>]*\sstyle\s*=", text, re.I):
         mistakes.append("a style inside the page")
     if re.search(r"<[^>]*\son[a-z]+\s*=", text):
         mistakes.append("a script in an on... attribute")
@@ -273,10 +282,10 @@ def template_mistakes(text):
         if "src=" not in tag and 'type="application/json"' not in tag:
             mistakes.append("a script inside the page")
     for form in re.findall(r"<form\b.*?</form>", text, re.S):
-        if re.search(r'method\s*=\s*"?post', form, re.I) and "csrf" not in form:
+        if re.search(r'method\s*=\s*["\']?post', form, re.I) and "csrf" not in form:
             mistakes.append("a form without ui.csrf()")
-    if re.search(r"\|\s*safe\b", text):
-        mistakes.append("|safe, which lets HTML from users through")
+    if re.search(r"\|\s*safe\b|autoescape", text):
+        mistakes.append("|safe or autoescape, which let HTML from users through")
     return mistakes
 
 
@@ -291,7 +300,8 @@ def test_templates_hold_no_scripts_styles_or_open_forms():
 
 @pytest.mark.parametrize("bad", [
     '<p style="color:red">', "<style>p{}</style>", "<script>go()</script>", '<a href="#" onclick="go()">',
-    '<form method="post"><button>Go</button></form>', "{{ team.name|safe }}"])
+    '<form method="post"><button>Go</button></form>', "<form method='post'></form>", "{{ team.name|safe }}",
+    "{% autoescape false %}{{ team.name }}"])
 def test_mistakes_in_templates_are_found(bad):
     assert len(template_mistakes(bad)) == 1
 

@@ -84,7 +84,7 @@ _NOBODY = generate_password_hash("nobody has this password")
 def login():
     if g.user:
         return redirect(_safe_next())
-    if request.method == "GET":
+    if request.method != "POST":             # not == "GET": a HEAD request is no try at a password either
         return render_template("auth/login.html", username="")
 
     username = request.form.get("username", "").strip()
@@ -153,13 +153,14 @@ def my_leagues():
 @bp.get("/me")
 @login_required
 def account():
-    return render_template("auth/me.html", zones=_time_zones())
+    return render_template("auth/me.html", zones=_time_zones(g.user["time_zone"]))
 
 
-def _time_zones():
-    """The common ones: "Europe/London", not "GB" or "Etc/GMT+3"."""
+def _time_zones(yours):
+    """The common ones: "Europe/London", not "GB" or "Etc/GMT+3". Yours is always among them, or the form
+    would show the first one and save that by mistake."""
     places = ("Africa/", "America/", "Asia/", "Atlantic/", "Australia/", "Europe/", "Indian/", "Pacific/")
-    return sorted(zone for zone in available_timezones() if zone.startswith(places))
+    return sorted({yours} | {zone for zone in available_timezones() if zone.startswith(places)})
 
 
 @bp.post("/me/details")
@@ -208,4 +209,9 @@ def art_file(kind, file_name):
         abort(404)
     if kind != "champions" and not g.user:
         return ask_to_sign_in()
-    return send_from_directory(os.path.join(helpers.art_folder(), kind), file_name, max_age=7 * 24 * 3600)
+    picture = send_from_directory(os.path.join(helpers.art_folder(), kind), file_name, max_age=7 * 24 * 3600)
+    if kind != "champions":
+        # Flask writes "public", and then a server in between may keep a copy and give it to anybody.
+        picture.cache_control.public = False
+        picture.cache_control.private = True         # only his own browser keeps it
+    return picture

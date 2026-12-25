@@ -122,7 +122,7 @@ def pages(app, league_only=False):
     for rule in app.url_map.iter_rules():
         if rule.endpoint == "static" or (league_only and not rule.rule.startswith("/l/")):
             continue
-        found += [(rule, method) for method in ("GET", "POST") if method in rule.methods]
+        found += [(rule, method) for method in ("GET", "POST", "PUT", "PATCH", "DELETE") if method in rule.methods]
     return found
 
 

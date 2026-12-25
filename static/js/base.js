@@ -78,7 +78,7 @@
 
   applyVars(document);
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("/static/sw.js").catch(function () {});   // only a small speed-up, so no message
+    navigator.serviceWorker.register("/static/sw.js").catch(function () {});   // nothing depends on it, so no message
   }
 
   window.Rifty = { send: send, toast: toast, applyVars: applyVars };

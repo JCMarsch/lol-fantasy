@@ -4,6 +4,8 @@ import re
 import sqlite3
 import subprocess
 import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -86,6 +88,12 @@ def test_the_form_can_be_missing_everything(client):
     assert client.post("/login").status_code == 401
 
 
+def test_only_looking_at_the_login_page_is_no_failed_try(client):
+    """Link previews and uptime checks send HEAD. Each used to count as a wrong password."""
+    assert [client.head("/login").status_code for _ in range(7)] == [200] * 7
+    assert log_in(client, address="127.0.0.1").status_code == 302
+
+
 def test_the_cookie_holds_two_numbers(client):
     log_in(client)
     with client.session_transaction() as cookie:
@@ -135,6 +143,19 @@ def test_five_tries_for_a_name_then_you_wait(client, set_clock):
     assert log_in(client, address="10.0.0.9").status_code == 429
     set_clock(2027, 4, 1, 12, 1, 0)
     assert log_in(client, address="10.0.0.9").status_code == 302
+
+
+def test_many_guesses_at_the_same_moment_get_five_tries_together(app):
+    ready = threading.Barrier(16)
+
+    def guess(number):
+        client = app.test_client()
+        ready.wait()
+        return log_in(client, "stranger", "wrong", address=f"10.0.1.{number}").status_code
+
+    with ThreadPoolExecutor(16) as pool:
+        answers = list(pool.map(guess, range(16)))
+    assert (answers.count(401), answers.count(429)) == (5, 11)
 
 
 def test_five_tries_from_an_address_then_it_waits(client, set_clock):
@@ -238,6 +259,12 @@ def test_details_that_are_refused(client, wrong, sentence):
     before = tuple(users.get(STRANGER))
     assert sentence in details(client, **wrong).text
     assert tuple(users.get(STRANGER)) == before
+
+
+def test_a_time_zone_that_is_not_on_the_list_is_kept(client):
+    db.query("UPDATE users SET time_zone = 'UTC' WHERE id = ?", (STRANGER,))
+    log_in(client)
+    assert '<option value="UTC" selected>' in client.get("/me").text
 
 
 # ── Leagues in the header, and the first page ────────────────────────────────
@@ -384,6 +411,9 @@ def test_healthz(client, monkeypatch, tmp_path):
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "missing" / "gone.db"))
     answer = client.get("/healthz")
     assert answer.status_code == 503 and answer.json["ok"] is False
+    with client.session_transaction() as cookie:                     # the admin looks at it in his own browser
+        cookie["user_id"], cookie["session_version"] = STRANGER, 1
+    assert client.get("/healthz").status_code == 503
 
 
 # ── Pictures ─────────────────────────────────────────────────────────────────
@@ -432,7 +462,9 @@ def test_photos_and_logos_are_behind_the_login(client, pictures):
     for detour in ("/art/champions/../players/chovy.webp", "/art/champions/%2e%2e/players/chovy.webp"):
         assert client.get(detour).status_code == 404
     sign_in(client, STRANGER)
-    assert client.get("/art/players/chovy.webp").status_code == 200
+    photo = client.get("/art/players/chovy.webp")
+    assert photo.status_code == 200
+    assert "private" in photo.headers["Cache-Control"] and "public" not in photo.headers["Cache-Control"]
     for bad in ("/art/players/../../secret.txt", "/art/../secret.txt", "/art/other/x.webp", "/art/players/%2e%2e/%2e%2e/secret.txt"):
         assert client.get(bad).status_code == 404
 

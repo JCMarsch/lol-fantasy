@@ -39,8 +39,8 @@ def load_user():
     """Runs before every request. The cookie holds only a user id and a session number. Everything else is
     read from the database, so a changed role or password counts from the next click."""
     g.user = None
-    if "user_id" not in session or request.endpoint == "static":
-        return
+    if request.endpoint in ("static", "healthz") or "user_id" not in session:
+        return                                           # /healthz has to answer when the database does not
     user = users.get(session["user_id"])
     if user and user["session_version"] == session.get("session_version"):
         g.user = user

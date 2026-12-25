@@ -18,6 +18,7 @@ from dotenv import load_dotenv
 from flask import Flask, jsonify, render_template, request
 from flask_wtf.csrf import CSRFError, CSRFProtect
 from werkzeug.middleware.proxy_fix import ProxyFix
+from werkzeug.routing import IntegerConverter
 
 import helpers
 from blueprints import _league
@@ -31,6 +32,12 @@ BLUEPRINTS = ["auth", "leagues", "manage", "week", "team", "players", "table", "
               "trades", "inbox", "site", "redirects"]
 
 
+class ShortNumber(IntegerConverter):
+    """What <int:...> means in an address: at most 18 digits. SQLite cannot store longer ones and would crash
+    the page. Now such an address simply does not exist."""
+    regex = r"\d{1,18}"
+
+
 def create_app():
     load_dotenv()                                        # a variable that is already set wins over .env
     logging.basicConfig(level=logging.INFO)
@@ -38,6 +45,7 @@ def create_app():
     db.check_at_start()
 
     app = Flask(__name__)
+    app.url_map.converters["int"] = ShortNumber          # before the pages are added
     app.config.update(
         SECRET_KEY=secret_key,
         SESSION_COOKIE_SECURE=True,                      # sent over https only

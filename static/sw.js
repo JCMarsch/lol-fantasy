@@ -1,4 +1,6 @@
-// Keeps a copy of our own fixed files (styles, scripts, fonts, icons) for when the connection is slow.
+// Takes the place of the first version at this same address and deletes its copies. It lies in /static, so
+// the browser lets it work for pages under /static only, and our pages are not there: it stores nothing in
+// practice. If it is ever given the whole site, it still keeps only our fixed files (styles, scripts, fonts, icons).
 // Pages are NEVER stored: they belong to the person who is signed in, and the next one on this phone
 // must not see them. The first version did store pages, so its copies are deleted here.
 const CACHE = "rifty-static-v2";
