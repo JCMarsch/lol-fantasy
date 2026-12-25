@@ -1,0 +1,27 @@
+{# A team before and during the draft: the places to fill. The data comes from blueprints/team.py #}
+{% extends "base.html" %}
+{% import "_shared/cards.html" as cards with context %}
+{% import "players/_words.html" as about with context %}
+{% set tab = "team" if is_mine else "league" %}
+{% block title %}{{ "My team" if is_mine else team.name }}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/card.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/team.css') }}">{% endblock %}
+{% block content %}
+<div class="deck kit-{{ kit(team.id)[0] }}">
+<header class="deck-top">{{ crest(kit(team.id), 60) }}<div><h1>{% if is_mine %}<span class="sr">My team. </span>{% endif %}{{ team.name }}</h1>
+  <p>{% if not is_mine %}{{ manager or "Nobody runs this team yet" }}. {% endif %}{{ picked }} of {{ slots|length }} picked</p></div></header>
+{% if slots %}
+<ul class="line-up big">{% for slot in slots %}
+  {% if slot["item"] %}<li class="card-slot"><a href="{{ about.address(slot['item']) }}">{{ cards.card(card_look(slot["item"]), role=slot.slot|role_name) }}</a></li>
+  {% else %}<li class="empty-slot"><b>{{ slot.slot|role_name }}</b><small>{{ "Still to pick" if picked else "Empty" }}</small></li>{% endif %}
+{% endfor %}</ul>
+{% else %}<p class="keyline">The league's admin has not set the rules yet, so there are no places to fill.</p>{% endif %}
+</div>
+{% if is_mine %}
+<div class="narrow"><section class="panel"><h2>{{ "The draft is running" if drafting == "running" else "The draft is paused" if drafting == "paused" else "Before the draft" }}</h2>
+  <p class="note">{% if starts and drafting == "lobby" %}The draft starts {{ starts|when }}. {% endif %}Put the players you want on your list, best first. The first one left who fits is your suggested pick, and it goes in for you if your time runs out.</p>
+  <div class="acts"><a class="btn plain" href="{{ url_for('manage.own_team') }}">Change name or badge colour</a>
+    {% if drafting != "lobby" %}<a class="btn main" href="{{ url_for('draft.room') }}">Enter draft room</a>{% else %}<a class="btn main" href="{{ url_for('players.index') }}">Set your list</a>{% endif %}</div>
+</section></div>
+{% endif %}
+{% endblock %}

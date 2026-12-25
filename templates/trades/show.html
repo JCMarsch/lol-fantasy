@@ -1,17 +1,22 @@
 {# One trade: who goes where, what it does to both teams, and what you can do about it. Data: blueprints/trades.py #}
 {% extends "base.html" %}
-{% import "_shared/bands.html" as bands with context %}
+{% import "_shared/cards.html" as cards with context %}
 {% import "_shared/forms.html" as forms with context %}
 {% import "moves/_words.html" as words with context %}
+{% import "players/_words.html" as about with context %}
 {% set tab = "team" %}
 {% block title %}{{ "Trade offer" if trade.status == "offered" else "Trade" }}{% endblock %}
-{% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/moves.css') }}">{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/reading.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/card.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/moves.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/trade.css') }}">{% endblock %}
 
 {% set asked = g.team and g.team.id == trade.to_team_id %}
 {% set offered = trade.status == "offered" %}
 {% set first = effect.weeks[0] if effect.weeks else None %}
 {% set later = effect.weeks[1:]|sum(attribute="change") %}
 {% set them = words.person(right) %}
+{% set in_first = "in " ~ ("the " if first.kind == "playoff" else "") ~ first.label|lower if first else "" %}
 
 {# The headline: for the two managers what it does to them, for the others who is in it. #}
 {% set heading %}
@@ -21,10 +26,35 @@
 {%- elif trade.status == "withdrawn" %}{{ "This offer was withdrawn" if asked else "You withdrew this offer" }}
 {%- elif trade.status == "failed" %}This trade didn't go through
 {%- elif not situation %}This trade never went through
-{%- elif is_mine and first %}{% if first.change|round(1) > 0 %}Better for you in {{ first.label }}{{ ", worse after that" if later|round(1) < 0 }}{% elif first.change|round(1) < 0 %}Worse for you in {{ first.label }}{{ ", better after that" if later|round(1) > 0 }}{% else %}Even for you in {{ first.label }}{% endif %}
+{%- elif is_mine and first %}{% if first.change|round(1) > 0 %}Better for you {{ in_first }}{{ ", worse after that" if later|round(1) < 0 }}{% elif first.change|round(1) < 0 %}Worse for you {{ in_first }}{{ ", better after that" if later|round(1) > 0 }}{% else %}Even for you {{ in_first }}{% endif %}
 {%- else %}{{ words.person(trade.from_team_id) }} and {{ words.person(trade.to_team_id, true) }} {{ "want to trade" if offered else "have agreed a trade" }}
 {%- endif -%}
 {% endset %}
+
+{# One half of the picture at the top: the champion's painting and the player in front, or the team's badge. #}
+{% macro half(team_id, which, side) %}
+{% set champion = looks()[side["item"]].champion if side["item"] in looks() else "" %}
+<span class="half {{ which }} kit-{{ kit(team_id)[0] }}">
+  {% if champion and find_picture("champions", champ_key(champion)) %}{{ art("champions", champion) }}{{ pic(side["item"], "man") }}
+  {% else %}<span class="art plain"></span>{{ crest(kit(team_id), 200) }}{% endif %}
+</span>
+{% endmacro %}
+
+{# What one side gives: the total, cut wide if it is the higher one, and the names. #}
+{% macro given(title, team_id, other_id, which) %}
+<div class="sd {{ which }}{{ ' hi' if totals[team_id] is not none and totals[team_id] >= totals[other_id] }}">
+  <p class="nm"><b>{{ title }}</b></p>
+  {% if totals[team_id] is not none %}<p class="total">{{ totals[team_id]|pts }}</p>{% endif %}
+  <p class="pj">{{ names[team_id] or "Nobody" }}{% if first %}<small>projected, {{ first.label|lower }}</small>{% endif %}</p>
+</div>
+{% endmacro %}
+
+{# A card in the trade. who_gives: "you give", for the line under the name. #}
+{% macro offered_card(side, who_gives) %}
+{% set known = facts.get(side["item"]) %}
+<a class="card-slot" href="{{ about.address(side['item']) }}">{{ cards.card(card_look(side["item"]), side.points|pts if side.points is not none else "", " projected",
+  form_bars(known["last"], known.average) if known else "", (side.role|role_name ~ ", " if side.role else "") ~ who_gives, known.average|pts ~ " a game" if known and known.average else "", known and form_of(known) == "up") }}</a>
+{% endmacro %}
 
 {% block content %}
 {% set say %}
@@ -32,27 +62,38 @@
 {%- elif trade.status == "accepted" and situation %}Agreed. It goes through {{ trade.completes_at|when }}
 {%- elif trade.resolved_at %}{{ trade.resolved_at|when }}{% endif -%}
 {% endset %}
-{{ ui.strip(heading|trim, say|trim, team_kit=kit(trade.from_team_id)) }}
+{% set gap = (totals[right] or 0)|round(1) - (totals[left] or 0)|round(1) %}
+<div class="deal-page kit-{{ kit(left)[0] }}">
+{% if lead %}
+<section class="arena deal" aria-label="What is swapped" data-vars="--ln:{{ lean(totals[left], totals[right]) }}"><div class="ring">
+  <div class="bg" aria-hidden="true">{{ half(left, "a", lead.left) }}{{ half(right, "b", lead.right) }}<i class="seam"></i></div>
+  <div class="flds">
+    {{ given("You give" if is_mine else words.person(left) ~ " gives", left, right, "a") }}
+    {% if first and gap|round(1) %}<p class="lean"><span>{{ "You" if is_mine else words.person(left) }}</span><b>{{ gap|signed }}</b></p>{% endif %}
+    {{ given("You get" if is_mine else words.person(right) ~ " gives", right, left, "b") }}
+  </div>
+  <div class="capt"><span class="tag kit-{{ kit(left)[0] }}">{{ lead.left.name }}{% if first %} <b>{{ (lead.left.points or 0)|pts }}</b>{% endif %}</span>
+    <span class="rl">{{ lead.slot }}</span>
+    <span class="tag b kit-{{ kit(right)[0] }}">{{ lead.right.name }}{% if first %} <b>{{ (lead.right.points or 0)|pts }}</b>{% endif %}</span></div>
+</div></section>
+{% endif %}
 <div class="narrow">
+<header class="ohead">{{ crest(kit(trade.from_team_id), 44) }}<div><p>{{ say|trim }}</p><h1>{{ heading|trim }}</h1>
+  {% if is_mine and effect.weeks|length > 1 %}<p class="but">{% for week in effect.weeks %}{{ week.change|signed }} in {{ "the " if week.kind == "playoff" }}{{ week.label|lower }}{{ ", then " if not loop.last }}{% endfor %}{{ ", if you get that far" if effect.weeks[-1].kind == "playoff" }}.</p>{% endif %}
+  {% if trade.note %}<p class="quote">“{{ trade.note }}”<span class="sr"> {{ words.person(trade.from_team_id) }}, with the offer</span></p>{% endif %}</div></header>
 {% if problem %}<p class="notice error alone" role="alert">{{ icon("x", 20) }}<span>{{ problem }}</span></p>{% endif %}
 
-<section class="panel flush">
-  <ul class="fx">
-    {{ bands.fixture({"kit": kit(left), "name": "You give" if is_mine else words.person(left) ~ " gives", "manager": names[left], "points": totals[left]},
-                     {"kit": kit(right), "name": "You get" if is_mine else words.person(right) ~ " gives", "manager": names[right], "points": totals[right]}) }}
-  </ul>
-  <ul class="lu">
-    {% for pair in pairs %}
-    {% set empty_left = {"kit": kit(left), "name": "", "points": None} %}{% set empty_right = {"kit": kit(right), "name": "", "points": None} %}
-    <li>{{ bands.pair(dict(pair.left, kit=kit(left)) if pair.left else empty_left, dict(pair.right, kit=kit(right)) if pair.right else empty_right, pair.slot) }}</li>
-    {% endfor %}
-  </ul>
-  {% if first %}<div class="phd"><p>The numbers are projected points in {{ first.label }}, the first week it would count for.</p></div>{% endif %}
-</section>
+<ul class="trade-cards">
+  {% for pair in pairs %}
+  <li>{% if pair.left %}{{ offered_card(pair.left, "you give" if is_mine else words.person(left) ~ " gives") }}{% else %}<span class="nobody">Nobody</span>{% endif %}
+    <span class="swap-by">{{ icon("swap", 20) }}{% if is_mine and first and pair.left and pair.right %}{{ ui.diff((pair.right.points or 0) - (pair.left.points or 0), loss=True) }}{% endif %}</span>
+    {% if pair.right %}{{ offered_card(pair.right, "you get" if is_mine else words.person(right) ~ " gives") }}{% else %}<span class="nobody">Nobody</span>{% endif %}</li>
+  {% endfor %}
+</ul>
+{% if first %}<p class="deal-k">Big numbers are points projected {{ in_first }}, the first week it would count for.{% if is_mine %} Between the cards is the difference to you.{% endif %}</p>{% endif %}
 
-{% if trade.note or trade.reason or whats_wrong %}
+{% if trade.reason or whats_wrong %}
 <section class="panel">
-  {% if trade.note %}<p class="quote">“{{ trade.note }}”</p><p class="note">{{ words.person(trade.from_team_id) }}, with the offer</p>{% endif %}
   {% if trade.reason %}<p class="fitline">{{ icon("info", 20) }}<span>{{ "Put through by the league's admin: " if trade.status in ("accepted", "completed") }}{{ trade.reason }}</span></p>{% endif %}
   {% if whats_wrong %}<p class="fitline bad">{{ icon("warn", 20) }}<span>It can't be accepted as things stand. {{ whats_wrong }}</span></p>{% endif %}
 </section>
@@ -127,5 +168,5 @@
   {% call forms.save_bar("", "Waiting for " ~ them ~ ".") %}<button class="btn plain">Withdraw offer</button>{% endcall %}
 </form>
 {% else %}<p class="morel"><a class="btn plain" href="{{ url_for('moves.index') }}">All moves</a></p>{% endif %}
-</div>
+</div></div>
 {% endblock %}

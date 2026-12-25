@@ -182,7 +182,7 @@ def test_the_headline_speaks_of_later_weeks_when_they_go_the_other_way(visit, mo
         return {"each": {}, "weeks": [{"label": label, "kind": "regular", "change": change, "first": (1, 2), "second": (2, 1)}
                                       for label, change in (("Week 7", 15.2), ("Week 8", -22.5), ("Week 9", 1.0))]}
     monkeypatch.setattr(trades, "compare", compare)
-    assert "Better for you in Week 7, worse after that" in visit(ALEX, "/trades/2000")[1]
+    assert "Better for you in week 7, worse after that" in visit(ALEX, "/trades/2000")[1]
 
 
 def test_what_was_left_open_when_the_season_ended(visit):

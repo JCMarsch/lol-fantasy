@@ -253,3 +253,9 @@ def test_pictures_in_a_finished_a_running_and_an_empty_league(season_app, art_fo
         g.user, g.league = users.get(user_id), db.one("SELECT * FROM leagues WHERE id = ?", (league_id,))
         assert all("<span" in pictures.pic(item) for item in pictures.looks())
         assert len(pictures.looks()) > 0 or league_id == 3
+
+
+def test_the_logo_of_a_pro_team(on_a_page, art_folder):
+    team = db.one("SELECT id, short_name FROM pro_teams WHERE short_name = 'T1'")
+    put(art_folder, "teams/t1.webp")
+    assert "/art/teams/t1.webp" in pictures.pic(("team", team["id"]))

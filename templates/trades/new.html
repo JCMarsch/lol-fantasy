@@ -2,21 +2,22 @@
 {% extends "base.html" %}
 {% import "_shared/forms.html" as forms with context %}
 {% import "moves/_words.html" as words with context %}
+{% import "_shared/cards.html" as cards with context %}
 {% set tab = "team" %}
 {% block title %}{{ "Counter offer" if answers else "Build a trade" }}{% endblock %}
-{% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/moves.css') }}">{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/card.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/moves.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/trade.css') }}">{% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='js/trades.js') }}"></script>{% endblock %}
 
+{# One side as cards to tap. Each card is the label of a checkbox, so it also works with the keyboard and without a script. #}
 {% macro choose(name, legend, people, chosen) %}
-<fieldset><legend>{{ legend }}</legend>
-  <ul class="rows picks">
-    {% for one in people %}
-    <li><label><input type="checkbox" name="{{ name }}" value="{{ one.item[0] }}-{{ one.item[1] }}"{% if one.item in chosen %} checked{% endif %}>
-      {{ ui.who(one.item, one.name, one.role|role_name) }}
-      {% if effect.weeks %}<b class="big">{{ effect.each[one.item]|pts }}</b>{% endif %}</label></li>
-    {% endfor %}
-  </ul>
-  {% if not people %}{{ ui.empty("Nobody on this team") }}{% endif %}
+<fieldset class="card-pick"><legend>{{ legend }}</legend>
+  {% for one in people %}
+  <label class="opt card-slot"><input type="checkbox" name="{{ name }}" value="{{ one.item[0] }}-{{ one.item[1] }}"{% if one.item in chosen %} checked{% endif %}>
+    {{ cards.card(card_look(one.item), effect.each[one.item]|pts if effect.weeks else "", " projected", role=one.role|role_name if one.role != "Team" else "Team", thin=True) }}
+    <span class="picked">{{ icon("check", 14) }}</span></label>
+  {% else %}{{ ui.empty("Nobody on this team") }}{% endfor %}
 </fieldset>
 {% endmacro %}
 
@@ -41,19 +42,18 @@
 {% elif not terms.allowed %}{% set say = "There are no trades in this league." %}
 {% elif answers %}{% set say = "Your answer to the offer from " ~ words.person(other.id) ~ "." %}
 {% else %}{% set say = "Pick who goes and who comes. It stays between the two of you until it is accepted." %}{% endif %}
-{{ ui.strip("Counter offer" if answers else "Build a trade", say) }}
+<header class="build-head kit-{{ my_kit()[0] }}"><div class="wrap">
+  <h1>{{ "Counter offer" if answers else "Build a trade" }}</h1><p>{{ say }}</p>
+  {% if situation and terms.allowed and not answers %}
+  <form method="get" action="{{ url_for('trades.new') }}" class="trade-with">
+    <label for="with">Trade with</label><select name="with" id="with">{% if not other %}<option value="">Choose a manager</option>{% endif %}
+      {% for team in others %}<option value="{{ team.id }}"{% if other and team.id == other.id %} selected{% endif %}>{% if team.id in managers %}{{ managers[team.id] }}, {% endif %}{{ team.name }}</option>{% endfor %}</select>
+    {% for item in gives %}<input type="hidden" name="give" value="{{ item[0] }}-{{ item[1] }}">{% endfor %}
+    <button class="btn white">Show team</button>
+  </form>
+  {% endif %}</div></header>
 <div class="wrap">
 {% if situation and terms.allowed %}
-{% if not answers %}
-<section class="panel">
-  <form method="get" action="{{ url_for('trades.new') }}" class="trade-with">
-    <label class="field"><b>Trade with</b><select name="with" id="with">{% if not other %}<option value="">Choose a manager</option>{% endif %}
-      {% for team in others %}<option value="{{ team.id }}"{% if other and team.id == other.id %} selected{% endif %}>{% if team.id in managers %}{{ managers[team.id] }}, {% endif %}{{ team.name }}</option>{% endfor %}</select></label>
-    {% for item in gives %}<input type="hidden" name="give" value="{{ item[0] }}-{{ item[1] }}">{% endfor %}
-    <button class="btn plain">Show team</button>
-  </form>
-</section>
-{% endif %}
 {% if problem %}<p class="notice error alone" role="alert">{{ icon("x", 20) }}<span>{{ problem }}</span></p>{% endif %}
 {% if other %}
 <form method="post" action="{{ url_for('trades.create') }}" id="builder" data-check="{{ url_for('trades.check') }}">
@@ -61,8 +61,8 @@
   <input type="hidden" name="with" value="{{ other.id }}">
   {% if answers %}<input type="hidden" name="answers" value="{{ answers }}">{% endif %}
   <section class="panel flush">
-    {% if effect.weeks %}<div class="phd"><p>The numbers are projected points in {{ effect.weeks[0].label }}, the first week it would count for.</p></div>{% endif %}
-    <div class="two">
+    {% if effect.weeks %}<p class="colnote">Large figures: projected points in {{ effect.weeks[0].label|lower }}, the first week it would count for. Tap a card to put it in the trade.</p>{% endif %}
+    <div class="two-col">
       {{ choose("give", "You give", mine, gives) }}
       {{ choose("get", "You get from " ~ words.person(other.id), theirs, gets) }}
     </div>

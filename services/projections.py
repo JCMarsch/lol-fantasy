@@ -3,6 +3,7 @@
     for_items(league_id, items, day)                 expected points in one game: {item: 17.8}
     details(league_id, items, day)                   the same, with what it is based on
     still_to_come(league_id, items, first, last)     expected points of the matches not counted yet in those days
+    points_of_a_move(league_id, items, situation)    the same for a move made now: only what it still counts for
 
 How it works:
   1. Take his last 20 games from before `day` and count them with this league's own rules.
@@ -59,17 +60,19 @@ def details(league_id, items, day):
     return found
 
 
-def still_to_come(league_id, items, first_day, last_day):
+def still_to_come(league_id, items, first_day, last_day, matches_from=None):
     """{item: expected points of the matches of these days that are not counted yet}. 0 if there are none.
     A match that is over still belongs to them until its statistics have arrived.
 
     Projected final of a week = the points so far + this. Only games from before the first day are
     used, so during the week the number changes because matches end and for no other reason.
+
+    matches_from = leave out the matches before this day, for somebody who joins in the middle of the week.
     """
     with db.reading():
         form = _read_form(league_id, first_day)
         mode = rules.for_day(league_id, first_day)["season"]["series"]
-        matches = stored.matches_to_come(league_id, first_day, last_day)
+        matches = stored.matches_to_come(league_id, matches_from or first_day, last_day)
         line_ups = stored.line_ups(league_id)
 
     totals = {}
@@ -85,6 +88,18 @@ def still_to_come(league_id, items, first_day, last_day):
                 * (_per_game(form, item, _chance(form, team_id, other_id)) or 0)
         totals[item] = round(total, 1)
     return totals
+
+
+def points_of_a_move(league_id, items, situation):
+    """{item: expected points in the week that a move made now counts for}. situation = as services/moves.py gives it,
+    with a week. In a league without a weekly lock the week may be half over: its matches before the move do not count."""
+    week = situation["week"]
+    return still_to_come(league_id, items, week["starts_on"], week["ends_on"], first_day_of_a_move(situation))
+
+
+def first_day_of_a_move(situation):
+    """The first day of that week whose matches count for a move made now."""
+    return max(situation["week"]["starts_on"], situation["counts_from"])
 
 
 def sure_text(facts):
@@ -186,7 +201,7 @@ def _read_form(league_id, day):
         games["player", row["player_id"]].append(
             {"points": scoring.player_points(row, weights), "win": row["win"]})
     for team_id, rows in _group(team_games, "pro_team_id").items():
-        games["team", team_id] = _team_points_per_game(team_id, rows, weights)
+        games["team", team_id] = team_points_per_game(team_id, rows, weights)
 
     roles = {number: role for number, (role, _) in people.items()}
     by_role = defaultdict(list)
@@ -204,7 +219,7 @@ def _read_form(league_id, day):
     }
 
 
-def _team_points_per_game(team_id, rows, weights):
+def team_points_per_game(team_id, rows, weights):
     """A pro team also gets bonuses per match, such as a 2-0. They are spread over the games of that match."""
     found = []
     for games in _group(rows, "series_id").values():

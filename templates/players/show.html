@@ -1,0 +1,98 @@
+{# One player or pro team. The page is a painting: base.html draws it from `painted`, and scene.css says how high it is.
+   What stands on it, and everything below, is here. The data comes from blueprints/players.py #}
+{% extends "base.html" %}
+{% import "_shared/cards.html" as cards with context %}
+{% import "players/_words.html" as about with context %}
+{% set tab = "players" %}
+{% set is_team = person["item"][0] == "team" %}
+{% set is_mine = g.team and person.owner == g.team.id %}
+{% set is_over = g.league.status == "complete" %}
+{% set usual = "Average pro team" if is_team else "Average " ~ person.role|role_name|lower %}
+{% block title %}{{ person.name }}{% endblock %}
+{% block body_class %}player-page{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/player.css') }}">{% endblock %}
+
+{# One figure of this season, with the average of everybody with this role under it. #}
+{% macro figure(words, key, digits=1) %}{% set one = figures[key] %}{% if one["value"] is not none %}<div><dt>{{ words }}</dt><dd>{{ ("%." ~ digits ~ "f")|format(one["value"]) }}{% if one.usual is not none %}<small>{{ usual }} {{ ("%." ~ digits ~ "f")|format(one.usual) }}</small>{% endif %}</dd></div>{% endif %}{% endmacro %}
+
+{% block content %}
+<section class="mural" aria-label="{{ person.name }}">
+  <h1 class="sr">{{ person.name }}</h1>
+  <div class="words">
+    {% if is_team %}<span class="big-badge">{{ cards.window(painted) }}</span>
+    {% elif champion %}<p class="known"><span class="nb"><span class="pre">Most played: </span>{{ champion[0] }},</span> <span class="nb">{{ champion[1] }} {{ "game" if champion[1] == 1 else "games" }}{{ " this season" if not story.is_older }}</span></p>{% endif %}
+    <p class="own"><span>{{ person.role|role_name }}{% if not is_team %}, {{ person.pro_name }}{% endif %}</span>
+      <span>{% if is_mine %}<b>On your team</b>
+      {% elif person.owner %}On <a href="{{ url_for('team.show', team_id=person.owner) }}">{% if managers.get(person.owner) %}{{ managers[person.owner] }}'s team{% else %}{{ about.team_name(person.owner) }}{% endif %}</a>
+      {% elif not person.in_pool %}Not in a line-up now
+      {% elif person.settled_at %}On waivers until {{ person.settled_at|when }}
+      {% elif is_over %}On nobody's team{% elif before %}Not drafted yet{% else %}Free now{% endif %}</span></p>
+    <div class="pact">
+    {% if not g.team or is_over %}
+    {% elif before %}
+      {% if my_list is not none and drafting not in ("complete", "cancelled") and person.in_pool and not person.owner %}
+      {% if person["item"] in my_list %}{{ about.list_button(person["item"], "remove", "Take off my list", person.name, my_list, "btn", "player") }}{% else %}{{ about.list_button(person["item"], "add", "Add to my list", person.name, my_list, "btn main", "player") }}{% endif %}{% endif %}
+    {% elif is_mine %}<a class="btn{{ ' main' if not situation.locked_until }}" href="{{ url_for('players.index', **{'for': about.code(person['item'])}) }}">Swap{% if situation.locked_until and week %} for {{ week.label|lower }}{% endif %}</a>
+      {% if situation.locked_until %}<small>Rosters are locked, so it happens {{ situation.locked_until|when }}</small>{% endif %}
+    {% elif person.owner %}{% if situation.rules.trades.veto != "no_trades" %}<a class="btn main" href="{{ url_for('trades.new', get=about.code(person['item']), **{'with': person.owner}) }}">Propose a trade</a>{% endif %}
+    {% elif person.asked %}<a class="btn" href="{{ url_for('moves.index') }}">You have asked</a>
+    {% elif person.in_pool %}<a class="btn main" href="{{ url_for('moves.new', add=about.code(person['item']), drop=about.code(person.instead_of) if person.instead_of else none) }}">{{ about.verb(person, situation) }} {{ painted.name }}</a>
+      {# On waivers: when that is settled stands above the button already. #}
+      {% if situation.locked_until and not person.settled_at %}<small>Rosters are locked, so it happens {{ situation.locked_until|when }}</small>{% endif %}{% endif %}
+    </div>
+  </div>
+  <p class="finding">{% if verdict %}{{ verdict }}{% elif story.games|length >= 3 %}Some figures of their games have not arrived yet{% elif story.games %}{{ story.games|length }} {{ "game" if story.games|length == 1 else "games" }} so far, too few to speak of form{% else %}No games yet{% endif %}</p>
+
+  {% if story.chart %}
+  {# The last games as bars, against the player's own average. A game that was won is solid, a lost one an outline #}
+  {% set top = [story.chart|map(attribute="points")|max, (person.average or 0) * 1.2, 1]|max %}
+  <div class="evidence"><div class="chart-h"><h2>Their last {% if story.chart|length > 8 %}<span class="w">{{ story.chart|length }}</span><span class="s">8</span>{% else %}{{ story.chart|length }}{% endif %} games{{ ", from before this season" if story.is_older }}{% if story.chart|length >= 3 %}, last three underlined{% endif %}</h2>
+    <p class="key"><span class="won">Won</span><span class="lost">Lost</span>{% if person.average %}<span class="avg">Average {{ person.average|pts }}{{ " (last 20)" if story.games|length > person.games }}</span>{% endif %}</p></div>
+    <ol class="last-games" data-vars="--n:{{ story.chart|length }};--avg:{{ ((person.average or 0) / top)|round(3) }}">
+    {% for game in story.chart %}<li class="{{ 'won' if game.win else 'lost' }}{{ ' older' if loop.revindex > 8 }}{{ ' now' if loop.revindex < 4 and story.chart|length >= 3 }}" data-vars="--v:{{ ([game.points, 0]|max / top)|round(3) }}"><b>{{ game.points|pts }}<span class="sr"> points,</span></b><i></i><small><span class="sr">{{ "won" if game.win else "lost" }} against </span>{{ game.against or "?" }}</small></li>{% endfor %}</ol></div>
+
+  {% set top_game = story.best %}
+  <p class="bestg">{% if top_game.champion %}{{ cards.mini(champion_look(top_game.champion)) }}{% endif %}<span class="t"><b>Best game{{ " this season" if not story.is_older }}</b><small>{% if top_game.champion %}{{ top_game.champion }}, {% endif %}{% if not is_team %}{{ top_game.kills if top_game.kills is not none else "?" }}/{{ top_game.deaths if top_game.deaths is not none else "?" }}/{{ top_game.assists if top_game.assists is not none else "?" }}, {% endif %}{{ ("Won" if top_game.win else "Lost") if is_team else "won" if top_game.win else "lost" }} v {{ top_game.against }}{% if top_game.week %}, {{ top_game.week.name|lower if top_game.week.name.startswith("Week") else top_game.week.name }}{% endif %}</small></span><strong>{{ top_game.points|pts }}<span class="sr"> points</span></strong></p>
+
+  <dl class="tape">
+    {{ figure("Points a game", "points") }}
+    {% if is_team %}{{ figure("Barons a game", "barons") }}{{ figure("Dragons a game", "dragons") }}
+    {% else %}{% if figures.kills["value"] is not none and figures.deaths["value"] is not none and figures.assists["value"] is not none %}<div><dt>Kills/deaths/assists</dt><dd>{{ "%.1f/%.1f/%.1f"|format(figures.kills["value"], figures.deaths["value"], figures.assists["value"]) }}{% if figures.kills.usual is not none and figures.deaths.usual is not none and figures.assists.usual is not none %}<small>{{ usual }} {{ "%.1f/%.1f/%.1f"|format(figures.kills.usual, figures.deaths.usual, figures.assists.usual) }}</small>{% endif %}</dd></div>{% endif %}
+    {{ figure("CS a game", "cs", 0) }}{% endif %}
+    <div><dt>Games won</dt><dd>{{ story.games|selectattr("win")|list|length }} of {{ story.games|length }}</dd></div>
+    {% if this_week %}<div><dt>{{ this_week.name }} so far</dt><dd>{{ this_week.points|pts if this_week.played else "–" }}</dd></div>{% endif %}
+    {% if week and person.projected is not none %}<div><dt>Projected, {{ week.label|lower }}</dt><dd>{{ person.projected|pts }}{% if person.gain is not none and person.instead_of %}<small>Yours: {{ people[person.instead_of].name }} {{ people[person.instead_of].projected|pts }}</small>{% endif %}</dd></div>{% endif %}
+  </dl>
+  {% endif %}
+</section>
+
+<div class="wrap under">
+<section class="panel span2"><h2>Every game</h2>
+  {% macro log(one) %}
+  <li class="wk"><h3>{{ one.name }}</h3><b>{{ one.total|pts }}<span class="sr"> points</span></b></li>
+  {% for match in one.matches %}
+  <li class="mt"><span>{{ match.match_date|day }} v {{ match.against }}{% if match.state == "finished" %}, {{ "won" if match.ours > match.theirs else "lost" if match.ours < match.theirs else "level" }} {{ match.ours }}–{{ match.theirs }}{% endif %}</span><span>{{ match.total|pts }}</span></li>
+  {% for game in match.games %}
+  <li class="gm">{{ cards.mini(champion_look(game.champion)) if game.champion else "" }}<span class="gt"><b>{{ game.champion or "Game " ~ game.game_no }}</b><small>{% if game.champion %}Game {{ game.game_no }}, {{ "won" if game.win else "lost" }}{% else %}{{ "Won" if game.win else "Lost" }}{% endif %}</small></span>
+    <span class="gk">{% if is_team %}<b>{{ game.barons if game.barons is not none else "?" }} and {{ game.dragons if game.dragons is not none else "?" }}</b><small>barons, dragons</small>{% else %}<b>{{ game.kills if game.kills is not none else "?" }}/{{ game.deaths if game.deaths is not none else "?" }}/{{ game.assists if game.assists is not none else "?" }}</b><small>{{ game.cs if game.cs is not none else "?" }} CS</small>{% endif %}</span>
+    <b class="gp">{{ game.points|pts }}<span class="sr"> points</span></b></li>
+  {% endfor %}
+  {% if match.is_long %}<li class="long">A series pays the same however many games it took, so each of these games counts for a part.</li>{% endif %}
+  {% endfor %}
+  {% endmacro %}
+  {% if weeks %}<ol class="games-l">{% for one in weeks[:weeks_shown] %}{{ log(one) }}{% endfor %}</ol>
+  {% if weeks|length > weeks_shown %}<details class="morer"><summary><span><b>Show the {{ weeks|length - weeks_shown }} {{ "week" if weeks|length - weeks_shown == 1 else "weeks" }} before that</b></span>{{ icon("down", 20) }}</summary><ol class="games-l">{% for one in weeks[weeks_shown:] %}{{ log(one) }}{% endfor %}</ol></details>{% endif %}
+  <p class="note">The figure beside each match is what it paid under this league's rules{% if is_team %}, with the bonus for a match won without losing a game{% endif %}.</p>
+  {% else %}<p class="note">{{ "No games in this season yet." }}{% if story.is_older %} The figures at the top are from before it.{% endif %}</p>{% endif %}
+</section>
+<div class="beside">
+{% if not is_over %}<section class="panel"><h2>Next matches</h2>
+  {% if next_matches %}<ul class="plain-l">{% for match in next_matches %}<li><b>v {{ match.against }}</b><span>{{ match.at }}, best of {{ match.best_of }}</span></li>{% endfor %}</ul>
+  {% elif next_matches is none %}<p class="note">{{ person.name }} can't be added at the moment: not in a line-up, or the pro team is out.</p>
+  {% else %}<p class="note">No match is planned.</p>{% endif %}</section>{% endif %}
+{% if colleagues %}<section class="panel"><h2>Line-up</h2><ul class="rows">{% for one in colleagues %}<li>{{ cards.who(card_look(one["item"]), one.role|role_name ~ (", " ~ one.average|pts ~ " a game" if one.average else ""), about.address(one["item"])) }}</li>{% endfor %}</ul></section>{% endif %}
+<section class="panel"><h2>In this league</h2>
+  {% if history %}<ul class="plain-l hist">{% for one in history %}<li><time>{{ one.day|day }}</time><span>{{ one.text }}</span></li>{% endfor %}</ul>
+  {% else %}<p class="note">Nobody has had {{ "this pro team" if is_team else "them" }} yet.</p>{% endif %}</section>
+</div></div>
+{% endblock %}
