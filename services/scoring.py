@@ -108,7 +108,7 @@ def _score_spot(league_id, day, spot, day_rules):
             is_partial = True
         share = share_of(day_rules["season"]["series"], series["best_of"], total)
         if is_team:
-            result = _result_for(spot["pro_team_id"], series) if is_finished else None
+            result = result_for(spot["pro_team_id"], series) if is_finished else None
             points += pro_team_points(games, series["best_of"], day_rules["scoring"], share, result)
         else:
             points += share * sum(player_points(game, day_rules["scoring"]) for game in games)
@@ -123,7 +123,7 @@ def _by_series(lines):
     return groups.values()
 
 
-def _result_for(pro_team_id, series):
+def result_for(pro_team_id, series):
     """(won, lost) as this pro team sees it."""
     if series["team_a_id"] == pro_team_id:
         return series["wins_a"], series["wins_b"]

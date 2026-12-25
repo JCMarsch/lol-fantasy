@@ -1,227 +1,205 @@
-import math
-import os
-import sys
+"""Expected points: services/projections.py. The draft and every page use the same numbers."""
+
+import time
 
 import pytest
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from database import connection as db
+from services import draft, projections, rules
+from tests.helpers import fixture, make_league, pid, player, pro_team, roster, series, set_rules, tid
 
-from services.legacy_projections import (  # noqa: E402
-    MatchupProjection,
-    SeriesState,
-    TeamForm,
-    blended_ppg,
-    expected_games_remaining,
-    project_matchup,
-    team_win_probability,
-)
+DAY = "2027-05-01"
+GAME = (4, 2, 6, 250, 1)                                 # kills, deaths, assists, CS, won: 33.5 points in league 2
+ALL_LOST = (4, 2, 6, 250, 0)                             # the same and lost: 31.5
+CHOVY, FAKER, RULER = "Chovy", "Faker", "Ruler"
 
 
-class TestExpectedGamesRemaining:
-    """BO3 state table is exact; other formats fall back to an upper bound."""
-
-    @pytest.mark.parametrize("p, expected", [
-        (0.5, 2.5),   # coin flip: max expected length
-        (1.0, 2.0),   # A wins every game → 2-0 sweep
-        (0.0, 2.0),   # B wins every game → 2-0 sweep
-        (0.6, 2.48),  # slight favourite → 2 + 2*0.6*0.4
-    ])
-    def test_bo3_from_fresh(self, p, expected):
-        assert math.isclose(
-            expected_games_remaining(3, 0, 0, p), expected, abs_tol=0.01
-        )
-
-    def test_bo3_a_leads_one_zero(self):
-        assert math.isclose(
-            expected_games_remaining(3, 1, 0, 0.6), 1.4, abs_tol=0.001
-        )
-
-    def test_bo3_b_leads_zero_one(self):
-        assert math.isclose(
-            expected_games_remaining(3, 0, 1, 0.6), 1.6, abs_tol=0.001
-        )
-
-    def test_bo3_tied_forces_game_three(self):
-        assert expected_games_remaining(3, 1, 1, 0.5) == 1.0
-        assert expected_games_remaining(3, 1, 1, 0.9) == 1.0
-
-    @pytest.mark.parametrize("wins_a, wins_b", [(2, 0), (2, 1), (0, 2), (1, 2)])
-    def test_bo3_series_over(self, wins_a, wins_b):
-        assert expected_games_remaining(3, wins_a, wins_b, 0.5) == 0.0
-
-    def test_bo5_fallback_uses_upper_bound(self):
-        assert expected_games_remaining(5, 0, 0, 0.5) == 5.0
-        assert expected_games_remaining(5, 2, 1, 0.5) == 2.0
-
-    def test_bo5_completed(self):
-        assert expected_games_remaining(5, 3, 0, 0.5) == 0.0
+def details(*names, league_id=2, day=DAY):
+    items = [player(name) for name in names]
+    found = projections.details(league_id, items, day)
+    return [found[item] for item in items]
 
 
-class TestBlendedPPG:
-    def test_coin_flip_is_midpoint(self):
-        assert blended_ppg(0.5, 20.0, 10.0) == 15.0
-
-    def test_certain_win_uses_win_average(self):
-        assert blended_ppg(1.0, 20.0, 10.0) == 20.0
-
-    def test_certain_loss_uses_loss_average(self):
-        assert blended_ppg(0.0, 20.0, 10.0) == 10.0
-
-    def test_favourite_tilts_toward_wins(self):
-        assert blended_ppg(0.7, 20.0, 10.0) == 17.0
+@pytest.fixture
+def fresh(site):
+    """League 2 without the games of 2026, so that every number can be worked out by hand."""
+    db.query("DELETE FROM pro_games")
 
 
-class TestTeamWinProbability:
-    def test_proportional_to_win_rates(self):
-        # wr_a = 0.7, wr_b = 0.3 → p = 0.7 / (0.7 + 0.3) = 0.7
-        assert team_win_probability(7, 10, 3, 10) == pytest.approx(0.7)
+# ── One game ─────────────────────────────────────────────────────────────────
 
-    def test_winless_team(self):
-        # wr_a = 0, wr_b = 1 → denom=1, p=0
-        assert team_win_probability(0, 10, 10, 10) == 0.0
-
-    def test_below_min_matches_returns_neutral(self):
-        assert team_win_probability(2, 2, 0, 2) == 0.5
-        assert team_win_probability(7, 10, 0, 2) == 0.5
-
-    def test_both_winless_returns_neutral(self):
-        # denom == 0, guard kicks in
-        assert team_win_probability(0, 5, 0, 5) == 0.5
-
-    def test_custom_min_matches(self):
-        assert team_win_probability(2, 2, 0, 2, min_matches=2) == 1.0
+def test_somebody_who_always_plays_the_same_gets_that(fresh):
+    for day in range(1, 6):
+        series(f"2027-04-0{day}", "Gen.G", "T1", [{CHOVY: GAME}] * 2)
+    assert projections.for_items(2, [player(CHOVY)], DAY) == {player(CHOVY): 33.5}
 
 
-class TestProjectMatchup:
-    """End-to-end on hand-built fixtures. Replaces integration tests."""
+def test_the_role_average_counts_like_four_games(fresh):
+    series("2027-04-01", "Gen.G", "T1", [{CHOVY: (0, 0, 0, 0, 1), RULER: (9, 0, 9, 300, 1)}])
+    series("2027-04-02", "T1", "Gen.G", [{FAKER: (10, 0, 0, 0, 1)}])
+    chovy, faker, ruler = details(CHOVY, FAKER, RULER)
+    # Mids made 2 and 32, so 17 on average. All games were won, so nothing is added for winning.
+    assert chovy["points"] == round((2 + 4 * 17) / 5, 2) and faker["points"] == round((32 + 4 * 17) / 5, 2)
+    assert ruler["points"] == ruler["average"] == 57.5                                # the only ADC with a game
+    assert chovy["average"] == 2 and chovy["last"] == [2.0]
 
-    def _rows(self, *pairs):
-        return [{"player_name": n, "pro_team": t} for n, t in pairs]
 
-    def test_no_series_returns_zero_totals(self):
-        result = project_matchup(
-            home_rows=self._rows(("Faker", "T1")),
-            away_rows=self._rows(("Chovy", "GEN")),
-            series_states=[],
-            team_form={
-                "Faker": TeamForm(25.0, 10.0),
-                "Chovy": TeamForm(22.0, 9.0),
-            },
-            team_records={"T1": (8, 10), "GEN": (7, 10)},
-        )
-        assert result.home_total == 0.0
-        assert result.away_total == 0.0
-        assert result.per_player_points == {}
+def test_without_any_game_it_is_the_role_average(fresh):
+    series("2027-04-02", "T1", "Gen.G", [{FAKER: (10, 0, 0, 0, 1)}] * 2)
+    [chovy] = details(CHOVY)
+    assert chovy == {"points": 32.0, "average": None, "last": [], "games": 0, "sure": "guess"}
+    # Nobody of his role has played either: then it is the average of all players.
+    assert details(RULER)[0]["points"] == 32.0
 
-    def test_coin_flip_matchup_blends_evenly(self):
-        # 50/50 series, 2.5 expected games, PPG blend = (20+10)/2 = 15
-        # Expected points = 2.5 * 15 = 37.5
-        result = project_matchup(
-            home_rows=self._rows(("Faker", "T1")),
-            away_rows=self._rows(("Chovy", "GEN")),
-            series_states=[SeriesState("T1", "GEN", 0, 0, 3)],
-            team_form={
-                "Faker": TeamForm(20.0, 10.0),
-                "Chovy": TeamForm(20.0, 10.0),
-            },
-            team_records={"T1": (5, 10), "GEN": (5, 10)},
-        )
-        assert result.home_total == 37.5
-        assert result.away_total == 37.5
-        assert result.per_team_expected_games["T1"] == pytest.approx(2.5)
 
-    def test_favourite_side_gets_more_points(self):
-        # T1 at 80% win rate vs GEN at 20% → p=0.8, E[games]=2.32
-        # Faker E[pts] = 2.32 * (0.8*20 + 0.2*10) = 2.32 * 18 = 41.76
-        # Chovy E[pts] = 2.32 * (0.2*20 + 0.8*10) = 2.32 * 12 = 27.84
-        result = project_matchup(
-            home_rows=self._rows(("Faker", "T1")),
-            away_rows=self._rows(("Chovy", "GEN")),
-            series_states=[SeriesState("T1", "GEN", 0, 0, 3)],
-            team_form={
-                "Faker": TeamForm(20.0, 10.0),
-                "Chovy": TeamForm(20.0, 10.0),
-            },
-            team_records={"T1": (8, 10), "GEN": (2, 10)},
-        )
-        assert result.home_total > result.away_total
-        assert result.home_total == pytest.approx(41.8, abs=0.1)
-        assert result.away_total == pytest.approx(27.8, abs=0.1)
+def test_with_nothing_stored_at_all_there_is_no_number(fresh):
+    items = [player(CHOVY), pro_team("T1")]
+    assert projections.for_items(2, items, DAY) == dict.fromkeys(items)
+    assert projections.still_to_come(2, items, "2027-04-05", "2027-04-11") == dict.fromkeys(items, 0)
+    assert draft.projected_points(2) == {}
 
-    def test_rejects_players_without_form(self):
-        result = project_matchup(
-            home_rows=self._rows(("Unknown", "T1")),
-            away_rows=self._rows(("Chovy", "GEN")),
-            series_states=[SeriesState("T1", "GEN", 0, 0, 3)],
-            team_form={"Chovy": TeamForm(20.0, 10.0)},
-            team_records={"T1": (5, 10), "GEN": (5, 10)},
-        )
-        assert result.home_total == 0.0
-        assert "Unknown" not in result.per_player_points
-        assert "Chovy" in result.per_player_points
 
-    def test_team_playing_two_series_accumulates(self):
-        # T1 plays two series this week: vs GEN and vs DK
-        result = project_matchup(
-            home_rows=self._rows(("Faker", "T1")),
-            away_rows=[],
-            series_states=[
-                SeriesState("T1", "GEN", 0, 0, 3),
-                SeriesState("T1", "DK", 0, 0, 3),
-            ],
-            team_form={"Faker": TeamForm(20.0, 10.0)},
-            team_records={
-                "T1": (5, 10), "GEN": (5, 10), "DK": (5, 10),
-            },
-        )
-        # Two 50/50 series → 2.5 + 2.5 = 5.0 expected games
-        assert result.per_team_expected_games["T1"] == pytest.approx(5.0)
-        # Faker: 5 games × 15 PPG = 75
-        assert result.home_total == 75.0
+@pytest.mark.parametrize("games, sure, words", [
+    (0, "guess", "No games yet, so this is the average for the role."),
+    (1, "guess", "Only 1 game so far, so this is a rough guess."),
+    (2, "guess", "Only 2 games so far, so this is a rough guess."),
+    (3, "rough", "Only 3 games so far, so this is a rough guess."),
+    (8, "good", "From the last 8 games.")])
+def test_it_says_how_sure_it_is(fresh, games, sure, words):
+    series("2027-04-01", "T1", "Gen.G", [{FAKER: GAME}])
+    for number in range(games):
+        series(f"2027-04-{number + 2:02d}", "Gen.G", "T1", [{CHOVY: GAME}])
+    [chovy] = details(CHOVY)
+    assert (chovy["games"], chovy["sure"], projections.sure_text(chovy)) == (games, sure, words)
 
-    def test_in_progress_series_uses_current_state(self):
-        # T1 leads 1-0 in a 50/50 series → 1.5 more games expected
-        result = project_matchup(
-            home_rows=self._rows(("Faker", "T1")),
-            away_rows=[],
-            series_states=[SeriesState("T1", "GEN", 1, 0, 3)],
-            team_form={"Faker": TeamForm(20.0, 10.0)},
-            team_records={"T1": (5, 10), "GEN": (5, 10)},
-        )
-        # E[games] = 1 + (1-0.5) = 1.5, blended PPG = 15 → 22.5
-        assert result.home_total == pytest.approx(22.5, abs=0.01)
 
-    def test_completed_series_contributes_nothing(self):
-        result = project_matchup(
-            home_rows=self._rows(("Faker", "T1")),
-            away_rows=[],
-            series_states=[SeriesState("T1", "GEN", 2, 1, 3)],
-            team_form={"Faker": TeamForm(20.0, 10.0)},
-            team_records={"T1": (5, 10), "GEN": (5, 10)},
-        )
-        assert result.home_total == 0.0
-        assert "T1" not in result.per_team_expected_games
+def test_only_the_last_twenty_games_from_before_the_day_count(fresh):
+    series("2027-04-01", "Gen.G", "T1", [{CHOVY: (50, 0, 0, 0, 1)}])                  # too long ago
+    for number in range(20):
+        series(f"2027-04-{number + 2:02d}", "Gen.G", "T1", [{CHOVY: GAME}])
+    series(DAY, "Gen.G", "T1", [{CHOVY: (50, 0, 0, 0, 1)}])                           # not known on that day
+    [chovy] = details(CHOVY)
+    assert (chovy["games"], chovy["points"], chovy["last"]) == (20, 33.5, [33.5] * 5)
+    assert details(CHOVY, day="2027-05-02")[0]["last"][-1] == 152.0                   # the newest stands at the end
 
-    def test_per_player_ppg_for_player_with_no_upcoming_series(self):
-        # Player's team isn't playing — Est PPG should fall back to midpoint
-        result = project_matchup(
-            home_rows=self._rows(("Faker", "T1"), ("Zeus", "T1")),
-            away_rows=self._rows(("BenchGuy", "BRO")),  # BRO not in any series
-            series_states=[SeriesState("T1", "GEN", 0, 0, 3)],
-            team_form={
-                "Faker": TeamForm(20.0, 10.0),
-                "Zeus": TeamForm(18.0, 8.0),
-                "BenchGuy": TeamForm(16.0, 6.0),
-            },
-            team_records={"T1": (5, 10), "GEN": (5, 10)},
-        )
-        # BRO has no series → midpoint fallback = (16+6)/2 = 11
-        assert result.per_player_ppg["BenchGuy"] == pytest.approx(11.0)
-        assert "BenchGuy" not in result.per_player_points
 
-    def test_returns_matchup_projection_type(self):
-        result = project_matchup(
-            home_rows=[], away_rows=[], series_states=[],
-            team_form={}, team_records={},
-        )
-        assert isinstance(result, MatchupProjection)
+def test_cancelled_matches_and_blank_statistics_do_not_count(fresh):
+    series("2027-04-01", "Gen.G", "T1", [{CHOVY: GAME}])
+    struck_off = series("2027-04-02", "Gen.G", "T1", [{CHOVY: (50, 0, 0, 0, 1)}])
+    db.query("UPDATE pro_series SET state = 'cancelled' WHERE id = ?", (struck_off,))
+    series("2027-04-03", "Gen.G", "T1", [{CHOVY: (None, 2, 6, 250, 1)}])
+    [chovy] = details(CHOVY)
+    assert (chovy["games"], chovy["points"]) == (1, 33.5)
+
+
+def test_last_season_counts_before_the_new_one_has_begun(site):
+    """At the draft nobody has played a game of the new season."""
+    assert db.one("SELECT 1 FROM pro_series WHERE competition_id = 2") is None
+    [chovy] = details(CHOVY)
+    assert chovy["games"] > 0 and chovy["points"] > 0
+
+
+def test_every_league_gets_its_own_scoring(fresh):
+    make_league(4, (6,))
+    set_rules(4, rules.make("Like 2026", scoring={"kill": 10}))
+    series("2027-04-01", "Gen.G", "T1", [{CHOVY: GAME}])
+    assert details(CHOVY)[0]["points"] == 33.5 and details(CHOVY, league_id=4)[0]["points"] == 33.5 + 4 * 7
+
+
+# ── Winning ──────────────────────────────────────────────────────────────────
+
+def test_a_better_pro_team_is_worth_a_little(fresh):
+    """Two mids with the same games. One of them now plays for the team that wins."""
+    for number in range(1, 9):
+        series(f"2027-04-0{number}", "Gen.G", "T1", [{RULER: GAME}])                  # Gen.G wins everything
+        series(f"2027-04-1{number}", "T1", "Gen.G", [{"Keria": ALL_LOST}])            # T1 loses everything
+        series(f"2027-04-2{number}", "Hanwha Life Esports", "BNK FEARX", [{"Zeka": GAME if number % 2 else ALL_LOST}])
+    chovy, faker, zeka = details(CHOVY, FAKER, "Zeka")                                # chovy and faker: no games
+    assert faker["points"] < zeka["points"] < chovy["points"]
+    assert chovy["points"] - faker["points"] < 2                                      # winning pays 2 points here
+
+
+def test_a_harder_match_is_worth_less(fresh):
+    for number in range(1, 9):
+        series(f"2027-04-0{number}", "Gen.G", "BNK FEARX", [{CHOVY: GAME if number % 2 else ALL_LOST}])
+        series(f"2027-04-1{number}", "T1", "BNK FEARX", [{FAKER: GAME}])              # T1 wins everything
+        series(f"2027-04-1{number}", "BNK FEARX", "Kiwoom DRX", [{"VicLa": ALL_LOST}])
+    match = fixture("2027-05-05")                                                     # Gen.G v T1
+    hard = projections.still_to_come(2, [player(CHOVY)], DAY, "2027-05-09")[player(CHOVY)]
+    db.query("UPDATE pro_series SET team_b_id = ? WHERE id = ?", (tid("BNK FEARX"), match))
+    easy = projections.still_to_come(2, [player(CHOVY)], DAY, "2027-05-09")[player(CHOVY)]
+    assert 0 < hard < easy
+
+
+# ── Pro teams ────────────────────────────────────────────────────────────────
+
+def test_a_pro_team_with_its_bonuses(fresh):
+    """Win 5, baron 1 and 2 dragons make 8 a game. A clean 3-0 pays 3 more, so 1 more per game."""
+    series("2027-04-01", "Gen.G", "T1", [{CHOVY: GAME}] * 3, best_of=5)
+    facts = projections.details(2, [pro_team("Gen.G")], DAY)[pro_team("Gen.G")]
+    assert facts["points"] == 9.0 and facts["last"] == [9.0] * 3
+
+
+def test_a_pro_team_without_games_is_not_measured_with_players(fresh):
+    series("2027-04-01", "Gen.G", "T1", [{CHOVY: GAME}] * 2)
+    assert projections.for_items(2, [pro_team("BNK FEARX")], DAY)[pro_team("BNK FEARX")] < 9
+
+
+# ── The matches still to come ────────────────────────────────────────────────
+
+def test_a_week_is_the_sum_of_its_matches(fresh):
+    series("2027-04-01", "Gen.G", "T1", [{CHOVY: GAME}] * 2)
+    items = [player(CHOVY), player(RULER), pro_team("Gen.G"), player("Zeka")]
+    before = projections.still_to_come(2, items, "2027-05-03", "2027-05-09")
+    assert before == dict.fromkeys(items, 0)
+    first, second = fixture("2027-05-05"), fixture("2027-05-08")
+    week = projections.still_to_come(2, items, "2027-05-03", "2027-05-09")
+    # "Every game counts" in this league, and a best of 3 takes 2.4 games on average. Two matches.
+    assert week[player(CHOVY)] == pytest.approx(33.5 * 2.4 * 2, abs=2)
+    assert week[player("Zeka")] == 0 and week[pro_team("Gen.G")] > 0
+
+    db.query("UPDATE pro_series SET state = 'finished', wins_a = 2 WHERE id = ?", (first,))
+    left = projections.still_to_come(2, items, "2027-05-03", "2027-05-09")
+    assert left[player(CHOVY)] == pytest.approx(week[player(CHOVY)] / 2, abs=.1)
+    db.query("UPDATE pro_series SET state = 'cancelled' WHERE id = ?", (second,))
+    assert projections.still_to_come(2, items, "2027-05-03", "2027-05-09") == dict.fromkeys(items, 0)
+
+
+def test_a_benched_player_has_nothing_to_come(fresh):
+    series("2027-04-01", "Gen.G", "T1", [{CHOVY: GAME}] * 2)
+    fixture("2027-05-05")
+    roster(2, 200, Mid=CHOVY)
+    db.query("UPDATE competition_players SET active = 0 WHERE player_id = ?", (pid(CHOVY),))
+    assert projections.still_to_come(2, [player(CHOVY)], "2027-05-03", "2027-05-09") == {player(CHOVY): 0}
+    assert details(CHOVY)[0]["points"] == 33.5           # what he makes when he plays is still known
+
+
+@pytest.mark.parametrize("mode, best_of, played, left", [
+    ("per_series", 3, 0, 2), ("per_series", 3, 1, 1), ("per_series", 3, 2, 0), ("per_series", 5, 0, 3),
+    ("every_game", 3, 0, 2.4), ("every_game", 1, 0, 1), ("every_game", 5, 0, 3.9), ("every_game", 3, 3, 0)])
+def test_how_many_games_a_match_still_pays(mode, best_of, played, left):
+    assert projections.games_left(mode, best_of, played) == left
+
+
+# ── In the draft, and how long it takes ──────────────────────────────────────
+
+def test_the_draft_uses_the_same_numbers(site):
+    points = draft.projected_points(2, now=1_806_000_000_000)
+    assert points["player:%d" % pid(CHOVY)] == projections.for_items(2, [player(CHOVY)], "2027-03-26")[player(CHOVY)]
+    assert len(points) == db.one("SELECT COUNT(*) FROM league_players WHERE league_id = 2")[0] \
+        + db.one("SELECT COUNT(*) FROM league_pro_teams WHERE league_id = 2")[0]
+
+
+def test_a_whole_league_takes_a_fraction_of_a_second(season):
+    """The draft room asks once a second. The numbers are frozen at kick-off, but the lobby works them out."""
+    items = [("player", row["player_id"]) for row in db.query("SELECT player_id FROM league_players WHERE league_id = 2")]
+    start = time.perf_counter()
+    projections.still_to_come(2, items, "2027-05-10", "2027-05-16")
+    assert time.perf_counter() - start < 0.5             # 0.02 on an ordinary computer
+
+
+def test_the_projected_final_only_moves_when_matches_end(season):
+    """Results of this week may not change the usual rate, or the number would jump for no visible reason."""
+    before = projections.details(2, [("player", 42)], "2027-05-10")
+    db.query("DELETE FROM pro_games WHERE series_id IN (SELECT id FROM pro_series WHERE match_date >= '2027-05-10')")
+    assert projections.details(2, [("player", 42)], "2027-05-10") == before

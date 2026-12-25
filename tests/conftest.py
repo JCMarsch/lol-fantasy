@@ -7,6 +7,7 @@ file, start the scheduler or send an email.
 
 import atexit
 import os
+import re
 import shutil
 import socket
 import sys
@@ -260,22 +261,64 @@ def site(_site_files, tmp_path, monkeypatch):
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "site.db"))
 
 
+# ── A site that looks like a real one (see tests/season_2027.py) ─────────────
+
+@pytest.fixture(scope="session")
+def _season_files(tmp_path_factory):
+    from tests import season_2027
+    folder = tmp_path_factory.mktemp("season")
+    for moment in season_2027.NOW:
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setenv("DATABASE_PATH", str(folder / f"{moment}.db"))
+            season_2027.build(folder / f"{moment}.db", moment)
+    return folder
+
+
+def _use_season(moment, files, tmp_path, monkeypatch, set_clock):
+    from tests import helpers, season_2027
+    helpers.copy_database(files / f"{moment}.db", tmp_path / "season.db")
+    monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "season.db"))
+    set_clock(*[int(part) for part in re.findall(r"\d+", season_2027.NOW[moment])[:5]])
+
+
+@pytest.fixture
+def season(_season_files, tmp_path, monkeypatch, set_clock):
+    """League 1 is finished, league 2 is in week 6 with eight teams, league 3 is empty. It is Friday 14 May 2027."""
+    _use_season("friday", _season_files, tmp_path, monkeypatch, set_clock)
+
+
+@pytest.fixture
+def season_tuesday(_season_files, tmp_path, monkeypatch, set_clock):
+    """The same three days earlier, on Tuesday evening: rosters are still open and two claims are waiting."""
+    _use_season("tuesday", _season_files, tmp_path, monkeypatch, set_clock)
+
+
 # ── The website (see tests/website.py) ───────────────────────────────────────
 
 @pytest.fixture
 def app(site):
     """The website on the test site: league 1 (finished), 2 and 3 (running), and the empty league 4."""
-    import app as app_module
-    from blueprints import auth
     from tests import website
     website.fill(2)
     website.fill(3)
     website.make_empty_league(4)
+    return _website()
+
+
+def _website():
+    import app as app_module
+    from blueprints import auth
     auth.forget_failures()
     app = app_module.create_app()
     app.config["TESTING"] = True
     app.config["WTF_CSRF_ENABLED"] = False       # the tests of the form protection switch it on again
     return app
+
+
+@pytest.fixture
+def season_app(season):
+    """The website on the realistic site. client = season_app.test_client()"""
+    return _website()
 
 
 @pytest.fixture

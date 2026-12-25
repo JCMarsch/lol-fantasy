@@ -561,10 +561,7 @@ def projected_points(league_id, now=None):
     if not items:
         return {}
     day = rosters.effective_day(league_id, as_text(now_ms(now)))
-    try:
-        points = projections.for_items(league_id, items, day)
-    except NotImplementedError:
-        return {}                                        # until projections exist, everybody counts the same
+    points = projections.for_items(league_id, items, day)
     return {key_of(item): points[item] for item in items if points.get(item) is not None}
 
 
