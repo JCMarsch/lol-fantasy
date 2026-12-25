@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% set tab = "league" %}
+{% set page = "table" %}
+{% block title %}Table{% endblock %}
+{% block content %}
+{{ ui.strip("Table", "") }}
+<div class="wrap"><section class="panel">{{ ui.empty("No teams yet", "The table begins with the first team.") }}</section></div>
+{% endblock %}

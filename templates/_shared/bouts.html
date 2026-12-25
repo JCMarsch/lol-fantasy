@@ -1,0 +1,29 @@
+{# Small pieces that This week, the table and the fixtures share. The numbers come from blueprints/_reading.py.
+     {% import "_shared/bouts.html" as bouts with context %}      CSS: static/css/reading.css #}
+
+{# A matchup as a card: the player in front on either side, both scores and one sentence. Inside <ul class="bouts">. #}
+{% macro card(one) %}
+<li><a class="bout" href="{{ url_for('week.one_matchup', week_no=one.week_no, matchup_id=one.id) }}">
+  <span class="bh" data-vars="--ln:{{ lean(one.sides[0].points, one.sides[1].points) }}">
+    {% for side in one.sides %}{% set other = one.sides[1 - loop.index0] %}
+    <span class="bs {{ 'ab'[loop.index0] }}{{ ' hi' if side.points >= other.points }} kit-{{ side.kit[0] }}">
+      {% if side.item and show_art() %}{{ pic(side.item) }}{% else %}{{ crest(side.kit, 64) }}{% endif %}
+      <span class="bf"><small>{{ side.who }}</small> <strong>{{ side.points|pts }}</strong></span>
+    </span>
+    {% endfor %}
+    {% if one.slot %}<span class="rl">{{ one.slot|role_name }}</span>{% endif %}
+  </span>
+  <span class="bb"><b>{{ one.sides[0].team }}</b><b>{{ one.sides[1].team }}</b></span>
+  <span class="bcap">{{ one.text }}</span>
+</a></li>
+{% endmacro %}
+
+{# The weeks before and after, and where this one is. before and after may be None. #}
+{% macro week_line(week, before, after, progress) %}
+<p class="wk-l">
+  {% if before %}<a class="step" href="{{ url_for('week.one_week', week_no=before.week_no) }}" aria-label="{{ before.name }}">{{ icon("left", 20) }}</a>{% endif %}
+  <b>{{ week.name }}</b><span class="st-word">{{ week.state|capitalize }}</span>
+  {% if after %}<a class="step" href="{{ url_for('week.one_week', week_no=after.week_no) }}" aria-label="{{ after.name }}">{{ icon("right", 20) }}</a>{% endif %}
+  <span class="fr">{{ progress }}</span>
+</p>
+{% endmacro %}

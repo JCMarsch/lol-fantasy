@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% import "_shared/bands.html" as bands with context %}
+{% import "_shared/forms.html" as forms with context %}
+{% set tab = "league" %}
+{% set page = "fixtures" %}
+{% block title %}Fixtures{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/reading.css') }}">{% endblock %}
+{% block content %}
+{{ ui.strip("Fixtures", say, team_kit=champion.kit, champion=champion.champion) }}
+<div class="wrap cols">
+<div>
+  {% if doubts %}
+  <form class="asks" method="post" action="{{ url_for('table.seat_again') }}">{{ ui.csrf() }}
+    <h2>A corrected result changes the playoffs</h2>
+    {% for one in doubts %}<p>{{ one.week }}: {{ one.now }} plays, but after the correction it should be {{ one.should_be }}.</p>{% endfor %}
+    <p>That round has begun, so nothing changes by itself. If you change it, the points of the right teams count for this round.</p>
+    <p><button class="btn main">Change the playoffs</button></p>
+  </form>
+  {% endif %}
+  {% if both %}{{ forms.views([("next", "Now and next", url_for("table.fixtures")), ("results", "Results", url_for("table.fixtures", view="results"))], view, "Which weeks") }}{% endif %}
+  {% for card in weeks %}
+  <section class="panel flush"><div class="phd"><h2>{{ card.title }}</h2><p>{{ card.week.first_day|day }} to {{ card.week.last_day|day }}{% if card.progress %}. {{ card.progress }}{% endif %}</p></div>
+    {% if card.rows %}<ul class="fx">{% for row in card.rows %}{{ bands.fixture(row.home, row.away, row.url, row.mine) }}{% endfor %}</ul>{% endif %}
+    {% if card.say %}<p class="hint">{{ card.say }}</p>{% endif %}
+    {% if season.by_points %}<p class="hint"><a class="link" href="{{ url_for('week.one_week', week_no=card.week.week_no) }}">Everybody's points<span class="sr"> in {{ card.name }}</span></a></p>{% endif %}
+  </section>
+  {% else %}
+  <section class="panel">{{ ui.empty("No weeks yet", "The fixtures are made from the list of pro matches, once the draft is over.") }}</section>
+  {% endfor %}
+</div>
+{% if mine %}
+<aside class="rail"><section><h2>Your season</h2>
+  {% set me = season.table|selectattr("team_id", "equalto", season.me)|first %}
+  {% if not season.by_points and me.won + me.lost + me.drawn %}<p class="note">{{ me.won }} won, {{ me.lost }} lost{% if me.drawn %}, {{ me.drawn }} drawn{% endif %}</p>{% endif %}
+  <table class="kv"><tbody>{% for one in mine if one.who or one.say or one.score %}
+    <tr><th scope="row"><a class="wk-a" href="{{ url_for('week.one_week', week_no=one.week.week_no) }}">{{ one.week.name }}</a>{% if one.who %} v {{ one.who }}{% endif %}</th>
+      <td>{% if one.result %}<span class="res-l{{ ' won' if one.result == 'Won' }}">{{ one.result }}</span> {% endif %}<span class="res-s">{{ one.score }}</span>{% if one.say %}<span class="mute">{{ one.say }}</span>{% endif %}</td></tr>{% endfor %}</tbody></table>
+</section></aside>
+{% endif %}
+</div>
+{% endblock %}

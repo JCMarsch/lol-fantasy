@@ -159,6 +159,11 @@ def test_a_week_is_the_sum_of_its_matches(fresh):
     assert week[player("Zeka")] == 0 and week[pro_team("Gen.G")] > 0
 
     db.query("UPDATE pro_series SET state = 'finished', wins_a = 2 WHERE id = ?", (first,))
+    # It is over, but without statistics nobody has points from it yet, so they are still to come.
+    assert projections.still_to_come(2, items, "2027-05-03", "2027-05-09") == week
+    for game_no in (1, 2):
+        db.query("INSERT INTO pro_games (series_id, game_no, source, source_game_id) VALUES (?, ?, 'test', ?)",
+                 (first, game_no, f"counted-{game_no}"))
     left = projections.still_to_come(2, items, "2027-05-03", "2027-05-09")
     assert left[player(CHOVY)] == pytest.approx(week[player(CHOVY)] / 2, abs=.1)
     db.query("UPDATE pro_series SET state = 'cancelled' WHERE id = ?", (second,))

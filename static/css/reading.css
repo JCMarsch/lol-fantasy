@@ -1,0 +1,344 @@
+/* This week, the table, the fixtures and the pro matches: what these pages have beyond pieces.css.
+   1 the matchup  2 every game of a slot  3 under the matchup  4 cards of other matchups  5 the table
+   6 fixtures and pro matches  7 wide screens
+
+   --ln (from lean()) is how far the line leans, in per cent of the width. Everything in the matchup hangs on it:
+   --lt and --lb are where the line passes the top and the foot of the picture. */
+
+/* ---------- 1 the matchup ---------- */
+.arena { --sk: clamp(-14deg, calc(var(--ln, 0) * -1.3deg), 14deg); --lt: calc(50% + var(--ln, 0) * 1%); --lb: calc(50% - var(--ln, 0) * 1%); --rh: 56px; --txt: 230px; --up: 26px; position: relative; isolation: isolate; background: var(--night); color: #fff; overflow: hidden; }
+/* On a phone the picture takes what the words and the bands leave, so that all of it fits on the screen */
+.ring { position: relative; isolation: isolate; display: flex; flex-direction: column; min-height: calc(100dvh - 144px - var(--n, 6) * (var(--rh) + 2px)); }
+.ring > :not(.bg) { position: relative; z-index: 2; }
+
+/* two grounds and the line between them */
+.bg { position: absolute; inset: 0; z-index: 0; container-type: size; }
+.half { position: absolute; inset: 0; overflow: hidden; background: var(--c); clip-path: polygon(0 0, var(--lt) 0, var(--lb) 100%, 0 100%); --ov: calc(50% - max(var(--ln, 0), -1 * var(--ln, 0)) * 1%); }
+.half.b { clip-path: polygon(var(--lt) 0, 100% 0, 100% 100%, var(--lb) 100%); }
+.seam { position: absolute; inset: 0; z-index: 4; background: #fff; clip-path: polygon(calc(var(--lt) - 2px) 0, calc(var(--lt) + 2px) 0, calc(var(--lb) + 2px) 100%, calc(var(--lb) - 2px) 100%); mask-image: linear-gradient(to bottom, transparent calc(var(--txt) - 104px), #000 calc(var(--txt) - 74px)); }
+/* the painting begins where the words end */
+.half > .art { inset: calc(var(--txt) - var(--up)) 0 0; background: var(--c); --z: 1.75; --ty: .4; --tx: .21; }
+.half.a > .art { right: var(--ov); }
+.half.b > .art { left: var(--ov); --tx: .79; }
+.half > .art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to bottom, var(--c), color-mix(in srgb, var(--c) 98%, transparent) calc(var(--up) - 4px), transparent calc(var(--up) + 24px)); }
+/* pic() brings a small painting along. Here only the player in front of it is wanted */
+.pic.man { position: absolute; inset: 0; overflow: visible; background: none; }
+.pic.man .art { display: none; }
+.man .fig { --vis: calc(100cqh - var(--txt) - 5px); --H: min(calc(var(--vis) / 1.2), 33cqw); --T: calc(100cqh - var(--H) * 1.2); --X: calc(50cqw - var(--ln, 0) * .55cqw - var(--H) * (.47 - var(--ln, 0) * .005)); }
+.half.b .man .fig { --X: calc(50cqw - var(--ln, 0) * .55cqw + var(--H) * (.47 + var(--ln, 0) * .005)); }
+.man .fig[data-cut] { --X: calc(100cqw - var(--H) * (var(--iw) - var(--cx))); }        /* his photo ends at his shoulder */
+.man .fig img { top: var(--T); }
+/* without pictures the badges stand there */
+.half > .crest { position: absolute; bottom: -20px; left: 11%; width: 128px; height: 141px; }
+.half.b > .crest { left: auto; right: 11%; }
+:is(.half, .bs) > .crest > path { stroke: rgb(255 255 255 / .75); stroke-width: 1.5; }
+
+/* the words */
+.call { padding: 2px 14px 0; }
+.call .big { font-size: 25px; font-weight: 860; font-stretch: 118%; line-height: 1.03; letter-spacing: -.012em; word-spacing: .07em; text-wrap: balance; }
+.call .say { margin-top: 4px; font-size: 13.5px; line-height: 18px; font-weight: 500; text-wrap: pretty; }
+.wk-l { display: flex; align-items: center; gap: 7px; min-height: 32px; font-size: 13px; line-height: 1.2; }
+.wk-l .step { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin: -6px -4px -6px -14px; border-radius: var(--r-ctl); color: #fff; }
+.wk-l .step:not(:first-child) { margin: -6px -14px -6px -4px; }
+.wk-l .step:hover { background: rgb(255 255 255 / .14); }
+.wk-l :focus-visible { outline: 3px solid #fff; outline-offset: -5px; }
+.wk-l > b { font-weight: 760; white-space: nowrap; }
+.wk-l .fr { margin-left: auto; text-align: right; }
+.st-word { padding: 2px 7px; border-radius: 4px; background: #fff; color: var(--ink); font-size: 12px; font-weight: 700; white-space: nowrap; }
+.on-ink { padding: 4px 14px; background: var(--ink); color: #fff; }
+
+/* the two scores: the same height, cut wide for the one that is ahead and narrow for the other */
+.flds { display: grid; grid-template-columns: calc(50% + var(--ln, 0) * .35%) minmax(0, 1fr); align-items: end; margin-bottom: 44px; padding-top: 7px; }
+.sd { min-width: 0; padding: 0 14px; }
+.sd.b { text-align: right; }
+.sd .nm b { display: block; font-size: 13px; line-height: 15px; font-weight: 700; font-stretch: 88%; letter-spacing: -.01em; text-wrap: balance; overflow-wrap: anywhere; }
+.sd .total { height: 1em; margin: 0 -3px; font-size: var(--fs, 52px); line-height: .94; font-weight: 760; font-stretch: 75%; letter-spacing: -.01em; white-space: nowrap; }
+.sd.hi .total { font-weight: 900; font-stretch: 125%; letter-spacing: -.012em; }
+.sd .pj { font-size: 13px; line-height: 16px; font-weight: 650; white-space: nowrap; }
+.sd .pj small { font-size: 12px; font-weight: 500; }
+.sd .res { font-size: 17px; font-weight: 880; font-stretch: 120%; line-height: 18px; }
+/* what the line says: whom it favours, and by how much */
+.lean { position: absolute !important; z-index: 5; left: calc(50% + var(--ln, 0) * .16%); bottom: 26px; transform: translateX(-50%); }
+.flds:has(.sd.a.hi) .lean { margin-left: 16px; }
+.flds:has(.sd.b.hi) .lean { margin-left: -16px; }
+.lean, .capt .rl, .bh > .rl { isolation: isolate; min-width: 46px; padding: 3px 7px 4px; color: var(--ink); font-size: 12px; line-height: 13px; font-weight: 600; text-align: center; white-space: nowrap; }
+:is(.lean, .capt .rl, .bh > .rl)::before { content: ""; position: absolute; inset: 0; z-index: -1; background: #fff; border-radius: 3px; transform: skewX(var(--sk)); }
+.lean :is(b, span) { display: block; }
+.lean b { font-size: 14px; line-height: 15px; font-weight: 800; font-stretch: 104%; letter-spacing: .015em; }
+
+/* who the two in the picture are, and the place both play in */
+.capt { height: 0; margin-top: auto; font-size: 14px; line-height: 18px; }
+.tag { position: absolute; left: 0; bottom: 7px; isolation: isolate; max-width: 46%; padding: 3px 13px 4px 14px; font-weight: 640; white-space: nowrap; }
+.tag.b { left: auto; right: 0; padding: 3px 14px 4px 13px; }
+.tag::before { content: ""; position: absolute; inset: 0 0 0 -20px; z-index: -1; background: var(--c); border-radius: 3px; transform: skewX(var(--sk)); }
+.tag.b::before { inset: 0 -20px 0 0; }
+.tag b { margin-left: 3px; font-weight: 860; font-stretch: 112%; }
+.capt .rl { position: absolute; left: calc(var(--lb) + var(--ln, 0) * .09%); bottom: 7px; z-index: 3; transform: translateX(-50%); padding: 5px 9px; line-height: 15px; font-weight: 700; }
+
+/* the bands. A row opens, and then its games stand under it */
+.arena .lu { position: relative; z-index: 3; padding-top: 2px; }
+.duel summary { display: block; list-style: none; cursor: pointer; }
+.duel summary::-webkit-details-marker { display: none; }
+.duel summary:focus-visible { outline: 3px solid #fff; outline-offset: -3px; position: relative; z-index: 6; }
+@media (hover: hover) { .duel summary:hover .hf.hi::before { filter: brightness(1.1); } }
+
+/* ---------- 2 every game of a slot ---------- */
+.more { display: grid; gap: 18px; padding: 14px 16px 16px; background: var(--sunken); color: var(--text); }
+.more .of { margin-bottom: 2px; color: var(--text-2); font-size: var(--t2); font-weight: 600; }
+.more h3:not(:first-of-type) { margin-top: 12px; }
+.more p { margin-top: 6px; color: var(--text-2); font-size: var(--t2); }
+.games { margin-top: 4px; font-size: var(--t2); }
+.games :is(th, td) { padding: 7px 0 7px 8px; text-align: right; }
+.games th { padding-block: 5px; color: var(--text-2); font-size: var(--t1); }
+.games td { border-top: 1px solid var(--line); }
+.games :is(th, td):first-child { padding-left: 0; text-align: left; }
+.games abbr { text-decoration: none; }
+
+/* ---------- 3 under the matchup ---------- */
+.after-lu { padding: 14px 16px 4px; }
+.after-lu > p { max-width: 80ch; color: var(--text-2); font-size: var(--t2); }
+.todo { margin-top: 14px; background: var(--surface); border-radius: var(--r-panel); box-shadow: var(--lift); overflow: hidden; }
+.todo li + li { border-top: 1px solid var(--line); }
+.todo-l { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 16px; color: var(--text); }
+.todo-l span { flex: 1; min-width: 0; }
+.todo-l:hover { text-decoration: none; }
+a.todo-l:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.todo-l :is(b, small) { display: block; line-height: 1.3; }
+.todo-l small, .todo-l .i { color: var(--text-2); }
+
+.under3 { display: grid; gap: 12px; padding-top: 16px; }
+.under3 > .panel { min-width: 0; margin: 0; border-radius: 0; }
+.under3 .note + * { margin-top: 12px; }
+.under3 .note { color: var(--text-2); font-size: var(--t2); }
+.lined { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 12px; align-items: center; padding: 6px 0; }
+.lined b { font-weight: 680; }
+.lined small { display: block; color: var(--text-2); }
+.link { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
+.kv .sum :is(th, td) { border-top: 1px solid var(--line-strong); font-weight: 700; }
+.nexts li { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 0 12px; padding: 11px 0; border-top: 1px solid var(--line); }
+.nexts li:first-child { border-top: 0; }
+.nexts time { color: var(--text-2); font-size: var(--t2); line-height: 20px; }
+.nexts time b { display: block; color: var(--text); font-size: var(--t4); font-weight: 720; }
+.nexts .mt { display: flex; align-items: center; gap: 8px; font-weight: 680; }
+.nexts .in { margin-top: 3px; font-size: var(--t2); }
+.nexts .in b { color: var(--d, var(--text)); font-weight: 600; margin-right: 3px; }
+/* a pro team's logo beside its short name. Without the picture the name is enough */
+.pic.mini { flex: none; width: 26px; height: 24px; background: none; }
+.pic.mini .logo { width: 100%; height: 100%; }
+.pic.mini .code { display: none; }
+
+/* ---------- 4 cards of other matchups ---------- */
+.bouts { display: grid; gap: 12px; }
+.bout { display: block; overflow: hidden; border-radius: var(--r-panel); background: var(--surface); color: var(--text); box-shadow: var(--lift); }
+.bout:hover { text-decoration: none; }
+.bout:hover .bb { text-decoration: underline; text-underline-offset: 3px; }
+.bh { --lt: calc(50% + var(--ln, 0) * 1%); --lb: calc(50% - var(--ln, 0) * 1%); --sk: -9deg; position: relative; isolation: isolate; display: block; height: 150px; background: #fff; overflow: hidden; }
+.bs { position: absolute; inset: 0; background: var(--c); color: #fff; clip-path: polygon(0 0, calc(var(--lt) - 1.5px) 0, calc(var(--lb) - 1.5px) 100%, 0 100%); }
+.bs.b { clip-path: polygon(calc(var(--lt) + 1.5px) 0, 100% 0, 100% 100%, calc(var(--lb) + 1.5px) 100%); }
+.bs .pic { position: absolute; inset: 0; background: none; --H: 80px; --X: calc(50cqw - 54px); --hair: 46px; }
+.bs.b .pic { --X: calc(50cqw + 54px); }
+.bs .pic .art { --tx: .14; --ty: .55; --z: 1.1; }
+.bs.b .pic .art { --tx: .86; }
+.bs .pic.no-photo > .art.art { --tx: .27; --ty: .6; --z: 1.5; }
+.bs.b .pic.no-photo > .art.art { --tx: .76; }
+.bs .pic .art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to bottom, color-mix(in srgb, var(--c) 92%, transparent) 44px, transparent 84px); }
+.bs .pic.club > * { position: absolute; left: 25%; bottom: 24px; transform: translateX(-50%); }
+.bs.b .pic.club > * { left: 75%; }
+.bs .pic.club .logo { width: 84px; height: 62px; padding: 6px 8px; background: #fff; border-radius: 8px; }
+.bs .pic.club .code { font-size: 26px; }
+.bs > .crest { position: absolute; left: 25%; bottom: 14px; width: 64px; height: 70px; transform: translateX(-50%); }
+.bs.b > .crest { left: 75%; }
+.bf { position: absolute; z-index: 4; inset: 7px 12px auto; line-height: 1; }
+.bs.b .bf { text-align: right; }
+.bf small { display: block; font-size: 12.5px; line-height: 14px; font-weight: 650; }
+.bf strong { font-size: 29px; line-height: 28px; font-weight: 760; font-stretch: 75%; }
+.bs.hi .bf strong { font-weight: 900; font-stretch: 122%; }
+.bh > .rl { position: absolute; z-index: 5; left: var(--lb); bottom: 7px; transform: translateX(-50%); padding: 2px 9px; line-height: 15px; font-weight: 700; }
+.bb { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 10px 12px 0; }
+.bb b { font-size: 14px; line-height: 1.2; font-weight: 660; text-wrap: balance; overflow-wrap: anywhere; }
+.bb b:last-child { text-align: right; }
+.bcap { display: block; padding: 4px 12px 12px; color: var(--text-2); font-size: 13px; text-wrap: pretty; }
+
+.mgr .nr { width: 26px; font-size: 22px; font-weight: 900; font-stretch: 112%; text-align: center; }
+.mgr strong { font-size: 20px; font-weight: 860; font-stretch: 116%; }
+.mgr .mine { position: relative; z-index: 1; box-shadow: inset 0 0 0 3px #fff; }
+.wks a { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 48px; border-top: 1px solid var(--line); color: var(--text); }
+.wks li:first-child a { border-top: 0; }
+.wks b { font-weight: 600; }
+.wks span { color: var(--text-2); font-size: var(--t2); }
+
+/* ---------- 5 the table ---------- */
+.lg-h { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 12px; align-items: center; padding: 10px 14px 10px; }
+.lg-h h1 { font-size: 25px; line-height: 1; }
+.lg-h p { grid-column: 1 / -1; font-size: 13px; line-height: 1.3; }
+.lg-h .btn { grid-area: 1 / 2; }
+.lgd .hint { padding: 10px 14px 14px; color: #dde3e8; font-size: var(--t2); }
+.band .mv { display: flex; align-items: center; justify-content: center; font-weight: 700; font-stretch: 100%; }
+.band .wl5 { vertical-align: 0; }
+.lgd :focus-visible { outline-color: #fff; }
+
+/* ---------- 6 fixtures and pro matches ---------- */
+.tile-crest { display: grid; place-items: center; }
+.wk-a { color: var(--text-2); }
+.mute { color: var(--text-2); font-weight: 400; }
+.games td small { display: block; color: var(--text-2); }
+.pic.badge { flex: none; display: grid; place-items: center; position: static; width: 36px; height: 28px; border-radius: 6px; background: var(--team); color: #fff; }
+.pic.badge .logo { width: 28px; height: 20px; }
+.pic.badge .code { font-size: 12px; font-weight: 800; }
+.protable .l { padding-left: 0; text-align: left; }
+.fx .open-seat { font-weight: 500; }
+.asks { display: grid; gap: 10px; margin: 12px 8px 0; padding: 16px; border-radius: var(--r-panel); background: var(--due-bg); }
+.asks p { max-width: 70ch; }
+.res-l { font-weight: 700; }
+.res-s { white-space: nowrap; }                          /* 561.2–520.9 is never cut in two */
+.cutline td { position: relative; z-index: 4; }          /* above the hair of the team under the line */
+.res-l.won { color: var(--win); }
+.wk-chips { padding: 12px 16px 4px; }
+.hint { padding: 12px 16px 16px; color: var(--text-2); font-size: var(--t2); }
+.px .sc > span + span::before { content: "\2013"; margin-right: 5px; font-weight: 500; font-stretch: 100%; }
+.px .under b { color: var(--text); font-weight: 600; }
+.protable th { display: flex; align-items: center; gap: 9px; }
+.protable :is(td, thead th) { padding-left: 12px; text-align: right; }
+.protable thead th { display: table-cell; color: var(--text-2); font-size: var(--t1); }
+.protable td:first-child { width: 26px; padding-left: 0; text-align: left; color: var(--text-2); font-weight: 400; }
+.protable tr.out th { color: var(--text-2); }
+.stats { overflow-x: auto; }
+.stats .kit-t th { padding: 8px 16px; background: var(--team); color: #fff; font-weight: 760; text-align: left; }
+.stats :is(td, th):first-child { padding-left: 16px; text-align: left; }
+.stats :is(td, th):last-child { padding-right: 16px; }
+
+/* ---------- the two sides come together, once for each visit ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  .play .half.a { animation: slam-a .5s cubic-bezier(.16, 1, .3, 1) both; }
+  .play .half.b { animation: slam-b .5s cubic-bezier(.16, 1, .3, 1) both; }
+  .play .seam { animation: fade .18s .38s both; }
+  .play :is(.lean, .capt .rl) { animation: pop .28s .5s var(--ease-out) both; }
+  .play .hf.a { animation: slam-a .42s .2s cubic-bezier(.16, 1, .3, 1) both; }
+  .play .hf.b { animation: slam-b .42s .2s cubic-bezier(.16, 1, .3, 1) both; }
+  .play .slt { animation: fade .3s .5s both; }
+}
+@keyframes slam-a { from { transform: translateX(-104%); } }
+@keyframes slam-b { from { transform: translateX(104%); } }
+@keyframes pop { from { opacity: 0; scale: .8; } }
+
+/* ---------- 7 screens of other sizes ---------- */
+@media (max-width: 739px) {
+  .arena .lu { --rh: inherit; }
+}
+@media (max-width: 739px) and (min-height: 880px) { .arena { --rh: 61px; } }
+@media (max-width: 739px) and (max-height: 800px) {
+  .arena { --rh: 50px; }
+  .sd { --fs: 46px; }
+  .call .big { font-size: 22px; }
+  .arena .hf .num { font-size: 19px; line-height: 19px; }
+  .arena .hf .pic { --H: 42px; }
+}
+@media (max-width: 380px) {
+  .sd { --fs: 44px; }
+  .sd .nm b { font-size: 12px; font-stretch: 78%; }
+  .sd .pj { font-stretch: 82%; }
+  .call .big { font-size: 23px; }
+  .wk-l { font-size: 12px; }
+}
+@media (min-width: 740px) {
+  .arena { --pad: max(24px, calc((100vw - 1240px) / 2)); --txt: 330px; --up: 50px; --rh: 88px; }
+  .ring { min-height: 470px; }
+  .call { padding: 16px var(--pad) 0; }
+  .call .big { font-size: 36px; line-height: 1; }
+  .call .say { margin-top: 7px; font-size: 16px; line-height: 22px; }
+  .wk-l { min-height: 36px; font-size: 14px; }
+  .wk-l .fr { margin-left: 6px; }
+  .on-ink { padding: 8px max(24px, calc((100vw - 1160px) / 2)); }
+  .flds { padding: 18px var(--pad) 0; }
+  .sd { --fs: 78px; padding: 0; }
+  .sd .nm b { font-size: 18px; line-height: 22px; font-stretch: 100%; }
+  .sd .pj { font-size: 16px; line-height: 21px; }
+  .sd .pj small { display: block; font-size: 14px; line-height: 19px; }
+  .sd .res { font-size: 26px; line-height: 30px; }
+  .lean { bottom: 74px; padding: 5px 11px 6px; font-size: 13px; line-height: 15px; }
+  .lean b { font-size: 18px; line-height: 19px; }
+  .man .fig { --H: min(calc(var(--vis) / 1.3), 24cqw); --T: calc(100cqh - var(--H) * 1.3); }
+  .half > .crest { left: 6%; bottom: 24px; width: 180px; height: 198px; }
+  .half.b > .crest { right: 6%; }
+  .capt { font-size: 20px; line-height: 26px; }
+  .tag { bottom: 16px; padding: 7px 24px 8px var(--pad); }
+  .tag.b { padding: 7px var(--pad) 8px 24px; }
+  .tag b { font-size: 24px; }
+  .capt .rl { bottom: 16px; padding: 8px 14px; font-size: 15px; line-height: 20px; }
+  .more { grid-template-columns: 1fr 1fr; gap: 32px; padding: 18px 24px 22px; }
+  .after-lu, .under3 { width: calc(100% - 48px); max-width: 1160px; margin-inline: auto; padding-inline: 0; }
+  .todo { max-width: 560px; }
+  .under3 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding-top: 24px; }
+  .under3 > .panel { border-radius: var(--r-panel); }
+  .under3 .wide3 { grid-column: 1 / -1; }
+  .under3 .wide2 { grid-column: span 2; }
+  .wide2 .bouts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bouts { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
+  .bh { height: 190px; }
+  .bs .pic { --H: 100px; --hair: 58px; --X: calc(50cqw - 68px); }
+  .bs.b .pic { --X: calc(50cqw + 68px); }
+  .bf { inset: 10px 16px auto; }
+  .bf strong { font-size: 36px; line-height: 36px; }
+  .bb, .bcap { padding-inline: 16px; }
+  .lg-h { padding: 18px var(--pad) 14px; }
+  .lg-h h1 { font-size: 46px; }
+  .lg-h p { font-size: 16px; }
+  .lgd .hint { padding: 12px var(--pad) 20px; }
+  .asks { margin: 16px 0 0; padding: 20px 24px; }
+  .band .mv { justify-content: flex-start; }
+  .wk-chips { padding: 16px 0 4px; }
+  .hint { padding-inline: 24px; }
+}
+/* A wide screen: one line runs from the headline to the foot. The bands are a slab that hangs on it, each one set
+   where the line passes, and the two players stand at its sides. week.js measures --yo, how far the middle of a
+   band is above the middle of the picture (1 to -1), and --hh, the height of the picture. */
+@media (min-width: 1180px) {
+  .arena { --slab: min(656px, 54vw); --txt: 410px; --up: 150px; --hh: 790; --sk: clamp(-14deg, calc(var(--ln, 0) * -1.9deg), 14deg); container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr) var(--slab) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
+  .ring, .flds { display: contents; }
+  .call, .sd { position: relative; z-index: 3; }
+  .call { grid-column: 1 / -1; padding-bottom: 14px; }
+  .call .big { font-size: 46px; }
+  .sd { --fs: 92px; }
+  .sd.a { grid-area: 2 / 1; padding-left: var(--pad); }
+  .sd.b { grid-area: 2 / 3; padding-right: var(--pad); }
+  .sd .nm b { font-stretch: 84%; }
+  .sd.a .nm { padding-right: calc(max(0, var(--ln, 0) * -1) * .57cqw); }     /* the slab leans in here: a long name takes two lines */
+  .sd.b .nm { padding-left: calc(max(0, var(--ln, 0)) * .57cqw); }
+  .lean { display: none; }                               /* the bands say it, and there is no room */
+  .capt { grid-area: 3 / 1 / 4 / 4; margin: 0; z-index: 4; }
+  .man .fig { --H: min(270px, 18.6cqw); --T: calc(100cqh - var(--H) * min(var(--ih), 1.62)); --X: calc(50cqw - var(--ln, 0) * .5cqw - min(328px, 27cqw) - var(--H) * .4); }
+  .half.b .man .fig { --X: calc(50cqw - var(--ln, 0) * .5cqw + min(328px, 27cqw) + var(--H) * .4); }
+  .half > .art { --z: 1.5; --ty: .36; --tx: .17; }
+  .half.b > .art { --tx: .86; }
+  .half > .crest { left: calc(var(--pad) / 2 + 20px); bottom: auto; top: calc(var(--txt) + 30px); width: 250px; height: 275px; }
+  .half.b > .crest { right: calc(var(--pad) / 2 + 20px); }
+  .seam { mask-image: linear-gradient(to bottom, transparent var(--s0, 206px), #000 var(--s0, 206px)); }
+
+  .arena .lu { grid-area: 2 / 2; align-content: start; padding: 12px 0 74px; background: none; overflow: visible; }
+  .arena .lu > li { --yo: 0; --r: calc(var(--ln, 0) * -2cqw * 88 / var(--hh)); position: relative; left: calc(var(--ln, 0) * var(--yo) * 1cqw); }
+  /* No row makes a layer of its own (so no transform either): the words of a row stay in front of the head that
+     stands up out of the row below. */
+  .arena .hf.hi { z-index: auto; }
+  .arena .pair { --m: 50%; }
+  .arena .slt { left: calc(50% + clamp(-8px, calc(var(--p, 0) * -9px), 8px)); }
+  .arena .hf::before { clip-path: polygon(calc(24px - var(--r) / 2) 0, calc(100% - 29.5px - var(--r) / 2) 0, calc(100% - 29.5px + var(--r) / 2) 100%, calc(24px + var(--r) / 2) 100%); }
+  .arena .hf.b::before { clip-path: polygon(calc(30px - var(--r) / 2) 0, calc(100% - 24px - var(--r) / 2) 0, calc(100% - 24px + var(--r) / 2) 100%, calc(30px + var(--r) / 2) 100%); }
+  .arena .hf .pic { --x0: 122px; clip-path: polygon(54px -18px, 100% -18px, 100% 100%, calc(24px + var(--r) / 2) 100%, calc(24px - var(--r) / 2) 0, 54px 0); }
+  .arena .hf.b .pic { clip-path: polygon(0 -18px, calc(100% - 54px) -18px, calc(100% - 54px) 0, calc(100% - 24px - var(--r) / 2) 0, calc(100% - 24px + var(--r) / 2) 100%, 0 100%); }
+  .arena .hf .tx { inset: 0 40px 0 170px; }
+  .arena .hf.b .tx { inset: 0 170px 0 40px; }
+  .arena .hf .name { font-stretch: 92%; }
+  .arena .hf .pic.club .logo { left: 76px; }
+  .arena .hf.b .pic.club .logo { left: auto; right: 76px; }
+  .arena .hf .pic.club .code { left: 115px; }
+  .arena .hf.b .pic.club .code { left: auto; right: 115px; }
+  .arena .pair::after { content: ""; position: absolute; z-index: 3; top: 0; bottom: -3px; left: calc(50% - 32px); width: 64px; background: #fff; clip-path: polygon(calc(50% - 2px - var(--r) / 2) 0, calc(50% + 2px - var(--r) / 2) 0, calc(50% + 2px + var(--r) / 2) 100%, calc(50% - 2px + var(--r) / 2) 100%); }
+  .arena .lu > li:not(:last-child)::before { content: ""; position: absolute; height: 3px; bottom: -3px; left: calc(24px + var(--r) / 2); right: calc(24px - var(--r) / 2); background: var(--night); }
+  .arena .more { margin: 0 24px; border-radius: 0 0 var(--r-panel) var(--r-panel); }
+  .under3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .bouts { grid-template-columns: repeat(auto-fill, minmax(350px, 1fr)); }
+}
+@media (min-width: 1180px) and (max-width: 1339px) {
+  .sd { --fs: 74px; }
+  .call .big { font-size: 42px; }
+}

@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% import "_shared/bands.html" as bands with context %}
+{% import "_shared/bouts.html" as bouts with context %}
+{% set tab = "league" %}
+{% set page = "table" %}
+{% set cut = season.places %}
+{% set draws = rows|selectattr("drawn")|list|length > 0 %}
+{% block title %}Table{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/reading.css') }}">{% endblock %}
+{% block content %}
+<div class="lgd">
+<header class="lg-h"><h1>{{ headline }}</h1>{% if say %}<p>{{ say }}</p>{% endif %}
+  {% if can_project %}<a class="btn plain" href="{{ url_for('table.index') if is_projected else url_for('table.index', as='projected') }}">{{ "As it is now" if is_projected else "As projected" }}</a>{% endif %}</header>
+<table><caption class="sr">{{ "The table if this week ends as projected" if is_projected else after or "The table" }}</caption>
+<thead><tr><th scope="col" class="pos"><span class="sr">Place</span></th><th scope="col"><span class="sr">Best player</span></th><th scope="col" class="l">Team</th>
+  {% if season.by_points %}<th scope="col" class="r w">Behind</th>
+  {% else %}<th scope="col" class="w">Last five</th><th scope="col" class="r"><span class="sr">{{ "Won, lost and drawn" if draws else "Won and lost" }}</span><span aria-hidden="true">{{ "W–L–D" if draws else "W–L" }}</span></th>
+  {% if not is_projected %}<th scope="col" class="r w">Against</th>{% endif %}{% endif %}
+  <th scope="col" class="r">{{ "Points" if same_number or season.by_points else "Average" }}</th></tr></thead>
+<tbody>
+{% for row in rows %}
+{% set item = best.get(row.team_id) %}{% set url = page_url("team.show", team_id=row.team_id) %}
+<tr class="band kit-{{ kit(row.team_id)[0] }}{{ ' mine' if row.team_id == season.me }}{{ ' low' if cut and loop.index > cut }}">
+  <td class="pos">{{ row.place }}{% if is_projected and row.moves %}<small class="mv">{{ icon("up" if row.moves > 0 else "dn", 14) }}<span class="sr">{{ "up" if row.moves > 0 else "down" }} </span>{{ row.moves|abs }}</small>{% endif %}</td>
+  <td class="pics">{% if item %}{{ pic(item, "run") }}<span class="sr">{{ (looks().get(item) or {}).name }}</span>{% else %}{{ crest(kit(row.team_id), 40) }}{% endif %}</td>
+  <td class="l"><{{ "a" if url else "span" }} class="row-link"{% if url %} href="{{ url }}"{% endif %}><b class="name">{{ row.name }}</b><small>{{ "You" if row.team_id == season.me else row.manager or "Nobody runs it" }}</small></{{ "a" if url else "span" }}></td>
+  {% if season.by_points %}<td class="r w">{{ row.behind|pts if row.behind else "–" }}</td>
+  {% else %}<td class="w">{% if row.last_five %}{{ bands.results(row.last_five) }}{% endif %}</td><td class="r big">{{ row.won }}–{{ row.lost }}{% if draws %}–{{ row.drawn }}{% endif %}</td>
+  {% if not is_projected %}<td class="r w">{{ "{:,.1f}".format(row.against) }}</td>{% endif %}{% endif %}
+  <td class="r pt">{{ "{:,.1f}".format(row.points if same_number or season.by_points else row.per_week) }}</td></tr>
+{% if cut and loop.index == cut and not loop.last %}<tr class="cutline"><td colspan="7"><span>Playoff line: the top {{ cut }} go through{% if season.regular_weeks %} after week {{ season.regular_weeks[-1].week_no }}{% endif %}</span></td></tr>{% endif %}
+{% endfor %}
+</tbody></table>
+<p class="hint">{% if not is_projected and after and not season.by_points %}{{ after }} {% endif %}{% if season.by_points %}The most points over the whole season wins.{% elif same_number %}Wins come first, then points.{% else %}Not everybody has played the same number of matchups, so the share of wins comes first, then the average score in a matchup. A bye week counts for neither.{% endif %}{% if best %} Each team is shown by its best player per game.{% endif %}</p>
+</div>
+<div class="under3">
+  {% if week and season.by_points %}
+  <section class="panel"><h2>{{ week.name }}</h2><p class="note">{{ progress }}</p><p><a class="link" href="{{ url_for('week.index') }}">This week's points</a></p></section>
+  {% elif cards %}
+  <section class="panel wide2"><h2>{{ week.name }}</h2><p class="note">{{ progress }}</p><ul class="bouts">{% for one in cards %}{{ bouts.card(one) }}{% endfor %}</ul></section>
+  {% endif %}
+  {% if news %}
+  <section class="panel"><h2>Latest moves</h2>
+    <ul>{% for one in news %}<li class="lined">{% if one["item"] %}{{ pic(one["item"], "tile") }}{% else %}<span class="tile-crest">{{ crest(kit(one.team_id), 36) }}</span>{% endif %}<div><small>{{ one.at|when }}</small>{{ one.text }}</div></li>{% endfor %}</ul>
+    {% if page_url("manage.history") %}<a class="link" href="{{ page_url('manage.history') }}">All moves</a>{% endif %}</section>
+  {% endif %}
+</div>
+{% endblock %}

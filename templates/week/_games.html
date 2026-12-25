@@ -1,0 +1,24 @@
+{# What opens under a slot: every game of everybody who held it this week, and who is still to be played. #}
+{% macro games(player) %}
+<div>
+  <h3>{{ player.full_name }}</h3>
+  {% if player.lines %}
+  {% set is_team = player.item[0] == "team" %}
+  <table class="games"><thead><tr><th scope="col">Game</th>
+    {% if is_team %}<th scope="col">Barons</th><th scope="col">Dragons</th>{% else %}<th scope="col"><abbr title="Kills, deaths and assists">K/D/A</abbr></th><th scope="col"><abbr title="Minions and monsters killed">CS</abbr></th>{% endif %}
+    <th scope="col">Result</th><th scope="col">Points</th></tr></thead><tbody>
+    {% for line in player.lines %}
+    {% if line.bonus %}<tr><td colspan="4">Bonus v {{ line.against or "?" }}</td><td>{{ line.points|pts }}</td></tr>
+    {% else %}<tr><td>v {{ line.against or "?" }}, game {{ line.game_no }}</td>
+      {% if is_team %}<td>{{ line.barons if line.barons is not none else "?" }}</td><td>{{ line.dragons if line.dragons is not none else "?" }}</td>
+      {% else %}<td>{{ line.kills if line.kills is not none else "?" }}/{{ line.deaths if line.deaths is not none else "?" }}/{{ line.assists if line.assists is not none else "?" }}</td><td>{{ line.cs if line.cs is not none else "?" }}</td>{% endif %}
+      <td>{{ "Won" if line.win else "Lost" }}</td><td>{{ line.points|pts }}</td></tr>{% endif %}
+    {% endfor %}
+  </tbody></table>
+  {% if player.lines|selectattr("share", "defined")|selectattr("share", "lt", 1)|list %}<p>A series pays the same however many games it took, so each of these games counts for a part.</p>{% endif %}
+  {% if player.is_partial %}<p>Some of the statistics have not arrived yet.</p>{% endif %}
+  {% endif %}
+  {% if player.upcoming %}<p>{{ "Not counted yet" if player.upcoming[0].state == "finished" else "Still to play" }}: {% for match in player.upcoming %}v {{ match.against }}{% if match.starts_at %}, {{ match.starts_at|when }}{% endif %}{{ "; " if not loop.last }}{% endfor %}. Projected to add {{ player.to_come|pts }}.</p>
+  {% elif not player.lines %}<p>{{ "Not in a line-up at the moment." if player.benched else "No games for this team this week." }}</p>{% endif %}
+</div>
+{% endmacro %}

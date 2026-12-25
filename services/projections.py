@@ -2,7 +2,7 @@
 
     for_items(league_id, items, day)                 expected points in one game: {item: 17.8}
     details(league_id, items, day)                   the same, with what it is based on
-    still_to_come(league_id, items, first, last)     expected points of the matches left in those days
+    still_to_come(league_id, items, first, last)     expected points of the matches not counted yet in those days
 
 How it works:
   1. Take his last 20 games from before `day` and count them with this league's own rules.
@@ -60,7 +60,8 @@ def details(league_id, items, day):
 
 
 def still_to_come(league_id, items, first_day, last_day):
-    """{item: expected points of the matches of these days that are not over yet}. 0 if there are none.
+    """{item: expected points of the matches of these days that are not counted yet}. 0 if there are none.
+    A match that is over still belongs to them until its statistics have arrived.
 
     Projected final of a week = the points so far + this. Only games from before the first day are
     used, so during the week the number changes because matches end and for no other reason.
