@@ -66,12 +66,12 @@ def test_every_blueprint_file_is_on_the_list():
 # ── Signing in ───────────────────────────────────────────────────────────────
 
 def test_sign_in_and_out(client):
-    assert client.get("/my-leagues").status_code == 302
+    assert client.get("/leagues").status_code == 302
     answer = log_in(client)
     assert answer.status_code == 302 and answer.location == "/"
-    assert client.get("/my-leagues").status_code == 200
+    assert client.get("/leagues").status_code == 200
     assert client.post("/logout").location == "/login"
-    assert client.get("/my-leagues").status_code == 302
+    assert client.get("/leagues").status_code == 302
 
 
 def test_capitals_in_the_username_do_not_matter(client):
@@ -271,18 +271,18 @@ def test_a_time_zone_that_is_not_on_the_list_is_kept(client):
 
 def test_my_leagues_shows_only_mine(client):
     sign_in(client, COMMISSIONER)
-    page = client.get("/my-leagues").text
+    page = client.get("/leagues").text
     assert "Secret2" in page and "Secret3" not in page and "You run it" in page and "Playing" in page
     sign_in(client, WATCHER)
-    page = client.get("/my-leagues").text
+    page = client.get("/leagues").text
     assert "Finished" in page and "You have no team here" in page
     assert page.index("Playing") < page.index("Finished")
 
 
 @pytest.fixture
 def shell_only(app, monkeypatch):
-    """The website with none of the other packages, so that these tests can bring their own small pages."""
-    monkeypatch.setattr(app_module, "BLUEPRINTS", ["auth"])
+    """The website with only accounts and the list of leagues, so that these tests can bring their own small pages."""
+    monkeypatch.setattr(app_module, "BLUEPRINTS", ["auth", "leagues"])
     return app_module.create_app()
 
 
@@ -301,7 +301,7 @@ def test_one_running_league_opens_at_once(shell_only):
     sign_in(client, WATCHER)                                         # in league 2, and in the finished league 1
     assert client.get("/").location == "/l/2/"
     sign_in(client, STRANGER)
-    assert client.get("/").location == "/my-leagues"
+    assert client.get("/").location == "/leagues"
 
 
 HEADER_PAGE = """{% extends "base.html" %}{% set tab = "league" %}{% set page = "table" %}

@@ -5,13 +5,15 @@
 {% block right %}{{ super() }}{{ art("champions", "Ezreal") }}{% endblock %}
 {% block words %}
 <h1>Sign in</h1>
-<p class="say">Fantasy pro League of Legends, against your friends.</p>
+<p class="say">{% if link_works %}You have an invite. Sign in to use it, or make an account first.{% else %}Fantasy pro League of Legends, against your friends.{% endif %}</p>
 {{ ui.notices() }}
+{% if link_works %}<p class="new-here"><a class="btn white" href="{{ url_for('auth.sign_up', token=token) }}">I'm new, make an account</a></p>
+{% elif token %}<div class="notices"><p class="notice warn">{{ icon("warn", 20) }}<span>Your invite link doesn't work any more. Ask the person who sent it for a new one.</span></p></div>{% endif %}
 <form method="post">
   {{ ui.csrf() }}
   {{ ui.field("Username", "username", username, autocomplete="username", autocapitalize="none", spellcheck="false", required=true) }}
   {{ ui.field("Password", "password", type="password", autocomplete="current-password", required=true) }}
   <button class="btn main">Sign in</button>
 </form>
-<p class="help">Forgotten your password? Ask your league's admin.</p>
+<p class="help">Forgotten your password? Ask whoever runs this site for a link to choose a new one.</p>
 {% endblock %}

@@ -1,0 +1,44 @@
+{# rows, loose (labels without a competition), kinds, form and error (if adding one went wrong) #}
+{% extends "site/_frame.html" %}
+{% block title %}Competitions{% endblock %}
+{% block section_body %}
+<section class="panel flush"><div class="phd"><h2>Competitions</h2><p>A league plays with the matches of one of these.</p></div>
+  {% if not rows %}{{ ui.empty("None yet", "Add the first one below.") }}{% endif %}
+  <ul class="rows">
+    {% for row in rows %}<li><a class="who" href="{{ url_for('site.competition', competition_id=row.id) }}"><span class="t"><b class="name">{{ row.name }}</b>
+      <small>{% if row.starts_on %}{{ row.starts_on|day }} to {{ row.ends_on|day or "an open end" }}{% else %}No dates yet{% endif %}. {{ "Results: " ~ source_words.get(row.source, row.source) if row.source else "No results source yet" }}</small></span></a>{{ icon("right", 18) }}</li>{% endfor %}
+  </ul>
+</section>
+<section class="panel"><h2>Upload results</h2>
+  <p class="note">For when the usual source can't be reached. It takes a match data file with the columns of Oracle's Elixir (CSV, up to 20 MB). Loading the same file twice does no harm.</p>
+  <form method="post" action="{{ url_for('site.upload') }}" enctype="multipart/form-data">{{ ui.csrf() }}
+    <input class="filebox" type="file" name="file" accept=".csv,text/csv" aria-label="Match data file" required>
+    <div class="acts"><button class="btn">Upload</button></div></form>
+</section>
+{% if loose %}
+<section class="panel" id="labels"><h2>Labels without a competition</h2>
+  <p class="note">What a source calls a competition. Nothing with such a label is stored until you say which competition it is.</p>
+  <ul class="rows wide-form">
+    {% for one in loose %}<li><span class="who"><span class="t"><b class="name">{{ one.source_key }}</b><small>{{ source_words.get(one.source, one.source) }}, {{ one.games_seen }} game{{ "s" if one.games_seen != 1 }}</small></span></span>
+      <form method="post" action="{{ url_for('site.save_label') }}">{{ ui.csrf() }}<input type="hidden" name="source" value="{{ one.source }}"><input type="hidden" name="label" value="{{ one.source_key }}">
+        <select name="competition_id" aria-label="Competition for {{ one.source_key }}" required><option value="">Which one?</option>{% for row in rows %}<option value="{{ row.id }}">{{ row.name }}</option>{% endfor %}</select>
+        <button class="btn">Match</button></form></li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
+<section class="panel" id="add"><h2>Add a competition</h2>
+  {% if error %}<p class="ferr" role="alert">{{ error }}</p>{% endif %}
+  <form method="post">{{ ui.csrf() }}
+    {{ ui.field("Name", "name", form.get("name", ""), help="What people see, such as LCK Summer 2027.", maxlength=60, required=true) }}
+    {{ ui.field("Short code", "code", form.get("code", ""), help="LCK, LEC, MSI and so on.", maxlength=12, required=true) }}
+    {{ ui.field("Year", "year", form.get("year", ""), inputmode="numeric", maxlength=4, required=true) }}
+    {{ ui.field("Part of the year", "split", form.get("split", ""), help="Such as Cup, Spring or Main event.", maxlength=40, required=true) }}
+    {{ ui.field("Region", "region", form.get("region", ""), help="Such as Korea or International.", maxlength=40, required=true) }}
+    {{ ui.field("Time zone of the matches", "time_zone", form.get("time_zone", "Asia/Seoul"), help="It decides which day a match belongs to.", maxlength=60, required=true) }}
+    {{ forms.select("kind", "Kind", kinds.items(), form.get("kind", "league")) }}
+    {{ ui.field("First day", "starts_on", form.get("starts_on", ""), type="date", help="Leave it empty if nobody knows yet.") }}
+    {{ ui.field("Last day", "ends_on", form.get("ends_on", ""), type="date") }}
+    {{ ui.field("Its number on lolesports.com", "lolesports_league_id", form.get("lolesports_league_id", ""), help="Only needed for match dates from there.", maxlength=40) }}
+    <div class="acts"><button class="btn main">Add it</button></div></form>
+</section>
+{% endblock %}

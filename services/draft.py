@@ -1,9 +1,9 @@
 """The draft engine. The server owns the clock; browsers only show it.
 
 Four rules that everything here serves:
-  * Nothing is drafted for anybody before his time is up.
+  * Nothing is drafted for anybody before their time is up.
   * Anyone in the room always gets the full clock. Only somebody who is away can get the short countdown.
-  * What a manager was told is saved is what gets used: his selection, then his list in order,
+  * What a manager was told is saved is what gets used: their selection, then their list in order,
     then the best projected player.
   * Every change takes the database lock first and only then looks whose turn it is.
 
@@ -22,7 +22,7 @@ from datetime import datetime, timedelta, timezone
 
 import clock
 from database import connection as db
-from services import matchups, projections, rosters, rules
+from services import matchups, notify, projections, rosters, rules
 from services.draft_board import (Board, DraftError, can_finish, columns, count_roles, get_draft,
                                   get_list, get_seat, get_seats, item_of, key_of, name_of, pool)
 
@@ -49,7 +49,7 @@ def as_text(ms):
 
 
 def is_here(seat, now):
-    # The stored moment can be up to SEEN_EVERY_MS too old, see seen(). That must not count against him.
+    # The stored moment can be up to SEEN_EVERY_MS too old, see seen(). That must not count against them.
     return seat["last_seen_ms"] is not None and now - seat["last_seen_ms"] <= AWAY_MS + SEEN_EVERY_MS
 
 
@@ -78,7 +78,7 @@ def log(league_id, draft_id, kind, now, user_id=None, **detail):
 
 
 def _tell_his_devices(league_id, draft_id, team_id):
-    """Something private changed (his list, his selection). Only his own pages look at this number."""
+    """Something private changed (their list, their selection). Only their own pages look at this number."""
     db.query("UPDATE draft_teams SET my_version = my_version + 1 WHERE league_id = ? AND draft_id = ? AND team_id = ?",
              (league_id, draft_id, team_id))
 
@@ -112,6 +112,15 @@ def _open_turn(league_id, draft_id, now):
         length = full
     db.query("UPDATE drafts SET deadline_ms = ?, is_countdown = ? WHERE league_id = ? AND id = ?",
              (now + length if length else None, countdown, league_id, draft_id))
+    if draft["kind"] == "real" and not seat["autopick"] and not is_here(seat, now):
+        _tell(league_id, [seat["team_id"]], "It's your turn in the draft.", f"turn:{draft_id}:{draft['turn_no']}")
+
+
+def _tell(league_id, team_ids, text, key):
+    """A message to the managers of these teams, for those who are not in the room."""
+    people = [row["user_id"] for row in db.query("SELECT * FROM league_members WHERE league_id = ?", (league_id,))
+              if row["fantasy_team_id"] in team_ids]
+    notify.send_once(people, league_id, "draft", text, f"/l/{league_id}/draft", key)
 
 
 def _catch_up(league_id, draft_id, now):
@@ -176,7 +185,7 @@ def _draft_the_suggestion(league_id, draft, now):
         _take(league_id, draft, team_id, item, "bot", None, str(uuid.uuid4()), now, "bot_pick")
         return
 
-    # A turn counts as missed only if he was away. In the room, or with somebody selected, it does not.
+    # A turn counts as missed only if they were away. In the room, or with somebody selected, it does not.
     if suggestion["source"] != "chosen" and not is_here(seat, now):
         _count_miss(league_id, draft, team_id)
     list_used_up = suggestion["source"] == "auto" and bool(get_list(league_id, draft["id"], team_id))
@@ -185,7 +194,7 @@ def _draft_the_suggestion(league_id, draft, now):
 
 
 def _count_miss(league_id, draft, team_id):
-    """After a few missed turns in a row (a league rule, 0 = never) he gets the short countdown."""
+    """After a few missed turns in a row (a league rule, 0 = never) they get the short countdown."""
     limit = json.loads(draft["setup_json"])["draft"]["misses_before_autopick"]
     db.query("UPDATE draft_teams SET misses = misses + 1 WHERE league_id = ? AND draft_id = ? AND team_id = ?",
              (league_id, draft["id"], team_id))
@@ -348,7 +357,7 @@ def seen(league_id, draft_id, team_id, now=None):
             return
         try:
             seat = get_seat(league_id, draft_id, team_id)
-        except DraftError:                               # he only watches: his team joined after the draft
+        except DraftError:                               # they only watch: their team joined after the draft
             return
     if not is_here(seat, now):
         i_am_here(league_id, draft_id, team_id, now)
@@ -360,7 +369,7 @@ def seen(league_id, draft_id, team_id, now=None):
 def i_am_here(league_id, draft_id, team_id, now=None):
     """Coming into the room, coming back after a lost connection, or touching anything.
 
-    It switches autopick off. If his short countdown is running, he gets the full clock instead.
+    It switches autopick off. If their short countdown is running, they get the full clock instead.
     In the lobby autopick stays on: "I can't make it" must survive a look at the lobby.
     """
     now = now_ms(now)
@@ -373,7 +382,7 @@ def i_am_here(league_id, draft_id, team_id, now=None):
 
 
 def _end_autopick(league_id, draft, team_id, now, event, user_id=None):
-    """Autopick off, missed turns forgotten, and the full clock if his countdown is running."""
+    """Autopick off, missed turns forgotten, and the full clock if their countdown is running."""
     seat = get_seat(league_id, draft["id"], team_id)
     his_countdown = (draft["is_countdown"] and _team_on_clock(league_id, draft) == team_id
                      and not _too_late(draft, now))
@@ -393,7 +402,7 @@ def _end_autopick(league_id, draft, team_id, now, event, user_id=None):
 def autopick(league_id, draft_id, team_id, on, user_id=None, now=None):
     """"I can't make it, use my list", or the commissioner switches it for somebody.
 
-    It counts from his next turn, never the one that is running, and only while he is away.
+    It counts from their next turn, never the one that is running, and only while they are away.
     """
     now = now_ms(now)
     with db.transaction():
@@ -512,7 +521,7 @@ def _set_turns(league_id, draft, team_ids):
     for row, team_id in zip(rows, team_ids):
         db.query("UPDATE draft_turns SET team_id = ? WHERE league_id = ? AND draft_id = ? AND turn_no = ?",
                  (team_id, league_id, draft["id"], row["turn_no"]))
-    if team_ids[0] != rows[0]["team_id"]:                # somebody else is up now: a full clock for him
+    if team_ids[0] != rows[0]["team_id"]:                # somebody else is up now: a full clock for them
         _clear_selections(league_id, draft["id"])
         db.query("UPDATE drafts SET is_countdown = 0, paused_ms = ? WHERE league_id = ? AND id = ?",
                  (_full_clock(draft), league_id, draft["id"]))
@@ -601,6 +610,11 @@ def kick_off(league_id, draft_id, points, user_id=None, now=None):
                  (now, json.dumps(setup), rules.pick_seconds(league_rules), league_id, draft_id))
         _open_turn(league_id, draft_id, now)
         log(league_id, draft_id, "kick_off", now, user_id)
+        if draft["kind"] == "real":
+            # Whoever is first has just been told that it is their turn, unless their list drafts for them.
+            away = [seat["team_id"] for seat in get_seats(league_id, draft_id)
+                    if not is_here(seat, now) and (seat["team_id"] != team_ids[0] or seat["autopick"])]
+            _tell(league_id, away, "The draft has started.", f"start:{draft_id}")
 
 
 def _league_is_drafting(league_id):
@@ -657,7 +671,7 @@ def resume(league_id, draft_id, user_id=None, now=None):
 
 def assign(league_id, draft_id, turn, team_id, item, user_id, token, now=None):
     """"Assign player": the commissioner picks for the team that is up, running or paused.
-    It has its own button and is always written down as his doing."""
+    It has its own button and is always written down as their doing."""
     token = f"assign:{token}"
     with db.transaction():
         now = now_ms(now)                                # after waiting for the lock: the next clock starts now
@@ -680,8 +694,8 @@ def assign(league_id, draft_id, turn, team_id, item, user_id, token, now=None):
 def undo_to(league_id, draft_id, turn, user_id=None, expected_turn=None, now=None):
     """Take back every pick from `turn` on, and pause.
 
-    expected_turn = the turn the commissioner saw as current. If a pick was made in the meantime he
-    would take back more than he meant to, so then nothing happens.
+    expected_turn = the turn the commissioner saw as current. If a pick was made in the meantime they
+    would take back more than they meant to, so then nothing happens.
     Not possible once a real draft is complete: rosters.correct() is for that.
     """
     now = now_ms(now)
@@ -740,7 +754,7 @@ def set_pick_seconds(league_id, draft_id, seconds, user_id=None, now=None):
 def state(league_id, draft_id, team_id=None, seen=None, seen_mine=None, now=None):
     """One answer for the whole room.
 
-    team_id         = the reader's own team. Only his own list and selection are in the answer.
+    team_id         = the reader's own team. Only their own list and selection are in the answer.
     seen, seen_mine = the `version` and `mine` the page already has. If nothing changed, the answer
                       is short: the time, the two numbers and who is in the room.
     """
@@ -782,9 +796,9 @@ def _public_state(league_id, draft):
 
 
 def _private_state(league_id, draft, seat):
-    """What only this manager may see: his list, his selection, his next pick.
+    """What only this manager may see: their list, their selection, their next pick.
 
-    blocked = {role: reason} for the roles he cannot take now, so the page can grey them out.
+    blocked = {role: reason} for the roles they cannot take now, so the page can grey them out.
     """
     team_id = seat["team_id"]
     wishes = get_list(league_id, draft["id"], team_id)
@@ -804,7 +818,7 @@ def _private_state(league_id, draft, seat):
 
 
 def pool_list(league_id, draft_id):
-    """Everybody in the pool with what the page shows about him, best projected first.
+    """Everybody in the pool with what the page shows about them, best projected first.
     It hardly changes, so the page asks for it once and not every second."""
     draft = get_draft(league_id, draft_id)
     points = json.loads(draft["setup_json"]).get("points")

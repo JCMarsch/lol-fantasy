@@ -1,0 +1,13 @@
+{# What an uploaded file has done. reports = [{"name", "say", "unknown", "problems"}] #}
+{% extends "site/_frame.html" %}
+{% block title %}Uploaded{% endblock %}
+{% block section_body %}
+<section class="panel"><h2>The file has been read</h2>
+  <ul class="rows">
+    {% for one in reports %}<li><span class="who"><span class="t"><b class="name">{{ one.name }}</b><small class="said">{{ one.say }}{% if one.unknown %} {{ one.unknown }} name{{ "s" if one.unknown != 1 }} to match.{% endif %}
+{% for sentence in one.problems %}{{ sentence }}
+{% endfor %}</small></span></span></li>{% endfor %}
+  </ul>
+  <div class="acts">{% if reports|sum(attribute="unknown") %}<a class="btn main" href="{{ url_for('site.names') }}">Match the names</a>{% endif %}<a class="btn plain" href="{{ url_for('site.competitions') }}">Back to the competitions</a></div>
+</section>
+{% endblock %}

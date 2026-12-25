@@ -1,0 +1,29 @@
+{# Making an account. Only with an invite link that works, see auth.sign_up. Anybody who has a link can open this page, so
+   it shows champions only and does not name the league. #}
+{% extends "_shared/door.html" %}
+{% block title %}Make an account{% endblock %}
+{% block left %}{{ super() }}{{ art("champions", "Jhin") }}{% endblock %}
+{% block right %}{{ super() }}{{ art("champions", "Ezreal") }}{% endblock %}
+{% block words %}
+{% if not link_works %}
+<h1>This link doesn't work any more</h1>
+<p class="say">It is too old, somebody has used it, or the league is full. Ask the person who sent it for a new one.</p>
+<p><a class="btn white" href="{{ url_for('auth.login') }}">Sign in</a></p>
+{% else %}
+{% macro line(name, label) %}{{ ui.field(label, name, form.get(name, ""), **kwargs) }}{% if errors[name] %}<p class="ferr">{{ errors[name] }}</p>{% endif %}{% endmacro %}
+<h1>Make an account</h1>
+<p class="say">Then you name your team and you're in.</p>
+{{ ui.notices() }}
+<form method="post">
+  {{ ui.csrf() }}
+  <input type="hidden" name="time_zone" value="{{ form.get('time_zone', '') }}" data-time-zone>
+  {{ line("display_name", "Your name", help="What the others see.", maxlength=40, autocomplete="nickname", required=true) }}
+  {{ line("username", "Username", help="What you sign in with.", maxlength=40, autocomplete="username", autocapitalize="none", spellcheck="false", required=true) }}
+  {{ ui.field("Password", "password", type="password", help="At least 8 characters.", minlength=8, autocomplete="new-password", required=true) }}
+  {% if errors.password %}<p class="ferr">{{ errors.password }}</p>{% endif %}
+  {{ ui.field("Password again", "password_again", type="password", minlength=8, autocomplete="new-password", required=true) }}
+  <button class="btn main">Make my account</button>
+</form>
+<p class="help">Have you played here before? <a href="{{ url_for('auth.login', next=url_for('leagues.join', token=token)) }}">Sign in instead</a></p>
+{% endif %}
+{% endblock %}

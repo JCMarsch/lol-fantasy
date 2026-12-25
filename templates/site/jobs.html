@@ -1,0 +1,23 @@
+{# overview, problems and history of services/jobs.py #}
+{% extends "site/_frame.html" %}
+{% block title %}Jobs{% endblock %}
+{% macro how(run) %}{{ {"ok": "Went well", "failed": "Had a problem", "running": "Running"}[run.status] }}{% endmacro %}
+{% block section_body %}
+{% for sentence in problems %}<div class="notices"><p class="notice error">{{ icon("x", 20) }}<span>{{ sentence }}</span></p></div>{% endfor %}
+<section class="panel"><h2>Jobs</h2>
+  <p class="note">They run by themselves. Starting one by hand does no harm.</p>
+  <ul class="rows">
+    {% for job in overview %}<li><span class="who"><span class="t"><b class="name">{{ job.title }}</b><small>{{ job.what }} {{ job.how_often }}.</small>
+      <small>{% if job.is_running %}Running now.{% elif job.last %}Last run {{ job.last.started_at|when }}.{% else %}Has not run yet.{% endif %}</small>
+      {% if job.problem %}<small class="said bad">{{ job.problem }}</small>{% endif %}</span></span>
+      <form method="post" action="{{ url_for('site.run_job', job=job.job) }}">{{ ui.csrf() }}<button class="btn" aria-label="Run {{ job.title }} now"{% if job.is_running %} disabled{% endif %}>Run now</button></form></li>{% endfor %}
+  </ul>
+</section>
+{% if history %}
+<section class="panel"><h2>The latest runs</h2>
+  <ul class="rows">
+    {% for run in history %}<li><span class="who"><span class="t"><b class="name">{{ overview|selectattr("job", "equalto", run.job)|map(attribute="title")|first or run.job }}</b><small>{{ run.started_at|when }}. {{ how(run) }}</small>{% if run.detail %}<small class="said{{ ' bad' if run.status == 'failed' }}">{{ run.detail }}</small>{% endif %}</span></span></li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endblock %}

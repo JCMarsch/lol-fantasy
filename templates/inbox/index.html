@@ -1,0 +1,33 @@
+{# Messages from all leagues. Given: new and earlier (rows), unread_in_all, newest, older (id for the next page, or None). #}
+{% extends "base.html" %}
+{% block title %}Inbox{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/people.css') }}">{% endblock %}
+{% macro lines(messages) %}
+<ul class="mail">
+  {% for one in messages %}
+  <li><a href="{{ url_for('inbox.open_message', notification_id=one.id) }}"{% if not one.read_at %} class="new"{% endif %}>
+    <span class="sign">{{ icon({"trade": "swap", "move": "players", "draft": "draft", "week": "week", "rules": "board", "roster": "tools", "playoffs": "warn"}.get(one.kind, "bell"), 20) }}</span>
+    <span class="t"><b>{{ one.message }}</b><small>{% if one.league_name %}{{ one.league_name }}, {% endif %}{{ one.created_at|when }}</small></span>
+    {{ icon("right", 18) }}</a></li>
+  {% endfor %}
+</ul>
+{% endmacro %}
+{% block content %}
+{{ ui.strip("Inbox", "Nothing new." if not unread_in_all else "1 new message." if unread_in_all == 1 else unread_in_all ~ " new messages.") }}
+<div class="narrow">
+  {% if not new and not earlier %}
+  <section class="panel">{{ ui.empty("Nothing waiting on you", "Trade offers, claims, draft dates and results turn up here.") }}</section>
+  {% endif %}
+  {% if new %}
+  <section class="panel flush"><div class="phd with-button"><h2>New</h2>
+    <form method="post" action="{{ url_for('inbox.read_all') }}">{{ ui.csrf() }}<input type="hidden" name="newest" value="{{ newest }}"><button class="btn plain">Mark all as read</button></form></div>
+    {{ lines(new) }}
+  </section>
+  {% endif %}
+  {% if earlier %}
+  <section class="panel flush"><div class="phd"><h2>Earlier</h2></div>{{ lines(earlier) }}</section>
+  {% endif %}
+  {% if older %}<p class="outside-link"><a class="btn plain" href="{{ url_for('inbox.index', before=older) }}">Older messages</a></p>{% endif %}
+  <p class="outside-link"><a href="{{ url_for('auth.account') }}#messages">Choose what you hear about</a></p>
+</div>
+{% endblock %}

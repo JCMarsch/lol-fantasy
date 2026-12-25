@@ -1,0 +1,25 @@
+{# counts {kind: number of files}, has_folder, is_on; after an upload saved and refused #}
+{% extends "site/_frame.html" %}
+{% block title %}Pictures{% endblock %}
+{% block section_body %}
+{% if saved is not none %}
+<section class="panel" role="status"><h2>{{ saved|length }} picture{{ "s" if saved|length != 1 }} saved</h2>
+  {% if refused %}<p class="note">{{ refused|length }} left out:</p>
+  <ul class="rows">{% for name, why in refused %}<li><span class="who"><span class="t"><b class="name">{{ name }}</b><small>{{ why }}</small></span></span></li>{% endfor %}</ul>{% endif %}
+</section>
+{% endif %}
+<section class="panel"><h2>Pictures</h2>
+  {% if not has_folder %}{{ ui.empty("There is no folder for pictures", "Set ART_FOLDER on the server. Until then the site shows names and crests, and everything works.") }}{% else %}
+  <p class="note">{{ counts.players }} player photo{{ "s" if counts.players != 1 }}, {{ counts.teams }} team logo{{ "s" if counts.teams != 1 }}, {{ counts.champions }} champion picture{{ "s" if counts.champions != 1 }}.{% if not is_on %} They are switched off at the moment.{% endif %} Photos and logos are only shown to people who are signed in.</p>
+  <form method="post" enctype="multipart/form-data">{{ ui.csrf() }}
+    <input class="filebox" type="file" name="file" accept=".zip,application/zip" aria-label="Zip file with pictures" required>
+    <div class="acts"><button class="btn main">Upload a zip file</button></div></form>
+  <table class="kv"><caption>How the files have to be called</caption>
+    <tr><th scope="row">A player</th><td>players/chovy.webp</td></tr>
+    <tr><th scope="row">Two players with one name</th><td>players/smash-dk.webp</td></tr>
+    <tr><th scope="row">A team</th><td>teams/gen.png</td></tr>
+  </table>
+  <p class="note">Webp, png or jpg, up to 3 MB each, and 20 MB for the whole zip. A picture that is there already is replaced.</p>
+  {% endif %}
+</section>
+{% endblock %}

@@ -4,6 +4,7 @@ The people of a league, their teams and the invites are in services/league_peopl
 Everything about a league is decided by the person who runs it. Nothing here asks the site admin.
 """
 
+import unicodedata
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -11,7 +12,7 @@ import clock
 from database import connection as db
 from database import leagues as store
 from database import pro, users
-from helpers import day, utc_text
+from helpers import day, kits_of, next_colour, utc_text
 from services import draft, matchups, rule_words, rules, scoring, weeks
 from services.rosters import match_date
 
@@ -128,12 +129,19 @@ def read_moment(day_text, time_text, time_zone, now):
     return in_utc
 
 
-def clean_name(text, longest, field, what):
-    """Without spaces around it, never two in a row, and without signs that nobody can see: with those a name
-    could look empty, or the same as another one. One of them is allowed, because it holds some emojis together."""
+def tidy(text):
+    """A name without spaces around it, never two in a row, and without signs that nobody can see: with those it
+    could look empty, or the same as another one. One of them is allowed, because it holds some emojis together.
+    NFC: some devices write an accented letter as two signs. It becomes one, so that the same name is always the same."""
     joiner = "\u200d"
-    seen = "".join(sign for sign in " ".join(text.split()) if sign.isprintable() or sign == joiner)
-    name = seen.strip(" " + joiner)
+    text = unicodedata.normalize("NFC", text)
+    seen = "".join(sign for sign in text if sign.isprintable() or sign.isspace() or sign == joiner)
+    return " ".join(seen.split()).strip(" " + joiner)
+
+
+def clean_name(text, longest, field, what):
+    """The tidy name, or a LeagueError if it is too short or too long."""
+    name = tidy(text)
     if not 1 <= len(name) <= longest:
         raise LeagueError({field: f"{what} needs 1 to {longest} characters."})
     return name
@@ -171,7 +179,7 @@ def create(user_id, name, team_name, competition_id, teams, new_rules, draft_at,
         if already:
             return already["id"]
         league_id = store.add_league(name, competition["name"], teams, users.get(user_id)["time_zone"], user_id, now)
-        team_id = store.add_team(league_id, team_name) if team_name.strip() else None
+        team_id = store.add_team(league_id, team_name, next_colour([])) if team_name.strip() else None
         store.add_member(league_id, user_id, "commissioner", team_id, now)
         _follow(league_id, competition["id"], new_rules, draft_at, user_id, now)
     return league_id
@@ -498,6 +506,19 @@ def close(league_id, user_id, champion_team_id, now):
         store.finish(league_id, champion_team_id, now)
 
 
+def reopen(league_id, user_id, now):
+    """For the site admin, to put a mistake right. The commissioner has to close the season again afterwards."""
+    with db.transaction():
+        league = users.league(league_id)
+        if league is None or league["status"] != "complete":
+            raise LeagueError({"league": "This season isn't over."})
+        # A league that was given up before its draft has no season to go on with. It goes back to the setup.
+        real_draft = draft.real_draft(league_id)
+        was_drafted = real_draft is not None and real_draft["status"] == "complete"
+        store.reopen(league_id, "active" if was_drafted else "setup")
+        store.add_log(league_id, user_id, "league_reopened", "The season was opened again by the person who runs this site.", now)
+
+
 # ── The next season ──────────────────────────────────────────────────────────
 
 def who_comes_along(league_id):
@@ -525,7 +546,8 @@ def next_season(league_id, user_id, competition_id, draft_at, now):
         teams = users.teams_in(league_id)
         new_id = store.add_league(old["name"], competition["name"], max(old["max_teams"], len(teams), 2), old["time_zone"],
                                   user_id, now, previous_league_id=league_id)
-        new_team = {team["id"]: store.add_team(new_id, team["name"]) for team in teams}
+        kits = kits_of(teams)
+        new_team = {team["id"]: store.add_team(new_id, team["name"], kits[team["id"]][0]) for team in teams}
         for member in who_comes_along(league_id):
             store.add_member(new_id, member["user_id"], member["role"], new_team.get(member["fantasy_team_id"]), now)
         _follow(new_id, competition["id"], carried_rules(league_id), draft_at, user_id, now)

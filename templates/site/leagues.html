@@ -1,0 +1,24 @@
+{# rows = every league. Only its name and who runs it: what happens inside is not the site admin's business. #}
+{% extends "site/_frame.html" %}
+{% block title %}Leagues{% endblock %}
+{% block section_body %}
+<section class="panel"><h2>Leagues</h2>
+  <p class="note">You only see that they exist. To look inside, somebody has to invite you like anybody else.</p>
+  {% if not rows %}{{ ui.empty("No leagues yet") }}{% endif %}
+  <ul class="rows">
+    {% for one in rows %}<li><span class="who"><span class="t"><b class="name">{{ one.name }}</b><small>{{ one.season_label }}, {{ one.teams }} team{{ "s" if one.teams != 1 }}. {{ "Run by " ~ one.run_by if one.run_by else "Nobody runs it" }}</small></span></span>
+      <span class="tag">{{ {"setup": "Not started", "drafting": "Drafting", "active": "Playing", "complete": "Finished"}[one.status] }}</span></li>{% endfor %}
+  </ul>
+</section>
+{% set finished = rows|selectattr("status", "equalto", "complete")|list %}
+{% if finished %}
+<section class="panel"><h2>Open a finished season again</h2>
+  <p class="note">Only to put a mistake right. Its rosters, results and rules can change again until whoever runs the league closes it once more. Everybody can read in its history that you did it.</p>
+  <form method="post" action="{{ url_for('site.reopen') }}">{{ ui.csrf() }}
+    <div class="frow"><label for="f-league"><b>Which one</b></label>
+      <select id="f-league" name="league" required><option value="">Choose</option>{% for one in finished %}<option value="{{ one.id }}">{{ one.name }}, {{ one.season_label }}</option>{% endfor %}</select></div>
+    {{ forms.toggle("sure", "Yes, open it again", False) }}
+    <div class="acts"><button class="btn danger">Open it again</button></div></form>
+</section>
+{% endif %}
+{% endblock %}

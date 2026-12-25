@@ -129,7 +129,7 @@ def can_finish(teams, left, slots):
 # ── The board at this moment ─────────────────────────────────────────────────
 
 class Board:
-    """Read once, then it answers: may this team take him, and who is next?
+    """Read once, then it answers: may this team take this player, and who is next?
 
     In the lobby there is no roster shape yet, so ask it only after kick-off.
     """
@@ -141,7 +141,7 @@ class Board:
         self.slots = setup.get("slots", [])
         points = setup.get("points", {})
 
-        self.owner = {}                                  # {item: team that drafted him}
+        self.owner = {}                                  # {item: team that drafted them}
         self.items = {seat["team_id"]: [] for seat in get_seats(league_id, draft["id"])}
         for row in db.query("SELECT * FROM draft_selections WHERE league_id = ? AND draft_id = ? ORDER BY turn_no",
                             (league_id, draft["id"])):
@@ -159,7 +159,7 @@ class Board:
         return [role for _, role in self.items[team_id]]
 
     def why_not(self, team_id, item):
-        """None if the team can draft him, otherwise the reason."""
+        """None if the team can draft them, otherwise the reason."""
         if item in self.owner:
             return "taken"
         if item not in self.free:
@@ -194,8 +194,8 @@ class Board:
 
     def suggestion(self, team_id):
         """What this team gets if time runs out:
-            {"item": ("player", 7), "source": "queue", "place": 2}      2nd on his list
-        source is 'chosen' (selected in the room), 'queue' (his list) or 'auto' (best projected).
+            {"item": ("player", 7), "source": "queue", "place": 2}      2nd on their list
+        source is 'chosen' (selected in the room), 'queue' (their list) or 'auto' (best projected).
 
         This is the ONLY place that decides it. The page shows this answer and the clock drafts it,
         so the two cannot disagree. None if nobody fits.

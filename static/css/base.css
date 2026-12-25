@@ -143,17 +143,26 @@ main:focus { outline: 0; }
 .has-nav main { padding-bottom: calc(32px); }
 .has-nav .foot { padding-bottom: calc(var(--nav) + 20px + env(safe-area-inset-bottom)); }
 
-.sub { background: var(--ink); overflow-x: auto; scrollbar-width: none; }
-.sub ul { display: flex; padding: 0 8px; }
+/* All pages of a league fit beside each other on an ordinary phone. On a very narrow one, or with large letters, the row
+   scrolls: then a light edge shows that there is more on that side. The four grounds do that without a script. The two
+   dark ones move along with the words and lie over the light edge once you are at the end. */
+.sub {
+  overflow-x: auto; scrollbar-width: none; background-color: var(--ink); background-repeat: no-repeat;
+  background-image: linear-gradient(90deg, var(--ink) 40%, transparent), linear-gradient(270deg, var(--ink) 40%, transparent),
+    linear-gradient(90deg, rgb(255 255 255 / .38), transparent), linear-gradient(270deg, rgb(255 255 255 / .38), transparent);
+  background-position: left, right, left, right; background-size: 48px 100%, 48px 100%, 20px 100%, 20px 100%;
+  background-attachment: local, local, scroll, scroll;
+}
+.sub ul { display: flex; justify-content: space-between; min-width: max-content; padding: 0 6px; }
 .sub a {
-  display: flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 0 7px;
-  position: relative; color: #c4cdd5; font-size: 14px; font-weight: 500; white-space: nowrap;
+  display: flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 0 5px;
+  position: relative; color: #c4cdd5; font-size: 14px; font-stretch: 92%; font-weight: 500; white-space: nowrap;
 }
 .sub a:hover { color: #fff; text-decoration: none; }
 .sub a:focus-visible { outline-color: #fff; outline-offset: -3px; }
 .sub [aria-current] { color: #fff; font-weight: 700; }
 .sub [aria-current]::after {
-  content: ""; position: absolute; inset: auto 7px 0; height: 4px; background: color-mix(in srgb, var(--me-c) 62%, #fff);
+  content: ""; position: absolute; inset: auto 5px 0; height: 4px; background: color-mix(in srgb, var(--me-c) 62%, #fff);
 }
 
 .foot a { display: inline-block; padding: 12px 0; margin: -12px 0; text-decoration: underline; text-underline-offset: 3px; }
@@ -318,6 +327,9 @@ dialog[open]::backdrop { animation: fade .2s ease; }
 .door .btn.main { background: #2a5cbd; }
 .door .btn.main:hover { background: #234fa5; }
 .door .help { margin-top: 16px; font-size: 14px; }
+.door .help a { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
+.door .field > small { color: #b9c3cc; }
+.door .new-here { display: grid; margin-bottom: 20px; }
 .door .notices { padding: 0 0 16px; }
 .door :focus-visible { outline-color: #fff; }
 .door .foot a { color: #fff; }
@@ -351,8 +363,8 @@ a.lg:hover h2 { text-decoration: underline; text-underline-offset: 4px; text-dec
   .nav a { padding: 0 12px; font-size: var(--t3); color: #dfe5ea; }
   .nav [aria-current] { color: #fff; }
   .nav [aria-current]::before { top: auto; bottom: 0; left: 12px; right: 12px; width: auto; height: 3px; margin: 0; border-radius: 3px 3px 0 0; background: #fff; }
-  .sub ul { padding-inline: calc(var(--side) - 14px); }
-  .sub a { padding: 0 14px; font-size: var(--t3); }
+  .sub ul { justify-content: flex-start; padding-inline: calc(var(--side) - 14px); }
+  .sub a { padding: 0 14px; font-size: var(--t3); font-stretch: 100%; }
   .sub [aria-current]::after { inset-inline: 14px; }
   .has-nav .foot { padding-bottom: 28px; }
 

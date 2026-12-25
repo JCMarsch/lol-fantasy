@@ -1,0 +1,16 @@
+{# copies = backups.listing(), the newest first #}
+{% extends "site/_frame.html" %}
+{% block title %}Backups{% endblock %}
+{% block section_body %}
+<section class="panel"><h2>Backups</h2>
+  <p class="note">A copy of everything except the pictures is made every night. They lie next to the database, so download one now and then and keep it somewhere else. It holds everybody's data, so keep it to yourself.</p>
+  <form class="acts" method="post" action="{{ url_for('site.run_job', job='backup') }}">{{ ui.csrf() }}<button class="btn main">Make a copy now</button></form>
+</section>
+<section class="panel"><h2>Copies</h2>
+  {% if not copies %}{{ ui.empty("None yet", "The first one is made tonight.") }}{% endif %}
+  <ul class="rows">
+    {% for one in copies %}<li><span class="who"><span class="t"><b class="name">{{ one.made_at|when }}</b><small>{{ "%.1f"|format(one.bytes / 1000000) }} MB</small></span></span>
+      <a class="btn" href="{{ url_for('site.download_backup', file_name=one.name) }}" aria-label="Download the copy of {{ one.made_at|when }}">Download</a></li>{% endfor %}
+  </ul>
+</section>
+{% endblock %}

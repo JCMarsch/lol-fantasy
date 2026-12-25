@@ -37,7 +37,7 @@ To put it back:
    It first saves what is there now, then puts this copy in its place.
 3. Look at the site. The jobs fetch what has happened since by themselves.
 
-It holds usernames and password hashes. Keep it to yourself.
+It holds usernames, email addresses and password hashes. Keep it to yourself.
 """
 
 

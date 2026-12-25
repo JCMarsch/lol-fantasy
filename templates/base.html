@@ -70,13 +70,13 @@
   <div class="bd">
     {% for one in my_leagues() %}{% set here = league and one.id == league.id %}
     <a class="pick-l" href="{{ page_url('week.index', league_id=one.id) or url_for('auth.home') }}"{% if here %} aria-current="true"{% endif %}>
-      {{ crest(kit_at(one.team_place), 36) }}
+      {{ crest(kit_at(one.team_place, one.team_colour), 36) }}
       <span><b>{{ one.name }}</b><small>{{ one.season_label }}{{ ", finished" if one.status == "complete" }}</small></span>
       {% if here %}{{ icon("check", 22) }}{% endif %}
     </a>
     {% endfor %}
     <div class="acts">
-      <a class="btn plain" href="{{ page_url('leagues.index') or url_for('auth.my_leagues') }}">All leagues</a>
+      <a class="btn plain" href="{{ url_for('leagues.index') }}">All leagues</a>
       {% if page_url("leagues.new") %}<a class="btn plain" href="{{ page_url('leagues.new') }}">Create a league</a>{% endif %}
     </div>
   </div>

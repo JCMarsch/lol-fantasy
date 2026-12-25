@@ -1,0 +1,12 @@
+{% extends "site/_frame.html" %}
+{% block section_body %}
+<section class="panel"><h2>What needs you</h2>
+  {% if to_do %}
+  <ul class="checks">
+    {% for title, say, address in to_do %}
+    <li class="todo">{{ icon("warn", 20) }}<a href="{{ address }}"><b>{{ title }}</b>{% if say %}<small>{{ say }}</small>{% endif %}</a></li>
+    {% endfor %}
+  </ul>
+  {% else %}{{ ui.empty("Nothing at the moment", "Names that nobody has matched and jobs that failed would be here.") }}{% endif %}
+</section>
+{% endblock %}

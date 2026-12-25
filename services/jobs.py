@@ -229,6 +229,11 @@ def _sources(competition):
     return sources
 
 
+def can_fetch(competition):
+    """For the button on the competition's page: is there anywhere to fetch it from?"""
+    return bool(_sources(competition))
+
+
 def _fetch(kind, wanted):
     """One competition or source that fails does not stop the others."""
     sentences, went_wrong = [], False

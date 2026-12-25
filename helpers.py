@@ -73,23 +73,43 @@ def unread():
 
 # ── A fantasy team's colour and badge ────────────────────────────────────────
 # A kit is (colour, badge), for example ("blue", "tally"). The colours are in base.css as .kit-blue and
-# so on, the badges in static/img/icons.svg. They come from the team's place in its league, so two teams
-# in one league never look the same.
+# so on, the badges in static/img/icons.svg. The badge comes from the team's place in its league. So does the
+# colour, unless its manager has chosen another one that was free. So two teams in one league never look the same.
 
 COLOURS = ["blue", "clay", "ochre", "green", "teal", "lilac", "violet", "slate"]
 BADGES = ["tally", "halves", "clock", "flame", "cross", "ring", "eye", "bolt", "bend", "up", "down", "rings", "waves", "three"]
 SHIELD = "M6.5 3h27A3.5 3.5 0 0 1 37 6.5V23c0 9.2-6.4 15-17 19C9.4 38 3 32.2 3 23V6.5A3.5 3.5 0 0 1 6.5 3z"
 
 
-def kit_at(place):
-    """The kit of the team that joined at this place, counted from 0."""
-    return COLOURS[place % len(COLOURS)], BADGES[(place + place // len(COLOURS)) % len(BADGES)]
+def kit_at(place, colour=None):
+    """The kit of the team that joined at this place, counted from 0. colour = the one it has chosen, if any."""
+    return colour or COLOURS[place % len(COLOURS)], BADGES[(place + place // len(COLOURS)) % len(BADGES)]
+
+
+def kits_of(teams):
+    """{team id: kit} for the teams of one league, as users.teams_in() gives them."""
+    return {team["id"]: kit_at(place, team["colour"]) for place, team in enumerate(teams)}
+
+
+def next_colour(teams):
+    """The colour for a new team: the one that goes with its place, or another if somebody has chosen that."""
+    worn = {colour for colour, _ in kits_of(teams).values()}
+    usual = COLOURS[len(teams) % len(COLOURS)]
+    free = [colour for colour in COLOURS if colour not in worn]
+    return usual if usual not in worn or not free else free[0]
+
+
+def free_colours(teams, team_id):
+    """What this team can choose from: its own colour, and those that nobody else wears."""
+    worn = {colour for team, (colour, _) in kits_of(teams).items() if team != team_id}
+    mine = kits_of(teams)[team_id][0]
+    return [colour for colour in COLOURS if colour == mine or colour not in worn]
 
 
 def kit(team_id):
     """The kit of a team in the league we are in. A person without a team gets the first one."""
     if "kits" not in g:
-        g.kits = {team["id"]: kit_at(place) for place, team in enumerate(g.teams)}
+        g.kits = kits_of(g.teams)
     return g.kits.get(team_id, kit_at(0))
 
 
@@ -164,6 +184,12 @@ def signed(points):
     return ("+" if round(points, 1) > 0 else "") + pts(points)
 
 
+def whole_number(text):
+    """What somebody wrote in an address or a form, as a number. None if it is none, or longer than SQLite can store."""
+    text = text or ""
+    return int(text) if len(text) <= 18 and text.isascii() and text.isdigit() else None
+
+
 def ordinal(number):
     """3 -> "3rd"."""
     if number % 100 in (11, 12, 13):
@@ -178,12 +204,13 @@ def role_name(role):
 
 # ── Times ────────────────────────────────────────────────────────────────────
 
-def when(utc_text):
-    """2027-05-14T17:40:00Z -> "Fri 14 May, 18:40", in the time zone of the person who is looking."""
+def when(utc_text, zone=None):
+    """2027-05-14T17:40:00Z -> "Fri 14 May, 18:40", in the time zone of the person who is looking, or in this one."""
     if not utc_text:
         return ""
     moment = datetime.strptime(utc_text, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
-    zone = g.user["time_zone"] if g.get("user") else "Europe/London"
+    if zone is None:
+        zone = g.user["time_zone"] if g.get("user") else "Europe/London"
     local = moment.astimezone(ZoneInfo(zone))
     return f"{local:%a} {local.day} {local:%b, %H:%M}"
 

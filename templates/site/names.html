@@ -1,0 +1,26 @@
+{# waiting = competitions.unmapped(); teams and players = everybody we know #}
+{% extends "site/_frame.html" %}
+{% block title %}Names to match{% endblock %}
+{% macro row(what, one, everybody) %}
+<li><span class="who"><span class="t"><b class="name">{{ one.name }}</b><small>{{ source_words.get(one.source, one.source) }}{% if one.team %}, {{ one.team }}{% endif %}{% if one.role %}, {{ one.role }}{% endif %}</small></span></span>
+  <form method="post" action="{{ url_for('site.save_name') }}">{{ ui.csrf() }}<input type="hidden" name="what" value="{{ what }}"><input type="hidden" name="source" value="{{ one.source }}"><input type="hidden" name="name" value="{{ one.key or one.name }}">
+    <select name="is" aria-label="Who is {{ one.name }}?" required><option value="">Who is it?</option>
+      <option value="new">Somebody new</option>
+      {% for known in everybody if known.id in one.candidates %}<option value="{{ known.id }}">{{ known.name }}, same spelling</option>{% endfor %}
+      {% for known in everybody if known.id not in one.candidates %}<option value="{{ known.id }}">{{ known.name }}</option>{% endfor %}
+    </select><button class="btn">Match</button></form></li>
+{% endmacro %}
+{% block section_body %}
+<section class="panel"><h2>Names to match</h2>
+  {% if not waiting.teams and not waiting.players %}{{ ui.empty("Every name is matched", "New ones turn up here when results are fetched.") }}{% else %}
+  <p class="note">Each source writes names in its own way. We never guess who is who. Until you say so, their matches and points are left out.</p>
+  <div class="acts">
+    <form method="post" action="{{ url_for('site.save_names') }}">{{ ui.csrf() }}<button class="btn" name="do" value="same">Match the ones spelled the same</button></form>
+    <form method="post" action="{{ url_for('site.save_names') }}">{{ ui.csrf() }}<button class="btn plain" name="do" value="new">Add all that are new</button></form>
+  </div>
+  <p class="note">Do them in this order. "New" means that nobody here is spelled like that.</p>
+  {% endif %}
+</section>
+{% if waiting.teams %}<section class="panel"><h2>Teams</h2><ul class="rows wide-form">{% for one in waiting.teams %}{{ row("team", one, teams) }}{% endfor %}</ul></section>{% endif %}
+{% if waiting.players %}<section class="panel"><h2>Players</h2><ul class="rows wide-form">{% for one in waiting.players %}{{ row("player", one, players) }}{% endfor %}</ul></section>{% endif %}
+{% endblock %}

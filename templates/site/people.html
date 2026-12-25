@@ -1,0 +1,19 @@
+{# everybody; and after a link was made: person, link, hours #}
+{% extends "site/_frame.html" %}
+{% block title %}People{% endblock %}
+{% block section_body %}
+{% if link %}
+<section class="panel" role="status"><h2>A new password for {{ person.display_name }}</h2>
+  <p class="note">Send them this link, and nobody else: whoever opens it can sign in as {{ person.display_name }}. It works once, for {{ hours }} hours. Copy it now, because we can't show it again.</p>
+  <p class="linkbox">{{ link }}</p>
+  <p class="note">Their old password works until they have chosen a new one.</p>
+</section>
+{% endif %}
+<section class="panel"><h2>People</h2>
+  <p class="note">New people make their own account with the invite link of a league. There is no other way in.</p>
+  <ul class="rows">
+    {% for one in everybody %}<li><span class="who"><span class="t"><b class="name">{{ one.display_name }}{% if one.is_site_admin %}<span class="tag">Runs the site</span>{% endif %}</b><small>Signs in as {{ one.username }}. In {{ one.leagues }} league{{ "s" if one.leagues != 1 }}</small></span></span>
+      <form method="post" action="{{ url_for('site.reset_link', user_id=one.id) }}">{{ ui.csrf() }}<button class="btn" aria-label="Make a password link for {{ one.display_name }}">Password link</button></form></li>{% endfor %}
+  </ul>
+</section>
+{% endblock %}
