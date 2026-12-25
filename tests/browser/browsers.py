@@ -178,7 +178,8 @@ class Room:
         return self.order("run", code=code)
 
     def network(self, *rules):
-        """rules: {"path": "/choose", "what": "lose the question", "lose the answer" or "delay", "ms": 900, "times": 1}"""
+        """rules: {"path": "/choose", "what": "lose the question", "ms": 900, "times": 1}. bridge.js
+        says what else can go wrong."""
         self.order("network", rules=list(rules))
 
     def other_tab(self, name):

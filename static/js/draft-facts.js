@@ -284,7 +284,7 @@
   // For a moment after your turn has begun Lock in does not listen. It comes up where Change was a second ago, or, with
   // two picks in a row, where Lock in was. A finger that was already on its way must not draft anybody.
   function tooSoon() {
-    return !helping() && Date.now() - Draft.view.turn_began < 700;
+    return !helping() && Draft.since(Draft.view.turn_began) < 700;
   }
 
   // Did the clock pick, and not a person?

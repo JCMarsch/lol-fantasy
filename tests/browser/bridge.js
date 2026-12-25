@@ -6,7 +6,9 @@ const { chromium } = require(process.argv[2]);
 const pages = {};                                       // {name: {page, context, trouble: [...], rules: [...]}}
 let browser;
 
-// How this page's requests are treated: {path: "/choose", what: "lose the question" | "lose the answer" | "delay", ms}
+// How this page's requests are treated: {path: "/choose", what: ..., ms, times}. what is one of
+//   "lose the question", "lose the answer", "delay" (the question), "delay the answer",
+//   "arrive late" (the page has given up, and the question still reaches the server), "answer" (somebody else does)
 async function route(entry, route_now) {
   const path = new URL(route_now.request().url()).pathname;
   const rule = entry.rules.find(function (one) { return path.includes(one.path) && one.times !== 0; });
@@ -17,8 +19,21 @@ async function route(entry, route_now) {
     await new Promise(function (done) { setTimeout(done, rule.ms); });
     return route_now.continue();
   }
-  await route_now.fetch();                              // the server does it, and the page never hears of it
-  return route_now.abort();
+  if (rule.what === "answer") return route_now.fulfill({ status: rule.status, json: rule.json });
+  if (rule.what === "arrive late") {
+    const question = route_now.request();
+    setTimeout(function () {
+      entry.context.request.fetch(question.url(),
+        { method: question.method(), headers: question.headers(), data: question.postData() }).catch(function () {});
+    }, rule.ms);
+    return route_now.abort();
+  }
+  const reply = await route_now.fetch();                // the server does it
+  if (rule.what === "delay the answer") {
+    await new Promise(function (done) { setTimeout(done, rule.ms); });
+    return route_now.fulfill({ response: reply });
+  }
+  return route_now.abort();                             // and the page never hears of it
 }
 
 const orders = {

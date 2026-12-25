@@ -36,8 +36,8 @@
     const live = facts.liveList(), skipped = facts.skipped();
     let html = "";
     if (Draft.list_status === "failed") {
-      html += '<div class="qbad"><span>' +
-        "<b>This order is only on this device.</b> It is sent again as soon as there is a connection.</span>" +
+      html += '<div class="qbad"><span><b>This order is only on this device.</b> ' +
+        (Draft.list_why ? esc(Draft.list_why) : "It is sent again as soon as there is a connection.") + "</span>" +
         '<button type="button" class="btn" data-do="try-now" data-k="try-list">Try now</button></div>';
     }
     if (live.length) {

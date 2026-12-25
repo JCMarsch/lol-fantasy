@@ -128,7 +128,7 @@
     const pick = facts.me() !== null && facts.isOn() && !facts.helping() ? facts.serverPick() : null;
     if (Draft.state.status === "lobby" || !pick) return "What you see may be old.";
     if (facts.myTurn()) return "The clock keeps running.";
-    return "If your turn comes meanwhile, " + name(pick.key) + " goes in at 0:00 as normal.";
+    return "If your turn comes meanwhile, your suggested pick goes in at 0:00 as normal.";
   }
 
   function whyPaused() {

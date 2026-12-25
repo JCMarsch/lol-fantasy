@@ -20,6 +20,7 @@
   const page = JSON.parse(document.getElementById("draft-data").textContent);
   const PATIENCE = 5000;                       // so many ms without an answer mean that contact is lost
   const TRY_AGAIN = 2000;                      // what was not saved is sent again, but not more often than this
+  const LET_GO = 1000;                         // a newer tap waits this long for the answer about the older one
 
   // Everything that the drawing reads. Only this file changes it.
   const Draft = {
@@ -34,7 +35,8 @@
     lost: null,                                // the last tap that was too late: {key, turn}
     lock: null,                                // {key, turn, token, status: "sending" or "failed"} a Lock in under way
     list: null,                                // a new order of my list that the server does not have yet
-    list_status: "saved"                       // or "saving", or "failed"
+    list_status: "saved",                      // or "saving", or "failed"
+    list_why: ""                               // what the server had against it. Empty if it was not reached
   };
 
   const listeners = { change: [], news: [], trouble: [] };
@@ -56,6 +58,13 @@
   function itemOf(key) {
     const parts = key.split(":");
     return [parts[0], Number(parts[1])];
+  }
+
+  // How many ms ago something was. A phone can put its own clock right at any time. If it goes back, the answer would be
+  // below 0 and everything that waits would wait for minutes, so then it counts as long ago.
+  function since(moment) {
+    const ms = Date.now() - moment;
+    return ms < 0 ? Infinity : ms;
   }
 
   // ---------- One question, one answer ----------
@@ -93,9 +102,11 @@
       clearTimeout(patience);
     }
     if (reply.status >= 500) throw trouble("The server has a problem.", 0);
-    if (reply.status === 401 || (reply.status === 404 && !body)) {
+    if (reply.status === 401 || (answer.error === "no_such_draft" && !body)) {
       Draft.stopped = reply.status === 401 ? "signed_out" : "gone";
       tell("change");
+    } else if (reply.status === 404 && !body) {      // not our own words: something else answers while the site restarts
+      throw trouble("No connection.", 0);
     }
     hear(answer.state || answer, sent_at);
     if (!reply.ok) throw trouble(answer.message || answer.error || "That didn't work. Try again.", reply.status, answer);
@@ -135,6 +146,7 @@
     if (typeof news.now !== "number") return;
     last_heard = Date.now();
     Draft.offline = Draft.checking = false;
+    if (news.id && news.id !== Draft.state.id) return;   // a practice draft that was just made. It has its own page
     setClock(news.now, sent_at, last_heard);
     if (news.now >= newest) {
       newest = news.now;
@@ -162,7 +174,11 @@
     }
     if (turn_is_over(Draft.lock)) Draft.lock = null;
     if (turn_is_over(confirmed)) confirmed = null;
-    if (before.turn_no !== news.turn_no) given_up = [];
+    if (before.turn_no !== news.turn_no) {
+      given_up = [];
+      tapped = [];
+    }
+    if (Draft.helping && Draft.helping.turn !== news.turn_no) Draft.helping = null;
     bringBackTheNewerTap();
     tell("news", before, news);
     tell("change");
@@ -201,7 +217,7 @@
   function wakeUp() {
     if (document.hidden || Draft.stopped) return;
     if (asking) asking.abort();
-    Draft.checking = Date.now() - last_heard > 2 * PATIENCE;
+    Draft.checking = since(last_heard) > 2 * PATIENCE;
     poll();
     tell("change");
   }
@@ -210,7 +226,7 @@
   window.addEventListener("online", wakeUp);
 
   setInterval(function () {
-    const lost = misses > 0 && Date.now() - last_heard > PATIENCE;
+    const lost = misses > 0 && since(last_heard) > PATIENCE;
     if (lost === Draft.offline) return;
     Draft.offline = lost;
     if (lost) Draft.checking = false;
@@ -219,10 +235,28 @@
 
   // After every answer: whatever did not get through before is sent once more.
   function sendAgain() {
-    const long_enough = function (wish) { return Date.now() - wish.tried > TRY_AGAIN; };
+    dropWhatIsOutOfDate();
+    const long_enough = function (wish) { return since(wish.tried) > TRY_AGAIN; };
     if (Draft.tap && Draft.tap.status === "failed" && Draft.state.status === "running" && long_enough(Draft.tap)) saveTap();
     if (Draft.lock && Draft.lock.status === "failed" && long_enough(Draft.lock)) sendLock();
-    if (Draft.list && Draft.list_status === "failed" && Date.now() - list_tried > TRY_AGAIN) saveList();
+    if (Draft.list && Draft.list_status === "failed" && since(list_tried) > TRY_AGAIN) saveList();
+  }
+
+  // Something may have happened since the tap that did not get through. Then sending it again would undo what is newer.
+  function dropWhatIsOutOfDate() {
+    const wish = [Draft.lock, Draft.tap].find(function (one) { return one && one.status === "failed"; });
+    if (!wish) return;
+    const has = keyOf(Draft.state.chosen);
+    if (has && has !== wish.key && has !== wish.before && !tapped.includes(has)) {
+      Draft.lock = Draft.tap = null;
+      tell("trouble", "You chose " + Draft.facts.person(has).name + " on another device, so " +
+        Draft.facts.person(wish.key).name + " was not sent again.");
+    } else if (wish === Draft.lock && Draft.state.feed.some(function (line) {
+      return line.kind === "undo" && line.version > wish.version;
+    })) {
+      Draft.lock = null;                       // it had worked, and then the commissioner undid it
+      tell("trouble", "The commissioner took that pick back. It's your turn again.");
+    }
   }
 
   // These answers are final. After any other one the tap may still succeed later.
@@ -231,32 +265,46 @@
 
   // ---------- Selecting a player on your turn ----------
   // One request at a time. If you tap somebody else in the meantime, that one goes out next, and an answer about an older
-  // tap never undoes a newer one.
+  // tap never undoes a newer one. In the last seconds nobody can wait for a slow answer, so the older one is given up soon.
   let tap_is_on_its_way = false;
+  let sent_tap = null, tap_stopper = null;     // the one that is on its way, and how to give it up
+
+  setInterval(function () {
+    if (tap_is_on_its_way && Draft.tap && Draft.tap !== sent_tap && since(sent_tap.tried) > LET_GO) tap_stopper.abort();
+  }, 250);
   let confirmed = null;                        // {key, turn}: what the server has said yes to
   let given_up = [];                           // taps whose answer never came. They may still reach the server
+  let tapped = [];                             // everybody sent from this page in this turn
 
   function choose(key) {
     if (Draft.lock && Draft.lock.status === "sending") return;
     Draft.lock = null;                         // you changed your mind about a Lock in that did not get through
     Draft.lost = null;
-    Draft.tap = { key: key, turn: Draft.state.turn_no, status: "saving", why: "", tried: 0 };
+    Draft.tap = newTap(key);
     tell("change");
     saveTap();
+  }
+
+  // before: whom the server had at that moment. If it is somebody else later, another device has been faster.
+  function newTap(key) {
+    return { key: key, turn: Draft.state.turn_no, before: keyOf(Draft.state.chosen), status: "saving", why: "", tried: 0 };
   }
 
   async function saveTap() {
     if (tap_is_on_its_way || !Draft.tap) return;
     tap_is_on_its_way = true;
-    const sent = Draft.tap;
+    const sent = sent_tap = Draft.tap;
+    tap_stopper = new AbortController();
     sent.status = "saving";
     sent.tried = Date.now();
+    tapped.push(sent.key);
     tell("change");
     try {
-      await ask("/choose", { turn: sent.turn, item: itemOf(sent.key) });
+      await ask("/choose", { turn: sent.turn, item: itemOf(sent.key) }, tap_stopper);
       confirmed = { key: sent.key, turn: sent.turn };
       given_up = given_up.filter(function (key) { return key !== sent.key; });
       if (Draft.tap === sent) Draft.tap = null;          // the server's own answer now says the same
+      bringBackTheNewerTap();                            // unless an older tap was faster than this answer
     } catch (problem) {
       if (!problem.status) given_up.push(sent.key);
       if (Draft.tap === sent) {
@@ -280,7 +328,7 @@
     const has = keyOf(Draft.state.chosen);
     if (Draft.tap || !confirmed || has === confirmed.key || !given_up.includes(has)) return;
     given_up = given_up.filter(function (key) { return key !== has; });
-    Draft.tap = { key: confirmed.key, turn: confirmed.turn, status: "saving", why: "", tried: 0 };
+    Draft.tap = newTap(confirmed.key);
     setTimeout(saveTap, 0);
   }
 
@@ -288,7 +336,8 @@
   // The token is made once for each tap. If the answer gets lost the same token is sent again, and the server knows it.
   function lockIn(key) {
     if (Draft.lock && Draft.lock.status === "sending") return;
-    Draft.lock = { key: key, turn: Draft.state.turn_no, token: newToken(), status: "sending", tried: 0 };
+    Draft.lock = { key: key, turn: Draft.state.turn_no, before: keyOf(Draft.state.chosen), version: Draft.state.version,
+                   token: newToken(), status: "sending", tried: 0 };
     sendLock();
   }
 
@@ -314,6 +363,8 @@
     }
     lock_is_on_its_way = false;
     tell("change");
+    // Two picks in a row: the second Lock in was tapped while the answer to the first one was still on its way.
+    if (Draft.lock && Draft.lock !== sent && Draft.lock.status === "sending") sendLock();
   }
 
   function newToken() {
@@ -351,7 +402,8 @@
     const sent = Draft.list;
     try {
       const answer = await ask("/queue", { items: sent.map(itemOf), before: list_before.map(itemOf) });
-      list_before = sent;
+      const left_out = answer.not_saved.map(function (entry) { return keyOf(entry.item); });
+      list_before = sent.filter(function (key) { return !left_out.includes(key); });
       lost_lists = [];
       if (Draft.list === sent) {
         Draft.list = null;
@@ -371,6 +423,7 @@
       } else {
         if (!problem.status) lost_lists.push(JSON.stringify(sent));
         Draft.list_status = "failed";
+        Draft.list_why = problem.status ? problem.message : "";
       }
     }
     list_is_on_its_way = false;
@@ -403,7 +456,7 @@
 
   setPeople(page.people);
   window.Draft = Object.assign(Draft, {
-    on: on, ask: ask, keyOf: keyOf, itemOf: itemOf, timeLeft: timeLeft, serverTime: serverTime, newToken: newToken,
+    on: on, ask: ask, keyOf: keyOf, itemOf: itemOf, timeLeft: timeLeft, serverTime: serverTime, newToken: newToken, since: since,
     choose: choose, lockIn: lockIn, myList: myList, setList: setList, fetchPeople: fetchPeople, tryNow: tryNow, start: poll
   });
 })();

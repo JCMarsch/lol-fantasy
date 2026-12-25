@@ -116,7 +116,7 @@
     }
     let clock = "There is no clock, so everyone waits for you.";
     if (Draft.state.pick_seconds) {
-      clock = "Your turns still get the full " + Draft.clockInWords(Draft.state.pick_seconds) + ". At 0:00 your suggested pick goes in.";
+      clock = "Your next turn still gets the full " + Draft.clockInWords(Draft.state.pick_seconds) + ". At 0:00 your suggested pick goes in.";
     }
     return {
       title: "Leave the draft room?",
