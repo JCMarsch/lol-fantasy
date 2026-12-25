@@ -82,6 +82,7 @@
   // Each has to say what the list looked like before it. The server refuses it if that is not so.
   const waiting = [];
   let list = null;                                         // as it is after all presses that were sent
+  let changes = 0;                                         // how often it had changed by then, as the server counts
   let isSending = false;
   let address = "";
 
@@ -102,14 +103,20 @@
     isSending = true;
     while (waiting.length) {
       const press = waiting.shift();
-      if (list === null) list = press.get("before").split(",").filter(Boolean);
+      if (list === null) {
+        list = press.get("before").split(",").filter(Boolean);
+        changes = Number(press.get("list_no"));
+      }
       press.set("before", list.join(","));
+      press.set("list_no", changes);
       const problem = await sendOne(press);
       if (problem) {
         stop(problem);
         return;
       }
-      list = afterPress(list, press.get("item"), press.get("do"));
+      const after = afterPress(list, press.get("item"), press.get("do"));
+      if (after.join() !== list.join()) changes += 1;
+      list = after;
       if (!waiting.length) await new Promise(function (go) { setTimeout(go, 300); });   // one more press may follow
     }
     location.reload();                                     // the server says at the top whether it was saved

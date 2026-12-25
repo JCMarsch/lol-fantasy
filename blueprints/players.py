@@ -19,7 +19,7 @@ from database import connection as db
 from database import moves as stored_moves
 from database import screens
 from services import draft, draft_text, headlines, moves, player_facts, week_facts
-from services.draft_board import DraftError, get_list
+from services.draft_board import DraftError, get_list, get_seat
 
 bp = league_blueprint("players", __name__)
 
@@ -57,7 +57,8 @@ def index():
             "drafting": _draft_status(league_id) if before else None, "starts": screens.draft_time(league_id),
         }
         if before and team_id:
-            page["my_list"] = [people[item] for item in _my_list(league_id, team_id) if item in people]
+            items, page["list_no"] = _my_list(league_id, team_id)
+            page["my_list"] = [people[item] for item in items if item in people]
     return render_template("players/index.html", **page)
 
 
@@ -123,8 +124,11 @@ def _mark_drafted(people):
 
 
 def _my_list(league_id, team_id):
+    """The list, and how often it has changed. The page sends both back, see draft.set_queue()."""
     row = draft.real_draft(league_id)
-    return get_list(league_id, row["id"], team_id) if row else []
+    if row is None or team_id in draft.teams_without_seat(league_id, row["id"]):
+        return [], 0
+    return get_list(league_id, row["id"], team_id), get_seat(league_id, row["id"], team_id)["list_no"]
 
 
 @bp.post("/players/list")
@@ -136,7 +140,8 @@ def change_list():
     try:
         draft_id = draft.open_lobby(g.league["id"], g.user["id"])
         after = _changed(before, item, request.form.get("do"))
-        problems = draft.set_queue(g.league["id"], draft_id, g.team["id"], after, before, in_the_room=False)
+        problems = draft.set_queue(g.league["id"], draft_id, g.team["id"], after, before, in_the_room=False,
+                                   list_no=helpers.whole_number(request.form.get("list_no")))
     except DraftError as error:
         flash(draft_text.refusal(str(error), g.league["id"], None), "error")
     else:
@@ -184,10 +189,11 @@ def _show(item):
             _mark_drafted(found["people"])
         season = my_season()
         story = player_facts.story(league_id, item, now(), season["weeks"])
+        my_list, list_no = _my_list(league_id, team_id) if before and team_id else (None, None)
         colleagues = _colleagues(league_id, item, found["people"]) if item[0] == "team" else []
         page = {
             **found, "person": person, "story": story, "before": before, "managers": stored_moves.managers(league_id),
-            "drafting": _draft_status(league_id) if before else None, "my_list": _my_list(league_id, team_id) if before and team_id else None,
+            "drafting": _draft_status(league_id) if before else None, "my_list": my_list, "list_no": list_no,
             "figures": player_facts.season_figures(league_id, item, person["role"], story["games"], now()) if story["games"] else None,
             "verdict": _verdict(person), "colleagues": colleagues, "champion": _most_played(story["games"]),
             "weeks": _log(story["matches"]), "weeks_shown": WEEKS_SHOWN, "history": _history(league_id, item, season),

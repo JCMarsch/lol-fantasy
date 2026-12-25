@@ -9,6 +9,7 @@ REFUSED = {
     "turn_passed": "Too late, that turn is over. Nothing was changed.",
     "not_your_turn": "It is not your turn.",
     "not_their_turn": "That team is not up now.",
+    "changed_since": "Not done. The draft was changed in the meantime. Look at the room and try again.",
     "older_choice": "Not saved. Your choice has changed since then.",
     "taken": "That player has just been drafted.",
     "not_available": "That player can't be drafted in this league.",

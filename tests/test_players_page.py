@@ -282,6 +282,20 @@ def test_an_old_page_can_not_undo_a_newer_list(before_the_draft):
     assert saved(2) == [("player", 1)] and "Your list is saved" not in answer.text
 
 
+def test_an_old_press_that_arrives_late_is_not_saved(before_the_draft):
+    """They add somebody and take them off again. The list looks as it did at first, but "add" was meant for that time."""
+    client, wish = before_the_draft, ("player", 1)
+    assert 'name="list_no" value="0"' in page_of(client, 2, "/l/1/players")
+    press(client, 2, wish, "add", list_no=0)
+    press(client, 2, wish, "remove", [wish], list_no=1)
+    assert 'name="list_no" value="2"' in page_of(client, 2, "/l/1/players") and saved(2) == []
+    assert 'name="list_no" value="2"' in page_of(client, 2, "/l/1/players/1")
+    press(client, 2, wish, "add", list_no=0)
+    assert saved(2) == []
+    press(client, 2, wish, "add", list_no=2)
+    assert saved(2) == [wish]
+
+
 def test_what_can_not_be_on_a_list(before_the_draft):
     client = before_the_draft
     assert "can&#39;t be drafted" in press(client, 2, ("player", 9999), "add").text and saved(2) == []

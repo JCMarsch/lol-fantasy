@@ -4,7 +4,12 @@ Each test here is one way in which it once did. Answers that overtake each other
 put right, a pick that is taken back while its owner has no signal.
 """
 
+import json
+import os
+import random
 import time
+
+import pytest
 
 from database import connection as db
 from services import draft
@@ -137,6 +142,92 @@ def test_two_devices_that_had_not_heard_of_each_other(website, enter):
     laptop.run(f"Draft.choose('{second}')")
     shows(phone, second)
     laptop.wait_to_see("Your choice Saved", where="#suggestion")
+
+
+def test_two_devices_with_the_same_player(website, enter):
+    """The laptop's tap is refused, but it wanted what is saved anyway. So that is no trouble. A Lock in for them was not
+    done, and the laptop says so."""
+    site, phone = begin(website, enter, users=[1], pick_seconds=60)
+    laptop = enter(site, 1, name="laptop", phone=False)
+    both = BEST_FIRST[4]
+    laptop.wait_for("!Draft.facts.tooSoon()")
+    laptop.network({"path": "/draft/choose", "what": "delay", "ms": 1500, "times": 1})
+    laptop.run(f"Draft.choose('{both}')")
+    phone.run(f"Draft.choose('{both}')")
+    laptop.wait_for("!Draft.tap")
+    laptop.wait_to_see("Your choice Saved", where="#suggestion")
+    assert "Not saved" not in laptop.sees() and "on another device" not in laptop.sees()
+    laptop.network({"path": "/draft/pick", "what": "delay", "ms": 1500, "times": 1})
+    laptop.run(f"Draft.lockIn('{both}')")
+    phone.run(f"Draft.choose('{BEST_FIRST[7]}')")
+    shows(phone, BEST_FIRST[7])
+    phone.run(f"Draft.choose('{both}')")
+    laptop.wait_to_see("Lock in once more to draft them")
+    assert picks() == []
+
+
+def test_a_list_that_comes_back_to_what_it_was(website, enter):
+    """Tom moves somebody down. The first try hangs, the second gets through, and he moves them up again. Now the first
+    one arrives after all."""
+    site, tom = begin(website, enter, users=[1], pick_seconds=60)
+    a, b = BEST_FIRST[5:7]
+    tom.run(f"Draft.setList(['{a}', '{b}'])")
+    tom.wait_for("!Draft.list")
+    tom.network({"path": "/draft/queue", "what": "arrive late", "ms": 5000, "times": 1})
+    tom.run(f"Draft.setList(['{b}', '{a}'])")
+    tom.wait_for("!Draft.list && Draft.myList()[0] === '%s'" % b, 4.5)
+    tom.run(f"Draft.setList(['{a}', '{b}'])")
+    tom.wait_for("!Draft.list && Draft.myList()[0] === '%s'" % a)
+    time.sleep(4)
+    assert tom.run("Draft.myList()") == [a, b] and tom.suggested()[0] == a
+
+
+# Writes down in this browser when each player was tapped, and whom the page has called "Saved".
+WRITE_DOWN = """(() => {
+  const write = (what, key) => {
+    const known = JSON.parse(localStorage[what] || '{}');
+    if (!known[key]) { known[key] = Date.now(); localStorage[what] = JSON.stringify(known); }
+  };
+  Draft.on('change', () => {
+    if (!Draft.tap && !Draft.lock && Draft.state.chosen) write('shown', Draft.keyOf(Draft.state.chosen));
+  });
+  window.tapOn = (key) => { write('tapped', key); Draft.choose(key); };
+})()"""
+
+
+@pytest.mark.parametrize("seed", range(int(os.environ.get("DRAFT_ORDERS_IN_BROWSERS", 2))))
+def test_taps_at_random_on_a_bad_network(website, enter, seed):
+    """Tom taps on two devices until the clock is at 0:00, and messages are late, lost or in the wrong order. Nobody is
+    tapped twice, so every player stands for one tap. Whoever is drafted was tapped no earlier than anybody whom a page
+    has called "Saved"."""
+    dice = random.Random(seed)
+    site, phone = begin(website, enter, users=[1], pick_seconds=12)
+    laptop = enter(site, 1, name="laptop", phone=False)
+    ends = phone.state("deadline_ms")
+    for room in (phone, laptop):
+        room.run(WRITE_DOWN)
+    whom = dice.sample(BEST_FIRST, len(BEST_FIRST))
+    reload_at = dice.randint(2, 8)
+    while ends - draft.now_ms() > 300 and turn_no() == 1:
+        room = dice.choice([phone, phone, laptop])
+        trouble = dice.choice(["delay", "delay", "delay the answer", "lose the answer", "lose the question", "arrive late", None])
+        room.network(*[{"path": "/draft/choose", "what": trouble, "ms": dice.randint(50, 3500), "times": 1}] if trouble else [])
+        room.run(f"tapOn('{whom.pop()}')")
+        time.sleep(dice.choice([0, 0.1, 0.4, 0.9]))
+        reload_at -= 1
+        if reload_at == 0:
+            laptop.order("reload")
+            laptop.wait_for("window.Draft && Draft.facts && Draft.state.status === 'running'")
+            laptop.run(WRITE_DOWN)
+    until(lambda: turn_no() == 2, 10)
+    written = {what: [json.loads(room.run(f"localStorage.{what} || '{{}}'")) for room in (phone, laptop)]
+               for what in ("tapped", "shown")}
+    tapped = {**written["tapped"][0], **written["tapped"][1]}
+    shown = {key for one in written["shown"] for key in one}
+    _, drafted, how, _ = picks()[0]
+    assert how == "chosen" and shown
+    assert tapped[drafted] >= max(tapped[key] for key in shown), (drafted, tapped, shown)
+    all_well(phone, laptop)
 
 
 def test_a_reload_starts_to_count_again(website, enter):

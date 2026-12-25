@@ -262,6 +262,7 @@
       return "You chose " + name(has) + " on another device or page, so " + name(wish.key) + " was not " +
         (wish.token ? "drafted." : "saved.");
     }
+    if (has) return "You had just chosen " + name(has) + " on another device or page. Lock in once more to draft them.";
     const was_undone = Draft.state.feed.some(function (line) { return line.kind === "undo" && line.version > wish.version; });
     return was_undone ? "The commissioner took that pick back. It's your turn again." : problem.message;
   }
@@ -294,7 +295,11 @@
       }
     } catch (problem) {
       if (Draft.tap === sent) {
-        if (FINAL.includes(problem.code)) {
+        const is_there = problem.code === "older_choice" && keyOf(Draft.state.chosen) === sent.key;
+        if (is_there) {                                  // my other device was quicker, with the very same player
+          Draft.tap = null;
+          tell("saved", sent.key);
+        } else if (FINAL.includes(problem.code)) {
           Draft.tap = null;
           tell("trouble", whyRefused(sent, problem));
         } else {
@@ -347,9 +352,9 @@
   }
 
   // ---------- My list ----------
-  // `before` tells the server which list we started from. If another device has changed it since, nothing is saved and
-  // that newer list is shown.
-  let list_is_on_its_way = false, list_before = null, list_tried = 0;
+  // `before` and `list_no` tell the server which list we started from. If another device has changed it since, nothing
+  // is saved and that newer list is shown.
+  let list_is_on_its_way = false, list_before = null, list_no = 0, list_tried = 0;
   let lost_lists = [];                         // sent, but no answer came. The server may have them
 
   function serverList() {
@@ -360,8 +365,13 @@
     return Draft.list || serverList();
   }
 
+  function startFrom(keys) {
+    list_before = keys;
+    list_no = Draft.state.list_no;             // a list that comes back to what it was has a higher number all the same
+  }
+
   function setList(keys) {
-    if (!Draft.list) list_before = serverList();
+    if (!Draft.list) startFrom(serverList());
     Draft.list = keys;
     Draft.list_status = "saving";
     tell("change");
@@ -375,9 +385,9 @@
     Draft.list_status = "saving";
     const sent = Draft.list;
     try {
-      const answer = await ask("/queue", { items: sent.map(itemOf), before: list_before.map(itemOf) });
+      const answer = await ask("/queue", { items: sent.map(itemOf), before: list_before.map(itemOf), list_no: list_no });
       const left_out = answer.not_saved.map(function (entry) { return keyOf(entry.item); });
-      list_before = sent.filter(function (key) { return !left_out.includes(key); });
+      startFrom(sent.filter(function (key) { return !left_out.includes(key); }));
       lost_lists = [];
       if (Draft.list === sent) {
         Draft.list = null;
@@ -388,7 +398,7 @@
     } catch (problem) {
       const on_server = JSON.stringify(serverList());
       if (problem.code === "changed_on_another_device" && lost_lists.includes(on_server)) {
-        list_before = serverList();            // that was us: only the answer had got lost. So it goes again
+        startFrom(serverList());               // that was us: only the answer had got lost. So it goes again
         lost_lists = [];
       } else if (problem.code === "changed_on_another_device" || FINAL.includes(problem.code)) {
         Draft.list = null;

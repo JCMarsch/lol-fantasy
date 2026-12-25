@@ -37,6 +37,11 @@ test checks it. Use `rosters.change()`, with the day from `rosters.effective_day
 outside a league, says who may use it with a decorator: `@member_required`, `@manager_required`,
 `@commissioner_required`, `@login_required`, `@site_admin_required` or `@open_to_all`.
 
+**The draft.** Messages from the draft room can come late, twice or in the wrong order. So each one says what its page
+knew: the turn, how often the choice, the list or the draft had changed, and for a tap also its page and number.
+`services/draft.py` refuses one that is out of date. Whatever a page has called "Saved" must hold until somebody
+changes it. `tests/test_draft_orders.py` tries that with random messages. A new button in the room needs the same.
+
 **One league at a time.** Every query on a league's table says `league_id = ?`. Work that is meant for all leagues
 says so in the SQL: `-- all leagues`. A finished league is read only, and triggers in the database hold to that.
 

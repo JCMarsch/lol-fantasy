@@ -25,11 +25,13 @@
 {% macro against_yours(person, people) %}{% if person.gain is not none %}{{ ui.diff(person.gain) }}<small>{% if person.instead_of %}v {{ people[person.instead_of].name }}{% else %}an empty place{% endif %}</small>{% endif %}{% endmacro %}
 
 {# One button that changes your list for the draft. what: add, remove or earlier. my_list: the items on it now, which
-   the server compares with what is saved, so that an old page can't undo a change you made elsewhere. #}
+   the server compares with what is saved, so that an old page can't undo a change you made elsewhere. The page gives
+   list_no, how often the list has changed. #}
 {% macro list_button(item, what, words, name, my_list, style="btn", came_from="") %}
 <form method="post" action="{{ url_for('players.change_list') }}">{{ ui.csrf() }}
   <input type="hidden" name="item" value="{{ code(item) }}"><input type="hidden" name="do" value="{{ what }}">
   <input type="hidden" name="before" value="{% for one in my_list %}{{ code(one) }}{{ ',' if not loop.last }}{% endfor %}">
+  <input type="hidden" name="list_no" value="{{ list_no }}">
   {% if came_from %}<input type="hidden" name="from" value="{{ came_from }}">{% endif %}
   <button class="{{ style }}">{{ words }}<span class="sr"> {{ name }}</span></button></form>
 {% endmacro %}

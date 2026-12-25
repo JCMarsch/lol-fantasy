@@ -38,7 +38,7 @@ def test_a_team_that_joined_after_kick_off_only_watches(start, app):
     late = Browser(app, 3)
     late.poll()
     tap = {"turn": 1, "item": ["player", 3], "page": "her-page", "tap": 1, "knows": 0}
-    for path, body in [("queue", {"items": [["player", 3]], "before": []}), ("autopick", {"on": True}), ("here", {}),
+    for path, body in [("queue", {"items": [["player", 3]], "before": [], "list_no": 0}), ("autopick", {"on": True}), ("here", {}),
                        ("ready", {"on": True}), ("choose", tap), ("pick", {**tap, "token": "x" * 8})]:
         assert not late.post(path, **body) and late.status == 409, path
     assert made() == []

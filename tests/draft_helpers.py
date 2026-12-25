@@ -207,6 +207,8 @@ class Browser:
 
     def post(self, path, **body):
         """Returns True if it was done. self.answer is what the server said."""
+        if path in ("admin/assign", "admin/undo", "admin/order"):       # the page sends the version that it was showing
+            body.setdefault("version", self.state.get("version", 0))
         response = self.client.post(f"{self.address}/{path}", json=body, headers=self.headers, query_string=self.query)
         self.status = response.status_code
         self.answer = response.get_json()
@@ -232,7 +234,7 @@ class Browser:
         return [entry["item"] for entry in self.state["queue"]]
 
     def save_list(self, items):
-        return self.post("queue", items=items, before=self.my_list())
+        return self.post("queue", items=items, before=self.my_list(), list_no=self.state["list_no"])
 
     def suggested(self):
         """(item, source) as the page shows it."""

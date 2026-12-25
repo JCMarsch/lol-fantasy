@@ -179,7 +179,7 @@
 
   // ---------- The order ----------
   // In the lobby each team stands once. In a paused draft it is one line for each turn still to come.
-  let arranging = null;                                   // {teams, status, turn}
+  let arranging = null;                                   // {teams, status, turn, version}
 
   function arrangeSheet() {
     if (Draft.state.status !== arranging.status || Draft.state.turn_no !== arranging.turn) return null;
@@ -230,7 +230,7 @@
     help.tokens[key] = help.tokens[key] || Draft.newToken();     // the same one if the answer got lost and they tap again
     const team = facts.up(), name = facts.person(key).name, who = facts.who(team);
     const answer = await command("/admin/assign",
-      { turn: help.turn, team: team, item: Draft.itemOf(key), token: help.tokens[key] });
+      { turn: help.turn, team: team, item: Draft.itemOf(key), token: help.tokens[key], version: Draft.state.version });
     if (!answer) return;
     Draft.helping = null;
     Draft.draw();
@@ -247,21 +247,22 @@
     "ask-undo": function () { if (facts.lastPick()) Draft.openSheet(undoSheet(facts.lastPick().turn)); },
     "undo-to": function (button) { Draft.openSheet(undoSheet(Number(button.dataset.turn))); },
     undo: function (button) {
-      order("/admin/undo", { turn: Number(button.dataset.turn), current_turn: Number(button.dataset.now) });
+      order("/admin/undo", { turn: Number(button.dataset.turn), current_turn: Number(button.dataset.now),
+        version: Draft.state.version });
     },
     "change-clock": function () { Draft.openSheet(clockSheet); },
     "set-clock": function (button) { order("/admin/clock", { pick_seconds: Number(button.dataset.seconds) }); },
-    "order-random": function () { order("/admin/order", { how: "random" }); },
-    "order-last-season": function () { order("/admin/order", { how: "reverse_last_season" }); },
+    "order-random": function () { order("/admin/order", { how: "random", version: Draft.state.version }); },
+    "order-last-season": function () { order("/admin/order", { how: "reverse_last_season", version: Draft.state.version }); },
     arrange: function () {
       const teams = Draft.state.status === "lobby" ? Draft.state.teams.map(function (team) { return team.team_id; })
         : Draft.state.order.slice(Draft.state.turn_no - 1);
-      arranging = { teams: teams, status: Draft.state.status, turn: Draft.state.turn_no };
+      arranging = { teams: teams, status: Draft.state.status, turn: Draft.state.turn_no, version: Draft.state.version };
       Draft.openSheet(arrangeSheet);
     },
     earlier: function (button) { swap(Number(button.dataset.place), -1); },
     later: function (button) { swap(Number(button.dataset.place), 1); },
-    "save-order": function () { order("/admin/order", { teams: arranging.teams }); },
+    "save-order": function () { order("/admin/order", { teams: arranging.teams, version: arranging.version }); },
     rehearse: async function () {
       const answer = await command("/admin/mock", {});
       if (answer) location.href = page.address + "?draft=" + answer.draft;

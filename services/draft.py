@@ -354,11 +354,14 @@ def choose(league_id, draft_id, turn, team_id, item, now=None, tap=None):
         i_am_here(league_id, draft_id, team_id, arrived)
 
 
-def set_queue(league_id, draft_id, team_id, items, before, now=None, in_the_room=True):
+def set_queue(league_id, draft_id, team_id, items, before, now=None, in_the_room=True, list_no=None):
     """Replace the whole wish list. Any time until the draft is over, also when it is not your turn.
 
     before = the list the page was showing. If another device has changed it since, nothing is saved,
              so an old page can never overwrite a newer list.
+    list_no = how often the list had changed when the page showed it. `before` alone is not enough: put somebody on
+             the list, take them off again, and it looks as it did at first. Then the first message once more,
+             late, would put them back.
     in_the_room = False for the Players page. The list counts at once, but whoever saves it there does not see
              the draft. They are still away, so a short countdown goes on and the others don't wait for them.
     Returns the entries that were not saved, each with the reason: [(item, 'twice'), ...]
@@ -368,7 +371,7 @@ def set_queue(league_id, draft_id, team_id, items, before, now=None, in_the_room
         draft = get_draft(league_id, draft_id)
         if draft["status"] in ("complete", "cancelled"):
             raise DraftError(draft["status"])
-        get_seat(league_id, draft_id, team_id)           # refuses a team that joined after kick-off
+        seat = get_seat(league_id, draft_id, team_id)    # refuses a team that joined after kick-off
         known, good, problems = pool(league_id), [], []
         for item in items:
             if item in good:
@@ -380,7 +383,7 @@ def set_queue(league_id, draft_id, team_id, items, before, now=None, in_the_room
 
         saved = get_list(league_id, draft_id, team_id)
         if saved != good:                                # equal = the same change sent again, nothing to do
-            if saved != [tuple(item) for item in before]:
+            if saved != [tuple(item) for item in before] or (list_no is not None and list_no != seat["list_no"]):
                 raise DraftError("changed_on_another_device")
             _write_list(league_id, draft_id, team_id, good)
             _tell_his_devices(league_id, draft_id, team_id)
@@ -390,6 +393,8 @@ def set_queue(league_id, draft_id, team_id, items, before, now=None, in_the_room
 
 
 def _write_list(league_id, draft_id, team_id, items):
+    db.query("UPDATE draft_teams SET list_no = list_no + 1 WHERE league_id = ? AND draft_id = ? AND team_id = ?",
+             (league_id, draft_id, team_id))
     db.query("DELETE FROM draft_queue_items WHERE league_id = ? AND draft_id = ? AND team_id = ?",
              (league_id, draft_id, team_id))
     for position, item in enumerate(items, 1):
@@ -536,12 +541,14 @@ def schedule(league_id, starts_at, user_id=None, now=None):
 
 # ── The order ────────────────────────────────────────────────────────────────
 
-def set_order(league_id, draft_id, team_ids, user_id=None, now=None):
+def set_order(league_id, draft_id, team_ids, user_id=None, now=None, version=None):
     """In the lobby: every team once, first pick first.
-    While paused: one team for each turn still to come. Every team must keep its number of turns."""
+    While paused: one team for each turn still to come. Every team must keep its number of turns.
+    version = see _check_page_is_current."""
     now = now_ms(now)
     with db.transaction():
         draft = get_draft(league_id, draft_id)
+        _check_page_is_current(league_id, draft_id, version)
         if draft["status"] == "lobby":
             _set_seats(league_id, draft_id, team_ids)
             log(league_id, draft_id, "order", now, user_id, teams=team_ids)
@@ -577,8 +584,9 @@ def _set_turns(league_id, draft, team_ids):
                  (_full_clock(draft), league_id, draft["id"]))
 
 
-def draw_order(league_id, draft_id, how, user_id=None, now=None):
-    """Set the order in the lobby: how = 'random' or 'reverse_last_season'. Everybody sees the result."""
+def draw_order(league_id, draft_id, how, user_id=None, now=None, version=None):
+    """Set the order in the lobby: how = 'random' or 'reverse_last_season'. Everybody sees the result.
+    version = see _check_page_is_current. Without it a second copy of the message would draw once more."""
     with db.transaction():
         if get_draft(league_id, draft_id)["status"] != "lobby":
             raise DraftError("already_started")
@@ -589,7 +597,7 @@ def draw_order(league_id, draft_id, how, user_id=None, now=None):
             team_ids = _reverse_last_season(league_id, team_ids)
         else:
             raise DraftError("bad_request")
-        set_order(league_id, draft_id, team_ids, user_id, now)
+        set_order(league_id, draft_id, team_ids, user_id, now, version)
     return team_ids
 
 
@@ -719,9 +727,24 @@ def resume(league_id, draft_id, user_id=None, now=None):
             log(league_id, draft_id, "resume", now, user_id)
 
 
-def assign(league_id, draft_id, turn, team_id, item, user_id, token, now=None):
+def _check_page_is_current(league_id, draft_id, version):
+    """version = the version of the draft that the commissioner's page was showing when they pressed the button.
+
+    After an undo the same turn comes back. A press that was held up on the way, or the second copy of one, would
+    then fit again: it would draft over what the manager has chosen since, or take back a pick that they made anew.
+    In the same way an old order would replace a newer one.
+    """
+    changed = db.one("""SELECT MAX(version) AS version FROM draft_events
+                        WHERE league_id = ? AND draft_id = ? AND kind IN ('undo', 'order', 'turns_changed')""",
+                     (league_id, draft_id))["version"]
+    if version is not None and changed is not None and changed > version:
+        raise DraftError("changed_since")
+
+
+def assign(league_id, draft_id, turn, team_id, item, user_id, token, now=None, version=None):
     """"Assign player": the commissioner picks for the team that is up, running or paused.
-    It has its own button and is always written down as their doing."""
+    It has its own button and is always written down as their doing.
+    version = see _check_page_is_current."""
     token = f"assign:{token}"
     with db.transaction():
         now = now_ms(now)                                # after waiting for the lock: the next clock starts now
@@ -732,6 +755,7 @@ def assign(league_id, draft_id, turn, team_id, item, user_id, token, now=None):
             raise DraftError("turn_passed")
         if _team_on_clock(league_id, draft) != team_id:
             raise DraftError("not_their_turn")
+        _check_page_is_current(league_id, draft_id, version)
         reason = Board(league_id, draft).why_not(team_id, item)
         if reason:
             raise DraftError(reason)
@@ -741,11 +765,12 @@ def assign(league_id, draft_id, turn, team_id, item, user_id, token, now=None):
     return "ok"
 
 
-def undo_to(league_id, draft_id, turn, user_id=None, expected_turn=None, now=None):
+def undo_to(league_id, draft_id, turn, user_id=None, expected_turn=None, now=None, version=None):
     """Take back every pick from `turn` on, and pause.
 
     expected_turn = the turn the commissioner saw as current. If a pick was made in the meantime they
     would take back more than they meant to, so then nothing happens.
+    version = see _check_page_is_current.
     Not possible once a real draft is complete: rosters.correct() is for that.
     """
     now = now_ms(now)
@@ -753,6 +778,7 @@ def undo_to(league_id, draft_id, turn, user_id=None, expected_turn=None, now=Non
         draft = _running_or_paused(league_id, draft_id, now)
         if expected_turn is not None and draft["turn_no"] != expected_turn:
             raise DraftError("turn_passed")
+        _check_page_is_current(league_id, draft_id, version)
         rows = db.query("""SELECT * FROM draft_selections
                            WHERE league_id = ? AND draft_id = ? AND turn_no >= ? ORDER BY turn_no""",
                         (league_id, draft_id, turn))
@@ -849,12 +875,13 @@ def _private_state(league_id, draft, seat):
     """What only this manager may see: their list, their selection, their next pick.
 
     choice_no = how often their selection has changed. The page sends it back with the next tap, see Tap.
+    list_no = the same for their list, see set_queue().
     blocked = {role: reason} for the roles they cannot take now, so the page can grey them out.
     """
     team_id = seat["team_id"]
     wishes = get_list(league_id, draft["id"], team_id)
     if draft["status"] not in ("running", "paused"):
-        return {"queue": [{"item": item, "problem": None, "taken_by": None} for item in wishes]}
+        return {"queue": [{"item": item, "problem": None, "taken_by": None} for item in wishes], "list_no": seat["list_no"]}
 
     board = Board(league_id, draft)
     reasons = {role: board.why_not_role(team_id, role) for role in sorted(set(board.free.values()))}
@@ -863,6 +890,7 @@ def _private_state(league_id, draft, seat):
         "choice_no": seat["choice_no"],
         "queue": [{"item": item, "problem": board.why_not(team_id, item), "taken_by": board.owner.get(item)}
                   for item in wishes],
+        "list_no": seat["list_no"],
         "suggested": board.suggestion(team_id),
         "blocked": {role: reason for role, reason in reasons.items() if reason},
         "line_up": board.line_up(team_id),

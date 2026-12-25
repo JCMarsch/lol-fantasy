@@ -418,6 +418,54 @@ def test_a_tap_from_before_the_commissioner_picked_and_took_it_back(mine):
     refused_as_older(laptop, "choose", old, still=phone.suggested()[0])
 
 
+def test_an_order_of_the_commissioner_from_before_an_undo_is_old(mine):
+    """No answer came to "Pick for Tom" and to "Undo", so each was sent twice. The second copy arrives much later, when
+    the same turn has come back and Tom has chosen for himself."""
+    laptop, phone = mine()
+    assign = {"turn": 1, "team": 1, "item": free("Top"), "token": "one-of-theirs", "version": phone.state["version"]}
+    assert phone.post("admin/assign", **assign)
+    undo = {"turn": 1, "current_turn": 2, "version": phone.state["version"]}
+    assert phone.post("admin/undo", **undo) and phone.post("admin/resume")
+    laptop.poll()
+    assert laptop.choose(free("Mid"))
+    assert not phone.post("admin/assign", **assign) and phone.answer["error"] == "changed_since"
+    assert made() == [] and laptop.suggested() == (free("Mid"), "chosen")
+    assert laptop.lock_in(free("Mid"))
+    assert not phone.post("admin/undo", **undo) and phone.answer["error"] == "changed_since"
+    assert made() == [(("player", 3), "manual")]
+    assert phone.post("admin/undo", turn=1, current_turn=2)                      # pressed anew, by somebody who knows
+
+
+def test_an_old_order_that_arrives_late_does_not_count(lobby, app):
+    """In the lobby a second copy of "Draw the order" would draw once more, after everybody has seen the result. In a
+    paused draft an old order would take the turn, and what was chosen in it, away from whoever has it now."""
+    lobby(teams=2, first_pick="manual")
+    tom = Browser(app, 1)
+    tom.poll()
+    draw = {"how": "random", "version": tom.state["version"]}
+    assert tom.post("admin/order", **draw)
+    drawn = [team["team_id"] for team in tom.state["teams"]]
+    for _ in range(6):
+        assert not tom.post("admin/order", **draw) and tom.answer["error"] == "changed_since"
+        assert [team["team_id"] for team in tom.state["teams"]] == drawn
+    assert tom.post("admin/order", teams=[1, 2]) and tom.post("admin/start") and tom.post("admin/pause")
+    others_first = {"teams": [2, 1] + tom.state["order"][2:], "version": tom.state["version"]}
+    assert tom.post("admin/order", **others_first) and tom.post("admin/order", teams=[1, 2] + tom.state["order"][2:])
+    assert tom.post("admin/resume") and tom.choose(free("Mid")) and tom.post("admin/pause")
+    assert not tom.post("admin/order", **others_first)
+    assert tom.suggested() == (free("Mid"), "chosen")
+
+
+def test_an_old_list_that_arrives_late_is_not_saved(mine):
+    """He puts Top on his list and takes him off again. The first message comes once more, when the list looks as it did
+    at first. Without the number it would fit, and Top would be drafted for him."""
+    laptop, _ = mine()
+    first = {"items": [free("Top")], "before": [], "list_no": laptop.state["list_no"]}
+    assert laptop.post("queue", **first) and laptop.save_list([])
+    assert not laptop.post("queue", **first) and laptop.answer["error"] == "changed_on_another_device"
+    assert laptop.my_list() == [] and laptop.save_list([free("Mid")])
+
+
 def test_a_pause_keeps_the_choice_and_the_order_of_the_taps(mine, time):
     laptop, phone = mine()
     old = laptop.tap_on(free("Top"))
@@ -595,6 +643,8 @@ def test_nobody_sees_another_managers_list(start, app):
     ("admin/clock", {}), ("admin/clock", {"pick_seconds": -5}), ("admin/clock", {"add_seconds": 0}),
     ("admin/order", {"teams": None}), ("admin/undo", {"turn": 1}),
     ("admin/assign", {"turn": 1, "item": ["player", 3], "token": "x" * 8}),
+    ("admin/assign", {"turn": 1, "team": 1, "item": ["player", 3], "token": "x" * 8, "version": None}),
+    ("admin/undo", {"turn": 1, "current_turn": 1, "version": "2"}), ("queue", {"items": [], "before": [], "list_no": None}),
     ("choose", {"turn": 1, "item": ["player", 3], "page": None}), ("choose", {"turn": 1, "item": ["player", 3], "page": "x"}),
     ("choose", {"turn": 1, "item": ["player", 3], "tap": "2"}), ("choose", {"turn": 1, "item": ["player", 3], "knows": None}),
     ("pick", {"turn": 1, "item": ["player", 3], "token": "x" * 8, "tap": None}),
@@ -603,6 +653,8 @@ def test_nonsense_is_refused_politely(start, path, body):
     tom, _ = start(teams=2)
     if path in ("choose", "pick"):                       # everything else is right, so each is refused for its own fault
         body = {"page": tom.page, "tap": 1, "knows": 0, **body}
+    if path == "queue":
+        body = {"list_no": 0, **body}
     assert not tom.post(path, **body) and tom.status == 400
     assert tom.answer["error"] == "bad_request" and tom.answer["message"]
     assert made() == [] and state()["status"] == "running"

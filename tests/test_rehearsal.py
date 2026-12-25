@@ -179,7 +179,7 @@ def test_a_season_of_six(tmp_path, monkeypatch):
     # Fay can't come. They leave a list and say so.
     fay.open(f"/l/{league_id}/draft")
     wishes = [["player", 32], ["player", 10], ["team", 3]]
-    fay.room("queue", items=wishes, before=[])
+    fay.room("queue", items=wishes, before=[], list_no=0)
     fay.room("autopick", on=True)
 
     # The draft.

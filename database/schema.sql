@@ -533,6 +533,7 @@ CREATE TABLE draft_teams (
     choice_no    INTEGER NOT NULL DEFAULT 0,         -- goes up each time the two lines above change, also when they are cleared
     choice_page  TEXT,                               -- the open page that made this choice, and which of its taps it was.
     choice_tap   INTEGER,                            -- An older tap is refused with these three, see Tap in services/draft.py
+    list_no      INTEGER NOT NULL DEFAULT 0,         -- goes up each time their list in draft_queue_items changes
     my_version   INTEGER NOT NULL DEFAULT 1,         -- goes up when this manager's queue or choice changes, so his other devices notice
     PRIMARY KEY (draft_id, team_id),
     UNIQUE (league_id, draft_id, team_id),

@@ -219,10 +219,11 @@ def pick(draft_id):
 
 
 def queue(draft_id):
-    """`before` is the list the page was showing, so an old page cannot overwrite a newer list."""
+    """`before` and `list_no` are the list the page was showing, so an old page cannot overwrite a newer list."""
     body = _body()
     problems = draft.set_queue(_league_id(), draft_id, _team_id(),
-                               _list_of(_item, body.get("items")), _list_of(_item, body.get("before")))
+                               _list_of(_item, body.get("items")), _list_of(_item, body.get("before")),
+                               list_no=_number(body.get("list_no")))
     return _done(draft_id, not_saved=[{"item": item, "reason": reason} for item, reason in problems])
 
 
@@ -279,27 +280,29 @@ def resume(draft_id):
 
 
 def undo(draft_id):
-    """{"turn": first pick to take back, "current_turn": the turn the page showed as current}"""
+    """{"turn": first pick to take back, "current_turn": the turn the page showed as current, "version": its version}"""
     body = _body()
     draft.undo_to(_league_id(), draft_id, _number(body.get("turn")), g.user["id"],
-                  expected_turn=_number(body.get("current_turn")))
+                  expected_turn=_number(body.get("current_turn")), version=_number(body.get("version")))
     return _done(draft_id)
 
 
 def assign(draft_id):
     body = _body()
     result = draft.assign(_league_id(), draft_id, _number(body.get("turn")), _number(body.get("team")),
-                          _item(body.get("item")), g.user["id"], _token(body.get("token")))
+                          _item(body.get("item")), g.user["id"], _token(body.get("token")),
+                          version=_number(body.get("version")))
     return _done(draft_id, result=result)
 
 
 def order(draft_id):
-    """{"teams": [3, 1, 2]}, or {"how": "random"} or {"how": "reverse_last_season"}"""
+    """{"teams": [3, 1, 2]}, or {"how": "random"} or {"how": "reverse_last_season"}, and the "version" the page showed"""
     body = _body()
+    version = _number(body.get("version"))
     if "how" in body:
-        draft.draw_order(_league_id(), draft_id, body["how"], g.user["id"])
+        draft.draw_order(_league_id(), draft_id, body["how"], g.user["id"], version=version)
     else:
-        draft.set_order(_league_id(), draft_id, _list_of(_number, body.get("teams")), g.user["id"])
+        draft.set_order(_league_id(), draft_id, _list_of(_number, body.get("teams")), g.user["id"], version=version)
     return _done(draft_id)
 
 
