@@ -5,6 +5,8 @@ league), Canyon and Thanatos for Kanavi and Doran. Four objections of the six ot
 they have 24 hours, and week 7 is the last week for trades. On Tuesday rosters are open until 22:00.
 """
 
+import re
+
 import pytest
 
 from database import connection as db
@@ -507,3 +509,31 @@ def test_the_finished_and_the_empty_league(visit):
     assert visit(NEWCOMER, "/trades/1", league_id=3)[0] == 404
     assert visit(WATCHER, "/trades/new")[0] == 403 and visit(91, "/trades/new")[0] == 404
 
+
+
+def test_the_cards_of_a_trade_add_up(visit):
+    """You give and You get are the sums of the cards, the number between two cards is their difference, and all of
+    them are what the players are projected in the first week the trade would count for."""
+    page = visit(ALEX, "/trades/2000")[1]
+    cards = [float(number) for number in re.findall(r'<strong class="card-num">([\d.]+)', page)]
+    totals = [float(number) for number in re.findall(r'<p class="total">([\d.]+)', page)]
+    assert len(cards) == 4 and totals == [pytest.approx(cards[0] + cards[2], abs=.1), pytest.approx(cards[1] + cards[3], abs=.1)]
+    between = [float(number.replace("−", "-")) for number in
+               re.findall(r'<span class="swap-by">.*?([+−][\d.]+)', page, re.S)]
+    assert between == [pytest.approx(cards[1] - cards[0], abs=.11), pytest.approx(cards[3] - cards[2], abs=.11)]
+    at = trades.would_complete_at(2, moves.rules_now(2, MONDAY), MONDAY)
+    each = trades.compare(2, 200, 203, [player("Kanavi")], [player("Canyon")], at)["each"]
+    assert f"{each[player('Kanavi')]:.1f}" in page and cards[0] in (round(each[player(name)], 1) for name in ("Kanavi", "Doran"))
+
+
+def test_the_picture_shows_the_pair_with_the_widest_gap(visit, monkeypatch):
+    for wide, narrow in (("Kanavi", "Doran"), ("Doran", "Kanavi")):
+        each = {player("Kanavi"): 100, player("Canyon"): 100, player("Doran"): 100, player("Thanatos"): 100, player(wide): 150}
+        monkeypatch.setattr(trades, "compare", lambda *args, each=each: {"weeks": [
+            {"label": "Week 7", "kind": "regular", "change": -50, "first": (1, 2), "second": (2, 1)}], "each": each})
+        assert f">{wide} <b>150.0</b>" in visit(ALEX, "/trades/2000")[1], narrow
+
+
+def test_a_trade_of_others_shows_no_difference_to_you(visit):
+    page = visit(PRIYA, "/trades/2001")[1]
+    assert "Callum gives" in page and "Meera gives" in page and "You get" not in page

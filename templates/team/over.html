@@ -1,0 +1,32 @@
+{# A team once the season is over: who was in it at the end, and what they brought. blueprints/team.py #}
+{% extends "base.html" %}
+{% import "_shared/cards.html" as cards with context %}
+{% import "team/_pieces.html" as pieces with context %}
+{% import "players/_words.html" as about with context %}
+{% set tab = "team" if is_mine else "league" %}
+{% set page = "table" %}
+{% set worn = kit(team.id) %}
+{% block title %}{{ "My team" if is_mine else team.name }}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/card.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/team.css') }}">{% endblock %}
+{% block content %}
+<div class="deck kit-{{ worn[0] }}">
+{% call pieces.stage(worn, star, not is_mine) %}
+  <p class="lockline">{{ icon("check", 18) }}<span>The season is over</span></p>
+  <h1>{% if is_mine %}<span class="sr">My team. </span>{{ "You won the league" if is_champion else "You finished " ~ record.place|ordinal }}{% else %}{{ team.name }}{% endif %}</h1>
+  <p class="st-who">{% if is_mine %}{{ team.name }}{% else %}{{ manager or "Nobody runs this team" }}, {{ "won the league" if is_champion else "finished " ~ record.place|ordinal }}{% endif %}</p>
+{% endcall %}
+<p class="sofar"><span>Points in the season <b>{{ total|pts }}</b></span></p>
+{% if rows %}
+<ul class="hand{{ ' seven' if rows|length > 6 }}" aria-label="Last line-up">{% for row in rows %}
+  <li class="card-slot"><a href="{{ about.address(row['item']) }}">{{ cards.card(card_look(row["item"]), row.number|pts, " points for this team in the season", role=row.slot|role_name if row.slot != "Team" else "Team") }}</a></li>
+{% endfor %}</ul>
+<p class="keyline">The last line-up. Big numbers are the points each one scored for this team in the whole season.</p>
+{% endif %}
+</div>
+<div class="wrap under">
+{{ pieces.by_week_table(by_week) }}
+<div class="beside">{{ pieces.season_list(games, record, by_points) }}
+  <p class="morel"><a class="btn plain" href="{{ url_for('moves.index') }}">All moves of the season</a></p></div>
+</div>
+{% endblock %}

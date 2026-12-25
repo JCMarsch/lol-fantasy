@@ -1,0 +1,12 @@
+{# My team, for a member of the league who has no fantasy team. #}
+{% extends "base.html" %}
+{% set tab = "team" %}
+{% block title %}My team{% endblock %}
+{% block content %}
+{{ ui.strip("My team") }}
+<div class="narrow">
+  <section class="panel">{{ ui.empty("You have no team in this league", "The league's admin can give you one. Until then you can look at everybody else's.") }}</section>
+  {% if g.teams %}<section class="panel"><h2>The teams</h2><ul class="rows">{% for one in g.teams %}
+    <li><a class="who" href="{{ url_for('team.show', team_id=one.id) }}">{{ crest(kit(one.id), 34) }}<span class="t"><b class="name">{{ one.name }}</b></span></a>{{ icon("right", 18) }}</li>{% endfor %}</ul></section>{% endif %}
+</div>
+{% endblock %}

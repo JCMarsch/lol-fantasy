@@ -1,0 +1,128 @@
+{# Everybody who can be on a team. The data comes from blueprints/players.py, and players.js makes it quicker:
+   without the script every filter is a link or a form, and the page comes back with the answer. #}
+{% extends "base.html" %}
+{% import "_shared/cards.html" as cards with context %}
+{% import "team/_pieces.html" as pieces with context %}
+{% import "players/_words.html" as about with context %}
+{% set tab = "players" %}
+{% set list_items = my_list|map(attribute="item")|list if my_list is not none else [] %}
+{% set can_list = before and my_list is not none and drafting not in ("complete", "cancelled") %}
+{% set is_over = g.league.status == "complete" %}
+{% set when_it_counts = week.label if week else "" %}
+{% macro link(role=chosen.role, who=chosen.who, sort=chosen.sort) %}{{ url_for("players.index", q=chosen.q or none, role=role or none, who=who, sort=sort, **{"for": about.code(leaves["item"]) if leaves else none}) }}{% endmacro %}
+{% block title %}Players{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/card.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/players.css') }}">{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/players.js') }}"></script>{% endblock %}
+{# On a phone there is room for one word only. #}
+{% set to_list %}<span>Add<span class="room"> to my list</span></span>{% endset %}
+{% set off_list %}{{ icon("x", 16) }}<span>On<span class="room"> your</span> list</span>{% endset %}
+{% block content %}
+
+{# ── The top: the swap that brings most, or how things stand ── #}
+{% macro how_it_stands() %}
+{% if situation %}{{ pieces.lockline(situation) }}
+{% elif is_over %}<p class="lockline">{{ icon("check", 18) }}<span>The season is over</span></p>
+{% elif drafting in ("running", "paused") %}<p class="lockline">{{ icon("clock", 18) }}<span>The draft is {{ "running" if drafting == "running" else "paused" }}</span></p>
+{% elif starts %}<p class="lockline">{{ icon("clock", 18) }}<span>The draft starts {{ starts|when }}</span></p>
+{% else %}<p class="lockline">{{ icon("clock", 18) }}<span>Before the draft</span></p>{% endif %}
+{% endmacro %}
+
+{% if best and not leaves %}
+{% set yours, other = people[best[0]] if best[0] else none, best[1] %}
+<section class="pick-up kit-{{ my_kit()[0] }}"><div class="pick-in"><div class="pu-t">{{ how_it_stands() }}
+  <h1><span class="sr">Players. </span>{{ other.name }} for {{ yours.name if yours else "your empty place" }} is worth <span class="nb">{{ other.gain|signed }}</span> {{ "this week" if not situation.locked_until else "in " ~ when_it_counts|lower }}</h1></div>
+  <div class="pu-c">
+    {% if yours %}<a class="card-slot" href="{{ about.address(yours['item']) }}">{{ cards.card(card_look(yours["item"]), yours.projected|pts, " projected", form_bars(yours["last"], yours.average), yours.role|role_name, "Yours", form_of(yours) == "up") }}</a>{% endif %}
+    <a class="card-slot" href="{{ about.address(other['item']) }}">{{ cards.card(card_look(other["item"]), other.projected|pts, " projected", form_bars(other["last"], other.average), other.role|role_name, "On waivers" if other.settled_at else "Free", form_of(other) == "up") }}</a>
+  </div>
+  <div class="pu-a"><a class="btn white" href="{{ url_for('moves.new', add=about.code(other['item']), drop=about.code(yours['item']) if yours else none) }}">{{ about.verb(other, situation) }} {{ other.name }}</a></div>
+</div></section>
+{% else %}
+<section class="pick-up plain kit-{{ my_kit()[0] }}"><div class="pick-in"><div class="pu-t">{{ how_it_stands() }}
+  {% if leaves %}<h1>In place of {{ leaves.name }}</h1><p>{{ leaves.name }} is projected {{ leaves.projected|pts }}{% if week %} in {{ week.label|lower }}{% endif %}. Here is who could have the place.</p>
+  <p class="pu-links"><a href="{{ url_for('players.index') }}">Everybody</a><a href="{{ url_for('moves.new', drop=about.code(leaves['item'])) }}">Drop without adding</a></p>
+  {% else %}<h1>Players</h1>
+  {% if can_list %}<p>{{ "Players you add go to the end of your list." if drafting != "lobby" else "Put the ones you want on your list, best first." }}</p>
+  {% elif is_over %}<p>What everybody scored under this league's rules.</p>
+  {% elif situation and g.team and week %}<p>Nobody who is free would clearly do better than yours.</p>{% endif %}{% endif %}
+</div></div></section>
+{% endif %}
+
+{% if not rows %}
+<div class="narrow"><section class="panel">{% if leaves %}{{ ui.empty("Nobody could take that place", "A player who is part of a trade that is about to go through can't be swapped.") }}{% else %}{{ ui.empty("There are no players yet", "They appear once the league's admin has set the league up and its competition has line-ups.") }}{% endif %}</section></div>
+{% else %}
+<div class="wrap cols"><div>
+{# ── The list ── #}
+<section class="panel flush" id="pool" data-role="{{ chosen.role }}" data-who="{{ chosen.who }}" data-sort="{{ chosen.sort }}">
+  <form class="filters" method="get" action="{{ url_for('players.index') }}">
+    <label class="find">{{ icon("search") }}<span class="sr">Search name or pro team</span><input type="search" name="q" id="q" value="{{ chosen.q }}" placeholder="Search name or pro team" autocomplete="off" maxlength="40"></label>
+    <div class="chips" role="group" aria-label="Role"><a href="{{ link(role='') }}" data-set="role" data-value=""{% if not chosen.role %} aria-current="true"{% endif %}>All roles</a>
+      {%- for role in ("Top", "Jungle", "Mid", "ADC", "Support", "Team") %}<a href="{{ link(role=role) }}" data-set="role" data-value="{{ role }}"{% if chosen.role == role %} aria-current="true"{% endif %}>{{ role|role_name }}</a>{% endfor %}</div>
+    <div class="fline">
+      <div class="seg" role="group" aria-label="Who to show"><a href="{{ link(who='free') }}" data-set="who" data-value="free"{% if chosen.who == "free" %} aria-current="true"{% endif %}>Free</a><a href="{{ link(who='all') }}" data-set="who" data-value="all"{% if chosen.who == "all" %} aria-current="true"{% endif %}>Everybody</a></div>
+      <label class="sortby"><span class="sr">Sort by</span><select name="sort" id="sortby">{% for key, (words, _) in sorts.items() %}<option value="{{ key }}"{% if key == chosen.sort %} selected{% endif %}>{{ words }}</option>{% endfor %}</select></label>
+      <input type="hidden" name="role" value="{{ chosen.role }}"><input type="hidden" name="who" value="{{ chosen.who }}">{% if leaves %}<input type="hidden" name="for" value="{{ about.code(leaves['item']) }}">{% endif %}
+      <button class="btn plain" id="show">Show</button>
+    </div>
+  </form>
+  {% macro head(key, words, class="") %}<th scope="col" class="r {{ class }}"{% if chosen.sort == key %} aria-sort="descending"{% endif %} data-col="{{ key }}"><a href="{{ link(sort=key) }}" data-set="sort" data-value="{{ key }}">{{ words }}</a></th>{% endmacro %}
+  <table class="pool">
+    <thead><tr><th scope="col">Player</th>
+      {% if week %}<th scope="col" class="w">Plays in {{ week.label|lower }}</th>{% endif %}
+      {{ head("average", "Per game", "w" if week else "") }}{{ head("last3", "Last 3", "w") }}
+      {% if week %}{{ head("projected", "Projected") }}{% if "best" in sorts %}{{ head("best", "Against yours", "w") }}{% endif %}{% endif %}
+      {% if not is_over and g.team %}<th scope="col"><span class="sr">What you can do</span></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for one in rows %}{% set is_mine = g.team and one.owner == g.team.id %}
+    <tr{% if one.owner %} class="held kit-{{ kit(one.owner)[0] }}"{% endif %}{% if not one.shown %} hidden{% endif %} data-find="{{ (one.name ~ ' ' ~ one.short ~ ' ' ~ one.pro_name)|lower }}" data-role="{{ one.role }}" data-free="{{ 0 if one.owner else 1 }}"
+      data-best="{{ one.gain if one.gain is not none }}" data-projected="{{ one.projected if one.projected is not none }}" data-average="{{ one.average if one.average is not none }}" data-last3="{{ one.last3 if one.last3 is not none }}">
+      <td>{% set whose %}{{ about.whose(one, managers) }}{% endset %}{{ cards.who(card_look(one["item"]), one.role|role_name ~ ", " ~ (one.short if one.role != "Team" else "") ~ (", " if one.role != "Team" else "") ~ whose, about.address(one["item"])) }}</td>
+      {% if week %}<td class="w plays">{{ about.plays(one) or ("Not in the line-up" if not one.in_pool else "No match") }}</td>{% endif %}
+      <td class="r{{ ' w' if week }}">{{ one.average|pts or "–" }}</td><td class="r w">{{ one.last3|pts or "–" }}</td>
+      {% if week %}<td class="r"><b class="big">{{ one.projected|pts }}</b>{% if one.gain is not none %}<small class="s">{{ ui.diff(one.gain) }}</small>{% endif %}</td>
+      {% if "best" in sorts %}<td class="r w">{{ about.against_yours(one, people) }}</td>{% endif %}{% endif %}
+      {% if not is_over and g.team %}<td class="act">
+        {% if before %}
+          {% if is_mine %}<span class="mute">Yours</span>{% elif one.owner or not can_list %}<span class="mute">Taken</span>
+          {% elif one["item"] in list_items %}{{ about.list_button(one["item"], "remove", off_list, "Take off: " ~ one.name, list_items, "btn small plain") }}
+          {% else %}{{ about.list_button(one["item"], "add", to_list, one.name, list_items, "btn small") }}{% endif %}
+        {% elif is_mine %}<span class="mute">Yours</span>
+        {% elif one.owner %}{% if situation.rules.trades.veto != "no_trades" %}<a class="btn small plain" href="{{ url_for('trades.new', get=about.code(one['item']), **{'with': one.owner}) }}">Trade<span class="sr"> for {{ one.name }}</span></a>{% endif %}
+        {% elif one.asked %}<a class="mute" href="{{ url_for('moves.index') }}">Asked</a>
+        {% else %}<a class="btn small{{ ' plain' if one['item'] not in good }}" href="{{ url_for('moves.new', add=about.code(one['item']), drop=about.code(one.instead_of) if one.instead_of else none) }}">{{ about.verb(one, situation) }}<span class="sr"> {{ one.name }}</span></a>{% endif %}
+      </td>{% endif %}
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <div id="none"{% if rows|selectattr("shown")|list %} hidden{% endif %}>{% call ui.empty("Nobody matches that", "Check the spelling, or look at everybody instead of only those who are free.") %}<a class="btn" id="clear" href="{{ url_for('players.index', who='all') }}">Show everybody</a>{% endcall %}</div>
+</section></div>
+
+{# ── Beside it: what the others are compared with, and how it works ── #}
+<aside class="rail">
+{% if my_list is not none %}
+<section id="your-list"><h2>Your list for the draft</h2><p class="note">Best first. The first one left who fits is your suggested pick.</p>
+  {% if my_list %}<ol class="wish">{% for one in my_list %}<li{% if one.owner %} class="gone"{% endif %}><span class="no">{{ loop.index }}</span><span class="t"><b>{{ one.name }}</b><small>{{ "Taken" if one.owner else one.role|role_name ~ ", " ~ one.short }}</small></span>
+    {% if can_list %}{% if not loop.first %}{{ about.list_button(one["item"], "earlier", icon("up", 20), "one place up: " ~ one.name, list_items, "tool") }}{% endif %}{{ about.list_button(one["item"], "remove", icon("x", 20), "Take off: " ~ one.name, list_items, "tool") }}{% endif %}</li>{% endfor %}</ol>
+  {% else %}<p>Nobody yet. Add players from the list on this page.</p>{% endif %}
+  <p><a class="link" href="{{ url_for('draft.room') }}">Go to the draft room</a></p></section>
+{% endif %}
+{% if mine %}
+<section><h2>Yours now</h2><p class="note">{% if week %}Projected in {{ week.label|lower }}. This is who the others are compared with.{% else %}Your line-up as it is.{% endif %}</p>
+  <table class="kv mineby"><tbody>{% for slot, one in mine %}<tr><th scope="row"><span class="wkn">{{ slot|role_name }}</span>{% if one %}<a href="{{ about.address(one['item']) }}">{{ one.name }}</a>{% else %}Nobody{% endif %}</th><td>{{ one.projected|pts if one else "" }}</td></tr>{% endfor %}</tbody></table></section>
+{% endif %}
+{% if situation %}
+<section><h2>How adding works</h2><dl class="facts">
+  {% if situation.locked_until %}<dt>While rosters are locked</dt><dd>You can ask for anybody who is free. It is tried when rosters open, {{ situation.locked_until|when }}. {{ "The waiver order decides, so it does not matter who asked first." if situation.mode != "first_come" else "Whoever asked first goes first." }}</dd>
+  {% else %}<dt>Free players</dt><dd>Join you at once.</dd>
+  {% if situation.mode != "first_come" %}<dt>On waivers</dt><dd>Somebody dropped them a short while ago. You put in a claim, and the waiver order decides who gets them{% if situation.claims_at %}, {{ situation.claims_at|when }}{% endif %}.</dd>{% endif %}{% endif %}
+  <dt>Who goes</dt><dd>You choose on the next page, before anything happens.</dd></dl>
+  <p><a class="link" href="{{ url_for('moves.index') }}">Your moves, claims and the waiver order</a></p></section>
+{% elif not before %}<section><h2>Moves</h2><p>Who came and who went.</p><p><a class="link" href="{{ url_for('moves.index') }}">All moves of the season</a></p></section>
+{% endif %}
+<section><h2>The numbers</h2><dl class="facts"><dt>Per game</dt><dd>Points in an average game, over the last 20 games at most.</dd><dt>Last 3</dt><dd>The average of the last three games.</dd>
+  {% if week %}<dt>Projected</dt><dd>What the matches of {{ week.label|lower }} should bring at that rate, moved up or down for how likely the pro team is to win. An estimate, often wrong by some way.</dd>{% if "best" in sorts %}<dt>Against yours</dt><dd>The difference to the one of yours who would go.</dd>{% endif %}{% endif %}</dl></section>
+</aside></div>
+{% endif %}
+{% endblock %}

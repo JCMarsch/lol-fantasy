@@ -166,7 +166,7 @@ def _logo(short_name):
     file_name = find_picture("teams", file_name_of(short_name))
     if not file_name:
         return Markup('<b class="code">{}</b>').format(short_name)
-    return Markup('<img class="logo" src="{}" alt="" loading="lazy">').format(_address("teams", file_name))
+    return Markup('<img class="logo" src="{}" alt="" loading="lazy">').format(address("teams", file_name))
 
 
 # ── What pages use ───────────────────────────────────────────────────────────

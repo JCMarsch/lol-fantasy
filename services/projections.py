@@ -186,7 +186,7 @@ def _read_form(league_id, day):
         games["player", row["player_id"]].append(
             {"points": scoring.player_points(row, weights), "win": row["win"]})
     for team_id, rows in _group(team_games, "pro_team_id").items():
-        games["team", team_id] = _team_points_per_game(team_id, rows, weights)
+        games["team", team_id] = team_points_per_game(team_id, rows, weights)
 
     roles = {number: role for number, (role, _) in people.items()}
     by_role = defaultdict(list)
@@ -204,7 +204,7 @@ def _read_form(league_id, day):
     }
 
 
-def _team_points_per_game(team_id, rows, weights):
+def team_points_per_game(team_id, rows, weights):
     """A pro team also gets bonuses per match, such as a 2-0. They are spread over the games of that match."""
     found = []
     for games in _group(rows, "series_id").values():

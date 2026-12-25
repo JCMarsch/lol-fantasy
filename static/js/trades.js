@@ -4,7 +4,10 @@
   "use strict";
 
   const choice = document.getElementById("with");
-  if (choice) choice.addEventListener("change", function () { if (choice.value) choice.form.submit(); });
+  if (choice) {
+    choice.form.querySelector("button").hidden = true;    // choosing somebody shows their team at once
+    choice.addEventListener("change", function () { if (choice.value) choice.form.submit(); });
+  }
 
   const form = document.getElementById("builder");
   if (!form) return;

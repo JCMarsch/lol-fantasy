@@ -19,7 +19,7 @@ from blueprints._league import commissioner_required, league_blueprint, manager_
 from database import connection as db
 from database import moves as stored_moves
 from database import trades as stored
-from services import moves, trades
+from services import moves, player_facts, projections, trades
 from services.rosters import MoveError
 
 bp = league_blueprint("trades", __name__)
@@ -189,6 +189,8 @@ def _show(trade_id, problem=None):
         items = stored.items(league_id, trade_id)
         each = page["effect"]["each"]
         page["pairs"] = _pairs(items, left, each)
+        page["lead"] = _lead(page["pairs"])
+        page["facts"] = projections.details(league_id, [*gives, *gets], player_facts.after_today(moment)) if each else {}
         page["totals"] = {left: _total(gives, each), right: _total(gets, each)}
         page["names"] = {team: " and ".join(row["name"] for row in items if row["giver_id"] == team) for team in (left, right)}
     return render_template("trades/show.html", **page), 400 if problem else 200
@@ -199,16 +201,20 @@ def _total(items, expected):
     return sum(expected.get(item, 0) for item in items) if expected else None
 
 
+def _lead(pairs):
+    """The pair for the picture at the top: the one with the widest gap. None if one side gives nobody."""
+    whole = [pair for pair in pairs if pair["left"] and pair["right"]]
+    return max(whole, key=lambda pair: abs((pair["left"]["points"] or 0) - (pair["right"]["points"] or 0)), default=None)
+
+
 def _pairs(items, left, expected):
     """Who goes against whom in the list: the same role side by side where there is one, the rest after that.
     [{"left": side or None, "right": side or None, "slot": "Mid"}]"""
-    looks = helpers.looks()
     sides = {True: [], False: []}
     for row in items:
         item = stored_moves.item_in(row)
         role = stored_moves.known_role(g.league["id"], item)
-        sides[row["giver_id"] == left].append({"item": item, "name": row["name"], "role": role, "points": expected.get(item),
-                                               "say": looks[item]["pro_team"] if item in looks else ""})
+        sides[row["giver_id"] == left].append({"item": item, "name": row["name"], "role": role, "points": expected.get(item)})
     pairs, others = [], list(sides[False])
     for one in sides[True]:
         match = next((other for other in others if other["role"] == one["role"]), None)

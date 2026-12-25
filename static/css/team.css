@@ -1,0 +1,155 @@
+/* A fantasy team as cards. The cards themselves and the grid they lie in (.hand, .line-up) are in card.css.
+   1 the ground and the top of the page  2 the two totals  3 the cards  4 the weakest place  5 under the cards
+   6 before the draft  7 wide screens */
+
+/* ---------- 1 the ground and the top of the page ---------- */
+/* Everything stands on the manager's own colour, let down towards night */
+.deck { padding-bottom: 18px; overflow-x: clip; background: color-mix(in srgb, var(--c) 62%, var(--night)); color: #fff; }
+.deck a { color: #fff; }
+.deck .card-slot > a { color: var(--stock-ink, var(--ink)); }
+.deck .btn.white { color: var(--ink); }
+.deck :focus-visible { outline-color: #fff; }
+.stage { background: color-mix(in srgb, var(--c) 92%, var(--night)); }
+.scene { position: relative; isolation: isolate; container-type: inline-size; display: flex; align-items: flex-end; min-height: 140px; overflow: hidden; }
+.scene .half { position: absolute; inset: 0; z-index: -1; overflow: hidden; container-type: size; }
+/* The painting starts where the words end. Only its first edge fades, so nothing is laid over the champion */
+.scene .art { left: 46%; background: none; --tx: .24; --ty: .42; --z: 1.3; -webkit-mask-image: linear-gradient(90deg, transparent, #000 26%); mask-image: linear-gradient(90deg, transparent, #000 26%); }
+.scene .pic.man { position: absolute; inset: 0; overflow: visible; background: none; --H: 74cqh; --X: 80cqw; --hair: 9px; }
+.scene .pic.man .art { display: none; }
+.scene .half > .crest { position: absolute; right: 4%; top: 50%; width: 150px; height: 165px; transform: translateY(-46%) rotate(8deg); }
+.scene .half > .crest > path { stroke: rgb(255 255 255 / .75); stroke-width: 1.5; }
+.st-in { width: 100%; padding: 10px 14px 13px; }
+.st-t { max-width: 55%; }
+.st-t h1 { margin: 6px 0 5px; font-size: 23px; font-weight: 880; line-height: .98; font-stretch: 118%; overflow-wrap: anywhere; }
+.theirs .st-t h1 { font-size: 28px; }
+.st-who { font-size: 14px; text-wrap: balance; }
+.st-t .btn { margin-top: 12px; }
+.lockline { display: flex; align-items: flex-start; gap: 7px; font-size: 13px; font-weight: 600; line-height: 1.3; text-wrap: balance; }
+.theirs .scene { min-height: 264px; }
+.theirs .scene .pic.man { --H: 60cqh; }
+
+/* ---------- 2 the two totals ---------- */
+/* The bar between them is where the line between the two teams stands */
+.versus { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 8px; position: relative; padding: 7px 14px 13px; }
+.versus:hover { text-decoration: none; }
+.versus > span { display: flex; align-items: baseline; gap: 7px; }
+.versus .b { justify-content: flex-end; text-align: right; }
+.versus b { font-size: 23px; font-weight: 880; font-stretch: 112%; }
+.versus small { font-size: 12px; line-height: 1.2; }
+.versus > span::after { content: ""; position: absolute; bottom: 3px; height: 6px; }
+.versus .a::after { left: 14px; width: calc(var(--x0) - 16px); background: color-mix(in srgb, var(--c) 60%, #fff); clip-path: polygon(0 0, 100% 0, calc(100% - 4px) 100%, 0 100%); }
+.versus .b::after { right: 14px; width: calc(100% - var(--x0) - 15px); background: color-mix(in srgb, var(--c) 82%, #fff); clip-path: polygon(4px 0, 100% 0, 100% 100%, 0 100%); }
+.sofar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding: 12px 14px 4px; font-size: 13px; }
+.sofar b { margin-left: 4px; font-size: 21px; font-weight: 880; font-stretch: 118%; }
+
+/* ---------- 3 the cards ---------- */
+.keyline { padding: 14px 16px 0; font-size: 13px; text-wrap: pretty; }
+.more-words summary { display: inline-block; padding: 12px 0; margin: -10px 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.more-words p { max-width: 62ch; padding-top: 6px; }
+/* The swap has a corner of the card to itself: 44px to touch, and a smaller square to see */
+.swapb { position: absolute; right: 0; bottom: 0; z-index: 6; display: grid; place-items: end; width: 44px; height: 44px; padding: 0 9px 9px 0; }
+.swapb i { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 7px; background: var(--c); color: #fff; }
+.swapb:hover i { background: var(--ink); }
+.card-note > span.brief { display: none; }
+.card-slot:has(.swapb) :is(.card-role, .card-note) { padding-right: 28px; }
+.hand > .card-slot > a.swapb { display: grid; min-width: 44px; }
+.gap > a { align-content: center; justify-items: center; gap: 4px; min-height: 180px; padding: 10px; border: 1.5px dashed rgb(255 255 255 / .6); border-radius: var(--r-card); text-align: center; }
+.deck .gap > a { color: #fff; }
+.gap b { font-size: 16px; }
+.gap span { display: grid; justify-items: center; gap: 4px; margin-top: 8px; font-size: 13px; font-weight: 700; }
+
+/* ---------- 4 the weakest place ---------- */
+.tip { position: relative; margin: 14px 12px 0; padding: 9px 11px 11px; border-radius: 7px; background: color-mix(in srgb, var(--c) 88%, var(--night)); box-shadow: 0 0 0 3px #fff; }
+.tip h2 { font-size: 15.5px; font-weight: 760; font-stretch: 106%; }
+.tip h2 small { font-weight: 500; }
+.tip ul { display: grid; gap: 8px 12px; margin-top: 8px; }
+.tip li { display: flex; align-items: center; gap: 11px; }
+.tip .mini { --s: 74px; }
+.tip .t { flex: 1; display: grid; min-width: 0; line-height: 1.25; }
+.tip .t b { font-weight: 740; }
+.tip .t > span { font-size: 17px; font-weight: 820; }
+
+/* ---------- 5 under the cards ---------- */
+.under { display: grid; grid-template-columns: minmax(0, 1fr); }
+/* A whole season is wider than a phone. The table slides and the names of the places stay where they are */
+.tablewrap { position: relative; overflow-x: auto; }
+.heat :is(th[scope=row], th:first-child) { position: sticky; left: 0; background: var(--surface); }
+.heat { font-size: 13px; }
+.heat th { padding: 6px 8px 6px 0; color: var(--text-2); font-size: 12px; white-space: nowrap; }
+.heat .r { text-align: right; }
+.heat td { padding: 2px 0 2px 3px; }
+.heat td span { display: block; padding: 9px 6px; border-radius: 5px; background: color-mix(in srgb, var(--c) calc(var(--v) * .3), var(--surface)); }
+.heat tfoot :is(td, th) { padding: 10px 6px 4px 0; color: var(--text); font-weight: 700; }
+.heat + .note, .tablewrap + .note { margin-top: 10px; }
+.run a { display: grid; grid-template-columns: 24px auto minmax(0, 1fr) auto auto; align-items: center; gap: 8px; min-height: 46px; color: var(--text); }
+.run a:hover { text-decoration: none; }
+.run a:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.run li + li { border-top: 1px solid var(--line); }
+.run :is(.wkn, .res, .mute) { color: var(--text-2); font-size: 13px; white-space: nowrap; }
+.run b { font-weight: 620; }
+.run .res.won { color: var(--win); font-weight: 650; }
+.run .v { font-size: 14px; white-space: nowrap; }
+.run .mute { grid-column: 4 / 6; }
+.waiting li { padding: 10px 0; line-height: 1.4; }
+.waiting li + li { border-top: 1px solid var(--line); }
+.waiting p + p { color: var(--text-2); font-size: var(--t2); }
+.own-look { display: flex; align-items: center; gap: 14px; }
+.own-look b { display: block; }
+.panel .link { display: inline-block; padding: 10px 0; margin: -8px 0; font-weight: 620; }
+
+/* the button under everything else */
+.morel { padding: 14px 16px 18px; text-align: center; }
+
+/* ---------- 6 before the draft ---------- */
+.deck-top { display: flex; align-items: center; gap: 14px; padding: 22px 14px 6px; }
+.deck-top .crest > path { stroke: rgb(255 255 255 / .85); stroke-width: 2; }
+.deck-top h1 { overflow-wrap: anywhere; }
+.line-up.big { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 21px 8px; padding: 20px 12px 0; }
+.line-up.big .empty-slot { min-height: 116px; }
+
+/* ---------- 7 wide screens ---------- */
+@media (max-width: 739px) {
+  /* a card is too narrow for the days on a phone, so it only says against whom */
+  .card-note > span.brief { display: block; }
+  .card-note > span.full { display: none; }
+}
+@media (min-width: 740px) {
+  .deck { padding-bottom: 36px; }
+  .deck > :not(.stage) { width: calc(100% - 48px); max-width: 1160px; margin-inline: auto; }
+  .scene { min-height: 292px; }
+  .scene .art { left: 48%; --tx: .24; --ty: .38; --z: 1.15; }
+  .scene .pic.man { --H: 72cqh; --X: 78cqw; --hair: 20px; }
+  .scene .half > .crest { right: 12%; width: 250px; height: 275px; }
+  .st-in { max-width: 1160px; margin: 0 auto; padding: 0 0 30px; width: calc(100% - 48px); }
+  .st-t { max-width: 50%; }
+  .st-t h1, .theirs .st-t h1 { margin: 10px 0; font-size: 40px; }
+  .st-who { font-size: 17px; }
+  .lockline { font-size: 14px; }
+  .versus { padding: 14px 0 16px; }
+  .versus .a::after { left: 0; width: calc(var(--x0) - 1px); }
+  .versus .b::after { right: 0; width: calc(100% - var(--x0) - 1px); }
+  .versus b { font-size: 34px; }
+  .versus small { font-size: 14px; }
+  .sofar { padding: 18px 0 0; font-size: 14px; }
+  .keyline { padding: 22px 0 0; }
+  .more-words { padding-top: 12px; }
+  .hand .swapb { width: 52px; height: 52px; padding: 0 14px 14px 0; }
+  .swapb i { width: 30px; height: 30px; }
+  .tip { padding: 14px 16px; }
+  .deck > .tip { margin-top: 24px; }
+  .tip ul { grid-template-columns: 1fr 1fr; gap: 18px; }
+  .under { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 0 16px; align-items: start; }
+  .deck-top { padding: 34px 0 10px; }
+  .deck-top h1 { font-size: 40px; }
+  .line-up.big { gap: 38px 14px; padding: 38px 0 0; }
+}
+@media (min-width: 1180px) {
+  .scene .art { left: 34%; --tx: .62; }
+  .scene .pic.man { --X: 50cqw; }
+  .st-t { max-width: 560px; }
+  .st-t h1, .theirs .st-t h1 { font-size: 54px; }
+  /* half as wide as the hand, and under the card it speaks of */
+  .deck > .tip { width: 580px; margin-inline: 0; position: relative; left: calc(50% - 580px + clamp(0px, (var(--n) + .5) / var(--of) * 1160px - 290px, 580px)); }
+  .deck > .tip::before { content: ""; position: absolute; top: -13px; left: calc((var(--n) + .5) / var(--of) * 1160px - clamp(0px, (var(--n) + .5) / var(--of) * 1160px - 290px, 580px)); width: 22px; height: 11px; background: #fff; transform: translateX(-50%); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+  .line-up.big { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-columns: none; }
+}

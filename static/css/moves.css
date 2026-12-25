@@ -36,12 +36,6 @@
 .facts b { display: block; }
 
 /* a trade */
-.trade-with { display: flex; align-items: end; gap: 8px; flex-wrap: wrap; }
-.trade-with .field { flex: 1; min-width: 0; }
-.two { display: grid; }
-.two fieldset { min-width: 0; }
-.two legend { padding: 16px 16px 6px; font-size: 18px; font-weight: 800; font-stretch: 112%; }
-.two .pic.tile { width: 46px; height: 38px; }
 .quote { font-size: var(--t4); font-weight: 560; overflow-wrap: anywhere; }
 .fitline { display: flex; gap: 8px; align-items: flex-start; margin-top: 12px; font-weight: 550; }
 .fitline .i { flex: none; margin-top: 1px; color: var(--win); }
@@ -58,8 +52,4 @@
   .notice.alone { margin: 16px 0 0; }
   .picks label { padding-inline: 24px; }
   .inh { padding-inline: 24px; }
-  .two { grid-template-columns: 1fr 1fr; }
-  .two fieldset + fieldset { border-left: 1px solid var(--line); }
-  .two legend { padding-inline: 24px; }
-  .two .pic.tile { width: 58px; height: 44px; }
 }

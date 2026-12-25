@@ -289,8 +289,8 @@ def add_games(season, week, one_side):
         lines["team", row["pro_team_id"]].append(dict(row))
     for slot in one_side["slots"]:
         for player in slot["players"]:
-            player["lines"] = _game_lines(player["item"], [line for line in lines[player["item"]]
-                                                           if line["slot"] == slot["slot"]], week_rules)
+            player["lines"] = game_lines(player["item"], [line for line in lines[player["item"]]
+                                                          if line["slot"] == slot["slot"]], week_rules)
 
 
 def points_of_game(game, series, week_rules):
@@ -309,7 +309,9 @@ def _share(series, week_rules):
     return scoring.share_of(week_rules["season"]["series"], series["best_of"], played)
 
 
-def _game_lines(item, games, week_rules):
+def game_lines(item, games, week_rules):
+    """One line per game of a player or a pro team with what it really paid, and one for the bonuses of a match.
+    `games` = rows as screens.player_lines() gives them."""
     weights = week_rules["scoring"]
     by_series = defaultdict(list)
     for game in games:

@@ -1,0 +1,46 @@
+{# What the pages about a fantasy team share. In a template: {% import "team/_pieces.html" as pieces with context %} #}
+
+{# The top of the page: words on the team's colour, and past them the painting of `star`, a player's favourite champion
+   with the player in front. A pro team, or a player without a champion, has the badge of the team there. #}
+{% macro stage(team_kit, star, theirs=False) %}
+{% set look = card_look(star) if star else none %}
+<section class="stage{{ ' theirs' if theirs }}"><div class="scene">
+  <span class="half" aria-hidden="true">{% if look and look.kind == "player" and look.painting %}{{ art("champions", look.champion) }}{{ pic(star, "man") }}{% else %}{{ crest(team_kit, 200) }}{% endif %}</span>
+  <div class="st-in"><div class="st-t">{{ caller() }}</div></div>
+</div></section>
+{% endmacro %}
+
+{# The line about the lock. #}
+{% macro lockline(situation) %}
+{% if situation.locked_until %}<p class="lockline">{{ icon("lock", 18) }}<span>Locked until {{ situation.locked_until|when }}</span></p>
+{% elif situation.locks_at %}<p class="lockline">{{ icon("clock", 18) }}<span>Line-ups lock {{ situation.locks_at|when }}</span></p>
+{% else %}<p class="lockline">{{ icon("unlock", 18) }}<span>Rosters are open</span></p>{% endif %}
+{% endmacro %}
+
+{# Points per place and week: the darker the square, the more points. #}
+{% macro by_week_table(by_week) %}
+<section class="panel span2"><h2>Points by week</h2>
+{% if by_week %}
+<div class="tablewrap" tabindex="0" role="region" aria-label="Points by week"><table class="heat">
+  <thead><tr><th scope="col">Place</th>{% for week in by_week.weeks %}<th scope="col" class="r"><span class="sr">{{ week.name }}</span><span aria-hidden="true">{{ week.week_no }}</span></th>{% endfor %}</tr></thead>
+  <tbody>{% for slot, points in by_week.rows %}<tr><th scope="row">{{ slot|role_name }}</th>{% for one in points %}<td class="r">{% if one is not none %}<span data-vars="--v:{{ (100 * [one, 0]|max / by_week.most)|round|int }}%">{{ one|pts }}</span>{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody>
+  <tfoot><tr><th scope="row">Total</th>{% for total in by_week.totals %}<td class="r">{{ total|pts }}</td>{% endfor %}</tr></tfoot>
+</table></div>
+<p class="note">Each column is a week. Darker means more points.</p>
+{% else %}<p class="note">Points by place and week will stand here after the first match.</p>{% endif %}
+</section>
+{% endmacro %}
+
+{# Whom this team has played and will play. #}
+{% macro season_list(games, record, by_points, week=none) %}
+<section class="panel"><h2>Season</h2>
+<p class="note">{% if by_points %}{{ record.points|pts }} points so far, {{ record.place|ordinal }}.{% else %}{{ record.won }} won, {{ record.lost }} lost{% if record.drawn %}, {{ record.drawn }} drawn{% endif %}. {{ record.place|ordinal }} in the table.{% endif %}</p>
+{% if games %}<ul class="run">{% for one in games %}
+  <li><a href="{{ url_for('week.one_matchup', week_no=one.week.week_no, matchup_id=one.id) }}">{{ crest(kit(one.rival), 24) }}<span class="wkn">{{ one.week.name }}</span><b>{{ one.who }}</b>
+  {% if one.is_final %}<span class="res{{ ' won' if one.winner == team.id }}">{{ "Draw" if not one.winner else "Won" if one.winner == team.id else "Lost" }}</span><span class="v">{{ one.ours|pts }}–{{ one.theirs|pts }}</span>
+  {% elif one.week.state in ("in play", "provisional") %}<span class="res">So far</span><span class="v">{{ one.ours|pts }}–{{ one.theirs|pts }}</span>
+  {% elif one.week.state == "locked" or (week and one.week.week_no == week.week_no) %}<span class="mute">This week</span>
+  {% else %}<span class="mute">From {{ one.week.starts_on|day }}</span>{% endif %}</a></li>
+{% endfor %}</ul>{% endif %}
+</section>
+{% endmacro %}

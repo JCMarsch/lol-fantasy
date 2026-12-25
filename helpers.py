@@ -22,8 +22,6 @@ TABS = [("draft", "Draft", "draft.room"),            # only until the draft is o
         ("players", "Players", "players.index"),
         ("league", "League", "table.index")]
 
-MOVES_TAB = ("team", "Moves", "moves.index")
-
 LEAGUE_PAGES = [("table", "Table", "table.index"),
                 ("fixtures", "Fixtures", "table.fixtures"),
                 ("matches", "Pro matches", "matches.index"),
@@ -43,10 +41,7 @@ def tabs():
     """The tab bar of the league we are in: [(key, label, address)]."""
     if g.league["status"] in ("setup", "drafting"):
         return _links(TABS, hidden=())
-    if page_url("team.index"):
-        return _links(TABS, hidden=("draft",))
-    # Until the page My team is built, its place leads to Moves. Otherwise nobody would find that page.
-    return _links([MOVES_TAB if key == "team" else (key, label, endpoint) for key, label, endpoint in TABS], hidden=("draft",))
+    return _links(TABS, hidden=("draft",))
 
 
 def league_pages():

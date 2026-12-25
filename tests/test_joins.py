@@ -152,6 +152,9 @@ def test_somebody_given_to_a_team_is_not_offered_as_a_claim(season_tuesday):
 def test_moves_can_be_found_from_every_page_of_a_season(season, browser):
     sign_in(browser, COMMISSIONER)
     for league_id in (FINISHED, RUNNING):
-        assert f'href="/l/{league_id}/moves"' in browser.get(f"/l/{league_id}/table").get_data(as_text=True)
+        table = browser.get(f"/l/{league_id}/table").get_data(as_text=True)
+        for page in ("team", "players"):                                # both are in the bar on every page
+            assert f'href="/l/{league_id}/{page}"' in table
+            assert f'href="/l/{league_id}/moves"' in browser.get(f"/l/{league_id}/{page}").get_data(as_text=True), page
     sign_in(browser, 92)
     assert f'href="/l/{EMPTY}/moves"' not in browser.get(f"/l/{EMPTY}/rules").get_data(as_text=True)
