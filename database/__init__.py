@@ -16,7 +16,7 @@ Layout:
   players.py       player records and aggregate stats
   rosters.py       draft picks, roster slots, draft queue, autopick
   waivers.py       waivers and waiver claims/priority
-  trades.py        trade offers, votes, status
+  legacy_trades.py trade offers, votes, status
   matchups.py      regular-season + playoff matchups, week scores, power rankings
   scores.py        game_results, fantasy_scores, standings, weekly stats, player form
   pro_schedule.py  LoL Esports schedule + standings, LCK game log
@@ -30,7 +30,7 @@ from .teams import *
 from .players import *
 from .rosters import *
 from .waivers import *
-from .trades import *
+from .legacy_trades import *
 from .matchups import *
 from .scores import *
 from .pro_schedule import *

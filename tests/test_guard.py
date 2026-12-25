@@ -223,7 +223,7 @@ def test_the_tabs_lead_somewhere(app):
 OLD_MODULES = {
     "database/__init__.py", "database/_common.py", "database/_connection.py", "database/analysis.py",
     "database/matchups.py", "database/players.py", "database/pro_schedule.py", "database/rosters.py",
-    "database/scores.py", "database/settings.py", "database/teams.py", "database/trades.py", "database/waivers.py",
+    "database/legacy_trades.py", "database/scores.py", "database/settings.py", "database/teams.py", "database/waivers.py",
     "integrations/fetcher.py", "integrations/lolesports_schedule.py", "integrations/notifications.py",
     "scheduler.py", "services/debrief.py", "services/legacy_matchups.py",
     "services/legacy_projections.py", "services/legacy_scoring.py", "services/legacy_trades.py",
