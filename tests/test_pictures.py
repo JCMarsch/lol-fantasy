@@ -6,6 +6,7 @@ import zipfile
 import pytest
 from flask import g
 
+import cards
 import pictures
 from database import connection as db
 from database import users
@@ -113,8 +114,10 @@ def test_the_sign_in_page_shows_champions_only(season_app, art_folder):
 
 
 def test_every_champion_of_the_data_file_has_a_place_in_the_picture():
-    assert len(pictures.FACES) == 44
+    assert pictures.FACES.keys() == cards.MOODS.keys() and len(pictures.FACES) == 173
     assert all(0 < face["x"] < 100 and 0 < face["y"] < 100 and 0 < face["s"] < 1 for face in pictures.FACES.values())
+    windows = [face["win"] for face in pictures.FACES.values() if "win" in face]          # the same for a card, as shares
+    assert all(len(window) == 3 and all(0 < share < 1 for share in window) for window in windows)
     assert all(1 < head["iw"] < 4 and 0 < head["cx"] < head["iw"] for head in pictures.HEADS.values())
 
 
