@@ -221,6 +221,10 @@ def set_locks(league_id, now, squeeze=False):
                 hours = (open_until - previous["unlock"]).total_seconds() / 3600
                 hours_open.append((w["label"], round(hours, 1)))
             _store_locks(league_id, w["week_no"], lock, unlock, claims)
+            if claims and _to_text(claims) > now:
+                # A match moved after this week's claim run. The week gets a new run at the new time.
+                db.query("UPDATE fantasy_weeks SET claims_done_at = NULL WHERE league_id = ? AND week_no = ?",
+                         (league_id, w["week_no"]))
             previous = {"week_no": w["week_no"], "lock": lock, "unlock": unlock}
     return hours_open
 

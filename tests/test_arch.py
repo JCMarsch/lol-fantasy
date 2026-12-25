@@ -208,8 +208,13 @@ def test_trade_items_votes_and_claims_stay_in_their_league(site):
     "DELETE FROM roster_spots WHERE league_id = 1",
     "UPDATE league_rules SET rules_json = '{}' WHERE league_id = 1",
     "UPDATE fantasy_weeks SET ends_on = '2030-01-01' WHERE league_id = 1",
+    # Two ways round the lock: moving a row in from a running league, and replacing the league itself.
+    "UPDATE league_rules SET league_id = 1, applies_from = '2026-01-01' WHERE league_id = 2",
+    "UPDATE matchups SET league_id = 1, week_no = 1, home_team_id = 1, away_team_id = 2 WHERE league_id = 2",
+    "INSERT OR REPLACE INTO leagues (id, name, season_label, max_teams, created_at) VALUES (1, 'x', 'x', 2, 'x')",
 ])
 def test_finished_league_is_read_only(site, sql):
+    db.query("INSERT INTO matchups (league_id, week_no, home_team_id, away_team_id) VALUES (2, 1, 200, 201)")
     with pytest.raises(sqlite3.IntegrityError, match="league is complete"):
         db.query(sql)
 
@@ -451,6 +456,19 @@ def test_a_day_is_the_local_day_a_series_starts(site):
     fixture("2027-04-07", hour=8)
     assert rosters.effective_day(2, "2027-04-07T07:59:00Z") == "2027-04-07"
     assert rosters.effective_day(2, "2027-04-07T08:00:00Z") == "2027-04-08"
+
+
+@pytest.mark.parametrize("starts_at, state", [(None, "finished"), ("2027-04-07T09:00:00Z", "live"), ("2027-04-07T08:00:00Z", "scheduled")],
+                         ids=["result without a time", "began early", "its time has come"])
+def test_nobody_can_add_a_player_for_a_series_that_has_begun(site, starts_at, state):
+    now = "2027-04-07T08:30:00Z"
+    roster(2, 200, day="2027-04-06", Mid="Chovy")
+    assert rosters.effective_day(2, now) == "2027-04-07"
+    db.query("UPDATE pro_series SET starts_at = ?, state = ? WHERE id = ?", (starts_at, state, fixture("2027-04-07")))
+    assert rosters.effective_day(2, now) == "2027-04-08"
+    # A correction is not back-dated to the draft either.
+    rosters.correct(2, SLOTS, {200: ([player("Chovy")], [player("Faker")])}, 2, "wrong man", now)
+    assert names(2, 200, "2027-04-07") == {"Mid": "Chovy"} and names(2, 200, "2027-04-08") == {"Mid": "Faker"}
 
 
 def test_only_a_double_owner_is_called_already_owned(site):

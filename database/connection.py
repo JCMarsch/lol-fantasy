@@ -48,6 +48,10 @@ def query(sql, args=()):
     """Run one statement and return a list of rows (empty for an INSERT or UPDATE)."""
     shared = _shared_connection()
     if shared:
+        if not shared.in_transaction:
+            # After some errors, such as a full disk, SQLite undoes everything by itself. If somebody
+            # caught that error and carried on, the rest would be saved without the first part.
+            raise RuntimeError("SQLite has undone this transaction. Nothing more can be written in it.")
         return shared.execute(sql, args).fetchall()
     conn = _open()
     try:
@@ -162,7 +166,7 @@ def check_at_start():
         raise SystemExit("DATABASE_PATH is not set. Point it at a file on the volume.")
     if not os.path.isdir(os.path.dirname(os.path.abspath(path))):
         raise SystemExit(f"The folder for {path} does not exist. Is the volume attached?")
-    if not os.path.exists(path):
+    if not os.path.exists(path) or os.path.getsize(path) == 0:      # an empty file is no database either
         if os.environ.get("CREATE_EMPTY_DATABASE") != "1":
             raise SystemExit(f"There is no database at {path}. Upload the migrated file there, "
                              "or set CREATE_EMPTY_DATABASE=1 on a test site.")
@@ -171,8 +175,9 @@ def check_at_start():
 
 
 def _check_file(path):
-    conn = sqlite3.connect(path)
+    conn = None
     try:
+        conn = sqlite3.connect(path)
         version = conn.execute("PRAGMA user_version").fetchone()[0]
         if version != SCHEMA_VERSION:
             raise SystemExit(f"{path} is not a v2 database (version {version}). "
@@ -182,7 +187,8 @@ def _check_file(path):
     except sqlite3.DatabaseError as error:
         raise SystemExit(f"{path} cannot be read as a database: {error}")
     finally:
-        conn.close()
+        if conn:
+            conn.close()
 
 
 def backup_to(path):

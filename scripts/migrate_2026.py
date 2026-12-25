@@ -108,7 +108,7 @@ def build(old, new, draft_state, champion, notes):
     year = schedule_year(old)
 
     copy_users(old, new, now, notes)
-    team = copy_pro_teams(old, new)                      # {name of the pro team: its new id}
+    team = copy_pro_teams(old, new, notes)               # {name of the pro team: its new id}
     player = copy_players(old, new, notes)               # {name of the player: his id}
     copy_competition(old, new, year, now, team, notes)
     copy_games(old, new, team, player, notes)
@@ -180,7 +180,15 @@ def copy_users(old, new, now, notes):
                      team["email"] if team else None, int(bool(user["is_admin"])), now))
 
 
-def copy_pro_teams(old, new):
+def add_spelling(new, table, column, name, number, notes):
+    """Remember how the old app wrote this name. The new app ignores capitals here, so 'Gen.G' and
+    'GEN.G' cannot both be listed: the first one is."""
+    added = new.execute(f"INSERT OR IGNORE INTO {table} (source, name, {column}) VALUES ('legacy', ?, ?)", (name, number))
+    if added.rowcount == 0:
+        notes.append(f"{name!r} is in the old data twice, with different capitals. Both are kept. Merge them if they are the same.")
+
+
+def copy_pro_teams(old, new, notes):
     """Every name that appears anywhere. Two names for one team can be merged later on the site."""
     names = [row[0] for row in old.execute("""
         SELECT team_name FROM players
@@ -198,7 +206,7 @@ def copy_pro_teams(old, new):
         team[name] = number
         new.execute("INSERT INTO pro_teams (id, name, short_name, logo_url) VALUES (?, ?, ?, ?)",
                     (number, name, name, logos.get(name)))
-        new.execute("INSERT INTO pro_team_names (source, name, pro_team_id) VALUES ('legacy', ?, ?)", (name, number))
+        add_spelling(new, "pro_team_names", "pro_team_id", name, number, notes)
     return team
 
 
@@ -217,7 +225,7 @@ def copy_players(old, new, notes):
             player[name] = new.execute("INSERT INTO players (name) VALUES (?)", (name,)).lastrowid
             notes.append(f"Player {name!r} was in the results but not in the players table. Added.")
     for name, number in player.items():
-        new.execute("INSERT INTO player_names (source, name, player_id) VALUES ('legacy', ?, ?)", (name, number))
+        add_spelling(new, "player_names", "player_id", name, number, notes)
     return player
 
 
@@ -248,11 +256,18 @@ def copy_games(old, new, team, player, notes):
     for row in old.execute("SELECT * FROM game_results ORDER BY date, base_game_id, id"):
         games.setdefault((row["date"], row["base_game_id"] or row["game_id"]), []).append(row)
 
-    series, skipped = {}, 0                              # (day, team, team) -> [series id, games so far]
+    # Rows that cannot be placed in a series, for example results typed into the old admin page, which
+    # have no opponent. verify() reads this list, so it is kept beside the old data. (A temporary
+    # table lives in memory, not in the file.)
+    old.execute("CREATE TEMP TABLE left_out (id INTEGER)")
+    series = {}                                          # (day, team, team) -> [series id, games so far]
     for (day, game_name), rows in games.items():
         names = {row["team_name"] for row in rows} | {row["opponent_name"] for row in rows if row["opponent_name"]}
         if len(names) != 2:
-            skipped += 1
+            for row in rows:
+                old.execute("INSERT INTO left_out VALUES (?)", (row["id"],))
+                notes.append(f"The result of {row['player_name']} on {day} has no two known teams. It was left out of "
+                             "the pro results. Fantasy scores are not affected.")
             continue
         a, b = sorted(team[name] for name in names)
         if (day, a, b) not in series:
@@ -264,9 +279,6 @@ def copy_games(old, new, team, player, notes):
         game_id = new.execute("INSERT INTO pro_games (series_id, game_no, source, source_game_id) VALUES (?, ?, 'legacy', ?)",
                               (entry[0], entry[1], game_name)).lastrowid
         copy_one_game(new, game_id, rows, team, player)
-    if skipped:
-        notes.append(f"{skipped} game(s) without two known teams were left out of the pro results "
-                     "(fantasy scores are not affected).")
     set_series_results(new)
 
 
@@ -279,7 +291,8 @@ def copy_one_game(new, game_id, rows, team, player):
                     (game_id, player[row["player_name"]], team[row["team_name"]], row["champion"] or "",
                      row["kills"], row["deaths"], row["assists"], row["cs"], int(bool(row["win"]))))
     for row in team_rows:
-        deaths = sum(p["deaths"] for p in people if p["team_name"] == row["team_name"])
+        deaths = [p["deaths"] for p in people if p["team_name"] == row["team_name"]]
+        deaths = None if None in deaths else sum(deaths)     # one blank, and the total is not known
         new.execute("""INSERT INTO team_games (game_id, pro_team_id, win, deaths, barons, dragons)
                        VALUES (?, ?, ?, ?, ?, ?)""",
                     (game_id, team[row["team_name"]], int(bool(row["win"])), deaths, row["barons"], row["dragons"]))
@@ -636,7 +649,7 @@ COMPARE = [
      "SELECT winner_team_id, COUNT(*) FROM matchups WHERE is_final = 1 AND kind = 'regular' GROUP BY 1 ORDER BY 1"),
     ("kills, deaths, assists, CS",
      """SELECT player_name, COUNT(*), SUM(kills), SUM(deaths), SUM(assists), SUM(cs), SUM(win) FROM game_results
-        WHERE player_name <> team_name GROUP BY 1 ORDER BY 1""",
+        WHERE player_name <> team_name AND id NOT IN (SELECT id FROM left_out) GROUP BY 1 ORDER BY 1""",
      """SELECT p.name, COUNT(*), SUM(kills), SUM(deaths), SUM(assists), SUM(cs), SUM(win)
         FROM player_games g JOIN players p ON p.id = g.player_id GROUP BY p.id ORDER BY p.name COLLATE BINARY"""),
     ("logins",

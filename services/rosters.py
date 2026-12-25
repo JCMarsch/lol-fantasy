@@ -169,14 +169,19 @@ def match_date(starts_at, zone):
 
 
 def effective_day(league_id, now):
-    """First day a move made now counts: today, or tomorrow if a series has already started today."""
+    """First day a move made now counts: today, or tomorrow if a series has already started today.
+
+    A series has started when its time has come, or when the source says so: it can begin early, and
+    an uploaded result may have no time at all.
+    """
     days = []
     for competition in db.query("""SELECT c.id, c.time_zone FROM league_competitions lc
                                    JOIN competitions c ON c.id = lc.competition_id
                                    WHERE lc.league_id = ?""", (league_id,)):
         today = match_date(now, competition["time_zone"])
         begun = db.one("""SELECT 1 FROM pro_series
-                          WHERE competition_id = ? AND match_date = ? AND starts_at <= ? AND state <> 'cancelled'""",
+                          WHERE competition_id = ? AND match_date = ? AND state <> 'cancelled'
+                            AND (starts_at <= ? OR state IN ('live', 'finished'))""",
                        (competition["id"], today, now))
         tomorrow = str(date.fromisoformat(today) + timedelta(days=1))
         days.append(tomorrow if begun else today)
@@ -216,7 +221,8 @@ def correct(league_id, slots, changes, user_id, why, now):
         first_day = db.one("SELECT MIN(from_date) FROM roster_spots WHERE league_id = ?", (league_id,))[0]
         begun = db.one("""SELECT 1 FROM league_competitions lc
                           JOIN pro_series s ON s.competition_id = lc.competition_id
-                          WHERE lc.league_id = ? AND s.match_date >= ? AND s.starts_at <= ? AND s.state <> 'cancelled'""",
+                          WHERE lc.league_id = ? AND s.match_date >= ? AND s.state <> 'cancelled'
+                            AND (s.starts_at <= ? OR s.state IN ('live', 'finished'))""",
                        (league_id, first_day, now))
         effective = effective_day(league_id, now) if begun or not first_day else first_day
         change(league_id, slots, changes, effective, "commissioner")

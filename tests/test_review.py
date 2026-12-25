@@ -1,6 +1,7 @@
 """One test or more for each point the review of the plan raised. The numbers are those of section 17
 of the plan; the draft (point 2) is tested with the draft engine."""
 
+import json
 import os
 import re
 import sqlite3
@@ -63,6 +64,20 @@ def test_1_two_levels_deep_and_a_full_rollback(site):
     assert team_name() == "Secret2-0"
 
 
+def test_1_nothing_is_saved_after_sqlite_itself_gave_up(site):
+    """After a full disk, for example, SQLite undoes everything. Somebody who catches that error and
+    carries on must not save the second half without the first."""
+    before = rows("SELECT id, name FROM fantasy_teams ORDER BY id")
+    with pytest.raises(RuntimeError, match="undone"):
+        with db.transaction():
+            rename("first half")
+            with pytest.raises(sqlite3.IntegrityError):
+                with db.transaction():
+                    db.query("INSERT OR ROLLBACK INTO site_settings (key, value) VALUES ('x', NULL)")
+            db.query("UPDATE fantasy_teams SET name = 'second half' WHERE league_id = 2 AND id = 201")
+    assert rows("SELECT id, name FROM fantasy_teams ORDER BY id") == before
+
+
 def test_1_a_reading_block_cannot_write(site):
     """Its changes would be lost without a word, so it refuses them."""
     with db.reading():
@@ -99,6 +114,12 @@ def test_1_reads_in_one_block_agree_with_each_other(site):
     ("UPDATE fantasy_teams SET team_name = '' WHERE id = 1", "It is now 'Team 1'"),
     ("UPDATE fantasy_teams SET team_name = team_name || '" + "x" * 60 + "'", "It is now"),
     ("UPDATE fantasy_teams SET team_name = 'gank ME later' WHERE id = 1", "It is now 'Gank Me Later-3'"),
+    ("INSERT INTO players (player_name, team_name, role) VALUES ('CHOVY', 'Gen.G', 'Mid')", "with different capitals"),
+    ("UPDATE game_results SET opponent_name = 'GEN.G' WHERE opponent_name = 'Gen.G'", "with different capitals"),
+    # Typed into the old admin page: no opponent and no game.
+    ("""INSERT INTO game_results (date, player_name, team_name, kills, deaths, assists, cs, win, game_id)
+        VALUES ('2026-11-12', 'Chovy', 'Gen.G', 5, 1, 5, 200, 1, 'typed-by-hand')""",
+     "The result of Chovy on 2026-11-12 has no two known teams"),
 ])
 def test_3_awkward_old_data_is_moved_and_mentioned(old_season, sql, said):
     old = sqlite3.connect(old_season / "old.db")
@@ -107,6 +128,18 @@ def test_3_awkward_old_data_is_moved_and_mentioned(old_season, sql, said):
     old.close()
     _, notes = migrate(old_season)
     assert said in "\n".join(notes)
+
+
+def test_3_blank_deaths_in_the_old_data_stay_blank(old_season):
+    old = sqlite3.connect(old_season / "old.db")
+    old.execute("UPDATE game_results SET deaths = NULL WHERE id = (SELECT MIN(id) FROM game_results WHERE player_name <> team_name)")
+    old.commit()
+    old.close()
+    migrate(old_season)
+    new = sqlite3.connect(old_season / "new.db")
+    # One player and his team. With 0 instead of a blank, the team would have a deathless game.
+    assert new.execute("SELECT COUNT(*) FROM player_games WHERE deaths IS NULL").fetchone()[0] == 1
+    assert new.execute("SELECT COUNT(*) FROM team_games WHERE deaths IS NULL").fetchone()[0] == 1
 
 
 @pytest.mark.parametrize("content, said", [
@@ -164,6 +197,19 @@ def test_3_the_start_check_never_migrates_and_speaks_plainly(old_season):
     assert start(DATABASE_PATH=str(old_season / "migrated.db")) == (0, "ok\n")
     for path in (new, old_season / "migrated.db"):
         assert sqlite3.connect(path).execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+
+
+def test_3_a_folder_or_an_empty_file_is_explained(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATABASE_PATH", str(tmp_path))
+    with pytest.raises(SystemExit, match="cannot be read as a database"):
+        db.check_at_start()
+    (tmp_path / "empty.db").write_bytes(b"")
+    monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "empty.db"))
+    with pytest.raises(SystemExit, match="There is no database"):
+        db.check_at_start()
+    monkeypatch.setenv("CREATE_EMPTY_DATABASE", "1")
+    db.check_at_start()
+    assert db.query("SELECT * FROM leagues") == []
 
 
 def test_3_a_new_database_has_all_tables_or_none(tmp_path, monkeypatch):
@@ -296,6 +342,19 @@ def test_5_an_event_has_one_week_per_stage(site):
     fixture("2027-10-24", competition=7, stage="Swiss")
     weeks.refresh(2, "2027-10-20T12:00:00Z")
     assert rows(labels) == [expected[0], ("Swiss", "2027-10-24", "2027-10-24"), expected[1]]
+
+
+def test_11_a_match_moved_after_the_claim_run_gives_the_week_a_new_run(season):
+    def run():
+        return rows("SELECT claims_at, claims_done_at FROM fantasy_weeks WHERE league_id = 2 AND week_no = 1")[0]
+
+    done, now = "2027-04-06T20:00:05Z", "2027-04-06T21:00:00Z"
+    db.query("UPDATE fantasy_weeks SET claims_done_at = ? WHERE league_id = 2 AND week_no = 1", (done,))
+    weeks.refresh(2, now)
+    assert run() == ("2027-04-06T20:00:00Z", done)       # nothing moved: not a second run
+    move_series(season["2027-04-07"], "2027-04-09")
+    weeks.refresh(2, now)
+    assert run() == ("2027-04-08T20:00:00Z", None)
 
 
 def test_11_a_lock_change_moves_the_stored_locks_or_saves_nothing(season):
@@ -515,6 +574,23 @@ def test_10_settings_that_clash_are_refused(teams, change, field):
     assert list(error.value.problems) == [field]
 
 
+@pytest.mark.parametrize("value, sentence", [("abc", "must be a whole number"), (None, "must be a whole number"),
+                                             ("3.5", "must be a whole number"), ("inf", "must be a whole number"),
+                                             (99, "must be between 0 and 72")])
+def test_10_a_wrong_number_is_explained_in_plain_words(value, sentence):
+    with pytest.raises(rules.RuleError) as error:
+        rules.make(lock={"hours_before": value})
+    assert error.value.problems == {"lock.hours_before": sentence}
+
+
+def test_10_changing_one_set_of_rules_does_not_change_the_defaults():
+    before = json.dumps(rules.make())
+    mine = rules.make()
+    mine["season"]["roster"][0]["roles"].append("Mid")
+    mine["season"]["roster"].pop()
+    assert json.dumps(rules.make()) == before
+
+
 def test_10_no_clock_and_hidden_settings(site):
     no_clock = rules.make(draft={"pick_seconds": 0})
     assert rules.pick_seconds(no_clock) is None
@@ -577,7 +653,7 @@ def test_14_every_league_table_is_locked_when_the_season_is_finished(site):
     """A new table with a league_id must get its three triggers, or go in OPEN_TABLES with a reason."""
     tables = {name for name, sql in rows("SELECT name, sql FROM sqlite_master WHERE type = 'table'") if re.search(r"\bleague_id\b", sql)}
     triggers = {name for (name,) in rows("SELECT name FROM sqlite_master WHERE type = 'trigger'")}
-    for table in tables - OPEN_TABLES - {"leagues"}:     # leagues has its own two
+    for table in tables - OPEN_TABLES - {"leagues"}:     # leagues has its own
         assert {f"done_{table}_i", f"done_{table}_u", f"done_{table}_d"} <= triggers, table
 
 

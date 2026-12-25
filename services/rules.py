@@ -209,7 +209,7 @@ def _check_value(value, kind, allowed, limits):
         return _check_roster(value)
 
     # What is left is a number of some kind.
-    value = float(value) if kind == "number" else int(value)
+    value = _to_number(value, whole=kind != "number")
     if kind == "seconds" and value == 0:         # 0 means no clock
         return value
     if limits and not allowed[0] <= value <= allowed[1]:
@@ -217,12 +217,28 @@ def _check_value(value, kind, allowed, limits):
     return value
 
 
+def _to_number(value, whole):
+    """The number, or a ValueError in words that people understand."""
+    try:
+        number = float(value)
+        if not whole:
+            return number
+        if number == int(number):
+            return int(number)
+    except (TypeError, ValueError, OverflowError):
+        pass
+    raise ValueError("must be a whole number" if whole else "must be a number")
+
+
 def _check_roster(slots):
-    if not 1 <= len(slots) <= 15:
+    """A clean copy. Always a copy: changing one league's roster must not change SHAPES for everyone."""
+    if not isinstance(slots, list) or not 1 <= len(slots) <= 15:
         raise ValueError("1 to 15 slots")
     for slot in slots:
         if not isinstance(slot, dict) or set(slot) != {"slot", "roles"}:
             raise ValueError("every slot needs a name and its roles")
+        if not isinstance(slot["slot"], str) or not slot["slot"].strip():
+            raise ValueError("every slot needs a name")
     names = [slot["slot"] for slot in slots]
     if len(set(names)) != len(names):
         raise ValueError("two slots have the same name")
@@ -232,7 +248,7 @@ def _check_roster(slots):
             raise ValueError(f"unknown role in {slot['slot']}")
         if "Team" in roles and len(roles) > 1:
             raise ValueError("a pro team slot holds only a pro team")
-    return slots
+    return [{"slot": slot["slot"], "roles": list(slot["roles"])} for slot in slots]
 
 
 def _clashes(rules, teams):
