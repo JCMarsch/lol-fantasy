@@ -23,10 +23,9 @@
     {% else %}{{ ui.empty("No moves yet", "Every add, drop and trade is listed here once the draft is over.") }}{% endif %}
   </section>
   <section class="panel"><h2>Rules and draft</h2>
-    {% if log or drafted %}<ul class="loglist">
+    {% if log %}<ul class="loglist">
       {% for line in log %}<li><b>{{ line.who or "The server" }}</b> <time>{{ line.at|when }}</time>
         {% if line.changes %}<p>{{ line.changes|join(". ") }}{% if line.start %}, from {{ line.start|day }}{% endif %}.</p>{% else %}<p>{{ line.message }}</p>{% endif %}</li>{% endfor %}
-      {% if drafted %}<li><b>Draft</b> <time>{{ drafted_at|when }}</time><p>{{ drafted.teams }} teams, {{ drafted.picks }} picks.</p></li>{% endif %}
     </ul>{% else %}<p class="note">Rule changes and what the admins do is written down here.</p>{% endif %}
   </section>
 </div>

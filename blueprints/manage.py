@@ -145,10 +145,8 @@ def read_rules():
 def history():
     lines = leagues.happened(g.league["id"])
     show_all = request.args.get("all") == "1"
-    drafted = store.drafted(g.league["id"])
     return render_template("manage/history.html", champion=_champion("Jungle"), lines=lines if show_all else lines[:SHORT_HISTORY], number=len(lines),
-                           log=_log(), champions=leagues.champions(g.league["id"]), drafted=drafted,
-                           drafted_at=draft.as_text(drafted["last_ms"]) if drafted else None,
+                           log=_log_with_draft(), champions=leagues.champions(g.league["id"]),
                            last_season=_if_member(g.league["previous_league_id"]),
                            next_season=_if_member((store.next_league(g.league["id"]) or {"id": None})["id"]))
 
@@ -171,6 +169,16 @@ def _log():
             line["start"] = start[1] if start else None
         lines.append(line)
     return lines
+
+
+def _log_with_draft():
+    """The league log with the draft in it, the newest first."""
+    lines = _log()
+    drafted = store.drafted(g.league["id"])
+    if drafted:
+        lines.append({"who": "Draft", "at": draft.as_text(drafted["last_ms"]), "changes": [],
+                      "message": f"{drafted['teams']} teams, {drafted['picks']} picks."})
+    return sorted(lines, key=lambda line: line["at"], reverse=True)
 
 
 # ── Admin: the first page ────────────────────────────────────────────────────

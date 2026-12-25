@@ -99,7 +99,9 @@
       <small>{% if move.status == "queued" %}Happens when rosters open again{% if week.unlocks_at %}, {{ week.unlocks_at|when }}{% endif %}{% elif week.claims_at and week.state == "open" and not week.claims_done_at %}Decided at the claim run, {{ week.claims_at|when }}{% else %}Waits for the next claim run{% endif %}</small></div></li>{% endfor %}</ul></section>
   {% endif %}
   {% if others %}
-  <section class="panel wide3"><h2>{{ "Other results" if week.state == "final" else "Also this week" }}</h2>
+  {# One panel above leaves two columns of a wide screen free, and the others stand there. #}
+  {% set panels = [differences, coming and not is_over, waiting and waiting.moves and not is_over]|select|list|length %}
+  <section class="panel {{ "wide2" if panels == 1 else "wide3" }}"><h2>{{ "Other results" if week.state == "final" else "Also this week" }}</h2>
     <ul class="bouts">{% for one in others %}{{ bouts.card(one) }}{% endfor %}</ul></section>
   {% endif %}
 </div>

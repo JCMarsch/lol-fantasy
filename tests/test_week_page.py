@@ -310,3 +310,10 @@ def test_a_week_with_a_match_of_another_competition(seven, set_clock):
         read(seven, 700, f"/l/7{address}")
     assert "MSI matches" in read(seven, 700, "/l/7/matches")
     assert "Every series is a best of five." in read(seven, 700, "/l/7/matches")
+
+
+def test_the_other_matchups_fill_the_row_of_a_lonely_panel(season_app):
+    client = season_app.test_client()
+    read(client, ALEX, "/l/2/")
+    assert 'class="panel wide3"' in client.get("/l/2/").get_data(as_text=True)                # two panels above them
+    assert 'class="panel wide2"' in client.get("/l/2/week/5").get_data(as_text=True)          # only the slot by slot table

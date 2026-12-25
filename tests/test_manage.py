@@ -332,3 +332,13 @@ def test_the_first_page_says_what_is_missing(browser):
     said = text_of(browser.get(address(EMPTY, "")))
     assert "Before the draft" in said and "no weeks to play yet" in said and "Everything is set" not in said
     assert leagues.checklist(EMPTY, FRIDAY)
+
+
+def test_the_history_puts_the_draft_where_it_belongs_in_time(browser):
+    in_april = 1_807_351_200_000                         # 2027-04-10 10:00
+    db.query("UPDATE draft_selections SET made_ms = ? WHERE league_id = ?", (in_april, RUNNING))
+    db.query("INSERT INTO league_log (league_id, at, user_id, action, message) VALUES (?, '2027-03-01T10:00:00Z', NULL, 'note', 'Long before the draft')", (RUNNING,))
+    db.query("INSERT INTO league_log (league_id, at, user_id, action, message) VALUES (?, '2027-06-30T10:00:00Z', NULL, 'note', 'Long after the draft')", (RUNNING,))
+    sign_in(browser, MANAGER)
+    said = text_of(browser.get(f"/l/{RUNNING}/history"))
+    assert said.index("Long after the draft") < said.index("picks.") < said.index("Long before the draft")
