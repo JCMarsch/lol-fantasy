@@ -87,7 +87,12 @@
     if (isSending) return;
     isSending = true;
     try {
-      await fetch(form.action, { method: "POST", body: new FormData(form), redirect: "manual" });
+      const answer = await fetch(form.action, { method: "POST", body: new FormData(form), redirect: "manual" });
+      if (answer.status >= 400) {                        // for example, you have signed in again in another window
+        isSending = false;
+        Rifty.toast("Nothing was saved. Reload the page and try again.");
+        return;
+      }
       location.reload();                                 // the server says at the top whether it was saved
     } catch (problem) {
       isSending = false;

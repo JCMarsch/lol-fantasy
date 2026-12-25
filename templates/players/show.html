@@ -37,10 +37,11 @@
     {% elif person.owner %}{% if situation.rules.trades.veto != "no_trades" %}<a class="btn main" href="{{ url_for('trades.new', get=about.code(person['item']), **{'with': person.owner}) }}">Propose a trade</a>{% endif %}
     {% elif person.asked %}<a class="btn" href="{{ url_for('moves.index') }}">You have asked</a>
     {% elif person.in_pool %}<a class="btn main" href="{{ url_for('moves.new', add=about.code(person['item']), drop=about.code(person.instead_of) if person.instead_of else none) }}">{{ about.verb(person, situation) }} {{ painted.name }}</a>
-      {% if situation.locked_until %}<small>Rosters are locked, so it happens {{ situation.locked_until|when }}</small>{% endif %}{% endif %}
+      {# On waivers: when that is settled stands above the button already. #}
+      {% if situation.locked_until and not person.settled_at %}<small>Rosters are locked, so it happens {{ situation.locked_until|when }}</small>{% endif %}{% endif %}
     </div>
   </div>
-  <p class="finding">{% if verdict %}{{ verdict }}{% elif story.games %}{{ story.games|length }} {{ "game" if story.games|length == 1 else "games" }} so far, too few to speak of form{% else %}No games yet{% endif %}</p>
+  <p class="finding">{% if verdict %}{{ verdict }}{% elif story.games|length >= 3 %}Some figures of their games have not arrived yet{% elif story.games %}{{ story.games|length }} {{ "game" if story.games|length == 1 else "games" }} so far, too few to speak of form{% else %}No games yet{% endif %}</p>
 
   {% if story.chart %}
   {# The last games as bars, against the player's own average. A game that was won is solid, a lost one an outline #}

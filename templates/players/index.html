@@ -31,7 +31,7 @@
 {% if best and not leaves %}
 {% set yours, other = people[best[0]] if best[0] else none, best[1] %}
 <section class="pick-up kit-{{ my_kit()[0] }}"><div class="pick-in"><div class="pu-t">{{ how_it_stands() }}
-  <h1><span class="sr">Players. </span>{{ other.name }} for {{ yours.name if yours else "your empty place" }} is worth <span class="nb">{{ other.gain|signed }}</span> {{ "this week" if not situation.locked_until else "in " ~ when_it_counts|lower }}</h1></div>
+  <h1><span class="sr">Players. </span>{{ other.name }} for {{ yours.name if yours else "your empty place" }} is worth <span class="nb">{{ other.gain|signed }}</span> {{ "this week" if not situation.locked_until and week.starts_on <= situation.counts_from else "in " ~ when_it_counts|lower }}</h1></div>
   <div class="pu-c">
     {% if yours %}<a class="card-slot" href="{{ about.address(yours['item']) }}">{{ cards.card(card_look(yours["item"]), yours.projected|pts, " projected", form_bars(yours["last"], yours.average), yours.role|role_name, "Yours", form_of(yours) == "up") }}</a>{% endif %}
     <a class="card-slot" href="{{ about.address(other['item']) }}">{{ cards.card(card_look(other["item"]), other.projected|pts, " projected", form_bars(other["last"], other.average), other.role|role_name, "On waivers" if other.settled_at else "Free", form_of(other) == "up") }}</a>
@@ -45,7 +45,7 @@
   {% else %}<h1>Players</h1>
   {% if can_list %}<p>{{ "Players you add go to the end of your list." if drafting != "lobby" else "Put the ones you want on your list, best first." }}</p>
   {% elif is_over %}<p>What everybody scored under this league's rules.</p>
-  {% elif situation and g.team and week %}<p>Nobody who is free would clearly do better than yours.</p>{% endif %}{% endif %}
+  {% elif situation and g.team and week %}<p>Nobody {{ "else " if people.values()|selectattr("asked")|list }}who is free would clearly do better than yours.</p>{% endif %}{% endif %}
 </div></div></section>
 {% endif %}
 

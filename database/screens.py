@@ -264,6 +264,12 @@ def pool(league_id):
                        WHERE lt.league_id = ?""", (league_id, league_id))
 
 
+def last_day_of_a_finished_season(league_id):
+    """The last day of a season that is over, or None while it still runs."""
+    return db.one("""SELECT MAX(w.ends_on) AS day FROM fantasy_weeks w JOIN leagues l ON l.id = w.league_id
+                     WHERE w.league_id = ? AND l.status = 'complete'""", (league_id,))["day"]
+
+
 def rosters_now(league_id):
     """Everybody who is on a fantasy team now. Somebody can still be on one after leaving the pool."""
     return db.query("""SELECT r.fantasy_team_id, r.slot, r.player_id, r.pro_team_id, r.role, COALESCE(p.name, t.name) AS name

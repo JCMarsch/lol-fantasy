@@ -47,7 +47,7 @@ def board(league_id, now, team_id=None, leaves=None):
     if not screens.has_rules(league_id):
         return found
 
-    facts = projections.details(league_id, list(people), after_today(now))
+    facts = projections.details(league_id, list(people), form_day(league_id, now))
     for item, person in people.items():
         person.update(facts[item], last3=last_three(facts[item]))
     if week:
@@ -62,7 +62,13 @@ def board(league_id, now, team_id=None, leaves=None):
 
 def after_today(now):
     """The day to ask projections.details() for if today's games have to be in it."""
-    return str(date.fromisoformat(now[:10]) + timedelta(days=1))
+    return _day_after(now[:10])
+
+
+def form_day(league_id, now):
+    """The same for this league. A finished season stays as it was: games of a later one do not count in it."""
+    last_day = screens.last_day_of_a_finished_season(league_id)
+    return min(after_today(now), _day_after(last_day)) if last_day else after_today(now)
 
 
 def last_three(facts):
@@ -92,8 +98,9 @@ def _person(row):
 def _add_the_week(league_id, found):
     """What everybody is expected to score in the week that a move made now counts for, and against whom."""
     week, people = found["week"], found["people"]
-    expected = projections.still_to_come(league_id, list(people), week["starts_on"], week["ends_on"])
-    found["matches"] = [dict(match) for match in screens.matches(league_id, week["starts_on"], week["ends_on"])]
+    expected = projections.points_of_a_move(league_id, list(people), found["situation"])
+    first_day = projections.first_day_of_a_move(found["situation"])
+    found["matches"] = [dict(match) for match in screens.matches(league_id, first_day, week["ends_on"])]
     for item, person in people.items():
         person["projected"] = expected[item]
         if person["in_pool"]:                            # somebody who is benched has no match to play
@@ -169,11 +176,13 @@ def swaps(found):
     """{your item, or None for an empty place: [free people who are clearly better, best first]}.
 
     Clearly better: at least 5 points more in the week, more points per game as well, and enough games to say so.
-    Whoever you have already asked for is not suggested again."""
+    Whoever you have already asked for is not suggested again, nor somebody whose claim is settled too late."""
     better = {}
     for person in found["people"].values():
         is_free = person["owner"] is None and person["in_pool"] and not person["asked"]
         if not is_free or person["gain"] is None or person["gain"] < WORTH_IT or person["sure"] == "guess":
+            continue
+        if not _arrives_in_time(person, found["week"]):
             continue
         yours = found["people"].get(person["instead_of"])
         if yours and yours["upcoming"] and (person["average"] or 0) <= (yours["average"] or 0):
@@ -182,6 +191,16 @@ def swaps(found):
     for options in better.values():
         options.sort(key=lambda person: -person["gain"])
     return better
+
+
+def _arrives_in_time(person, week):
+    """A claim that is settled after the lock counts for the week after. Without a lock it has to be settled before
+    the day of their first match."""
+    if not person["settled_at"]:
+        return True
+    if week["locks_at"]:
+        return person["settled_at"] <= week["locks_at"]
+    return all(person["settled_at"][:10] < match["match_date"] for match in person["upcoming"])
 
 
 def best_swap(better):
@@ -202,7 +221,7 @@ def person_of(league_id, item, found, now):
         return None
     person = {**_person(row), "in_pool": False}
     if screens.has_rules(league_id):
-        facts = projections.details(league_id, [item], after_today(now))[item]
+        facts = projections.details(league_id, [item], form_day(league_id, now))[item]
         person.update(facts, last3=last_three(facts))
     return person
 
@@ -219,10 +238,10 @@ def story(league_id, item, now, weeks):
     rows = [dict(row) for row in screens.games_of(league_id, item)]
     is_older = not rows
     if is_older:
-        rows = [dict(row) for row in screens.older_games_of(item, after_today(now))][-projections.LAST_GAMES:]
+        rows = [dict(row) for row in screens.older_games_of(item, form_day(league_id, now))][-projections.LAST_GAMES:]
     if not rows or not screens.has_rules(league_id):
         return {"games": [], "chart": [], "matches": [], "best": None, "is_older": False}
-    weights = rules.for_day(league_id, after_today(now))["scoring"]
+    weights = rules.for_day(league_id, form_day(league_id, now))["scoring"]
     points = game_points(item, rows, weights)
     games = [{**row, "points": paid, "week": week_of(row["match_date"], weeks)} for row, paid in zip(rows, points)]
     return {"games": games, "chart": games[-CHART_GAMES:], "is_older": is_older,
@@ -262,13 +281,22 @@ def _by_match(league_id, item, games):
 
 def season_figures(league_id, item, role, games, now):
     """{"points": {"value", "usual"}, "kills": ...}: what they do in an average game, and beside it the average of
-    everybody with this role in the league's competitions. A figure that the source never gave is None."""
-    weights = rules.for_day(league_id, after_today(now))["scoring"]
+    everybody with this role in the league's competitions. A figure that the source never gave is None, and a game
+    with a blank in it does not count for the points, just as in services/projections.py."""
+    weights = rules.for_day(league_id, form_day(league_id, now))["scoring"]
     others = [dict(row) for row in screens.games_of_role(league_id, role)]
-    figures = {"points": _figure([game["points"] for game in games], _points_of_role(others, weights, item[0]))}
+    whole = [game for game in games if _is_whole(game, item[0])]
+    others_whole = [row for row in others if _is_whole(row, item[0])]
+    figures = {"points": _figure([game["points"] for game in whole], _points_of_role(others_whole, weights, item[0]))}
     for key in ("kills", "deaths", "assists", "cs") if item[0] == "player" else ("barons", "dragons"):
         figures[key] = _figure(_known(games, key), _known(others, key))
     return figures
+
+
+def _is_whole(row, kind):
+    """Has the source given every figure of this game that brings points?"""
+    stats = scoring.PLAYER_STATS if kind == "player" else scoring.TEAM_STATS
+    return all(row[stat] is not None for stat in stats)
 
 
 def _points_of_role(rows, weights, kind):

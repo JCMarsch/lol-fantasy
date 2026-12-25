@@ -145,7 +145,7 @@ def _choices(league_id, team_id, add, drop, situation):
     week, expected = situation["week"], {}
     if week:
         everybody = list(roster) + ([add] if add else [])
-        expected = projections.still_to_come(league_id, everybody, week["starts_on"], week["ends_on"])
+        expected = projections.points_of_a_move(league_id, everybody, situation)
     # The one we expect least of comes first, and is the one we suggest.
     could_go.sort(key=lambda item: expected.get(item, 0))
     if drop not in could_go and add:

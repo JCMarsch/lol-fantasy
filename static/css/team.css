@@ -111,7 +111,14 @@
 @media (max-width: 739px) {
   /* a card is too narrow for the days on a phone, so it only says against whom */
   .card-note > span.brief { display: block; }
+  /* Four in a row are narrow: "Jungle" stays in one piece */
+  .hand.seven .card-slot:has(.swapb) .card-role { padding-right: 0; font-size: 12px; font-stretch: 80%; white-space: nowrap; }
   .card-note > span.full { display: none; }
+}
+@media (max-width: 359px) {
+  /* and here four in a row are too narrow for anything */
+  .hand.seven { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .hand.seven > .card-slot:nth-child(n) { grid-column: auto; }
 }
 @media (min-width: 740px) {
   .deck { padding-bottom: 36px; }

@@ -15,7 +15,7 @@ from blueprints._reading import figure, my_season, now, soon
 from database import connection as db
 from database import moves as stored_moves
 from database import screens
-from services import headlines, moves, player_facts, rosters, rules, week_facts
+from services import draft, headlines, moves, player_facts, rosters, rules, week_facts
 
 bp = league_blueprint("team", __name__)
 
@@ -43,7 +43,7 @@ def _show(team, is_mine):
     with db.reading():                                   # everything on the page is from the same moment
         page = {"team": team, "is_mine": is_mine, "manager": stored_moves.managers(g.league["id"]).get(team["id"])}
         if g.league["status"] in ("setup", "drafting"):
-            return render_template("team/draft.html", **page, **_so_far(team["id"]))
+            return render_template("team/draft.html", **page, **_so_far(team["id"]), drafting=_draft_status())
         season = my_season()
         page["record"] = next(row for row in season["table"] if row["team_id"] == team["id"])
         page.update(_by_week(season, team["id"]), games=_season_of(season, team["id"]), by_points=season["by_points"])
@@ -54,6 +54,11 @@ def _show(team, is_mine):
 
 
 # ── Before the season ────────────────────────────────────────────────────────
+
+def _draft_status():
+    row = draft.real_draft(g.league["id"])
+    return row["status"] if row else "lobby"
+
 
 def _so_far(team_id):
     """The places of a line-up, and who has been drafted into them."""
@@ -94,9 +99,7 @@ def _this_week(season, team_id, is_mine):
         page["tip"] = _tip(board, page["rows"])
         page["asked"] = _asked(league_id, team_id)
         page["offers"] = screens.offers_to(league_id, team_id)
-        page["title"], page["say"] = _headline(week, page, best)
-        # The painting is of whoever the headline is about.
-        page["star"] = page["tip"]["yours"] if page["tip"] and page["key"] == "projected" else None
+        page["title"], page["say"], page["star"] = _headline(week, page, best)
     page["star"] = page["star"] or (best["item"] if best else None)
     return page
 
@@ -132,27 +135,29 @@ def _tip(board, rows):
 
 
 def _headline(week, page, best):
-    """What matters most now, and the line under it."""
+    """What matters most now, the line under it, and who that is about. The painting is of that player: None = of
+    whoever scores most."""
     week_name = headlines.in_a_sentence(week["name"])
     if page["key"] == "points":
         lead = f"{best['name']} leads it with {helpers.pts(best['number'])}" if best and best["number"] else "Nobody has any points yet"
-        return f"Your {week_name} line-up is fixed" if page["situation"]["locked_until"] else f"Your {week_name} line-up", lead
+        return f"Your {week_name} line-up is fixed" if page["situation"]["locked_until"] else f"Your {week_name} line-up", lead, None
     empty = [row["slot"] for row in page["rows"] if not row["item"]]
     if empty:
         return f"{headlines.listing([helpers.role_name(slot) for slot in empty], what='places')} {'is' if len(empty) == 1 else 'are'} empty", \
-            "An empty place scores nothing."
+            "An empty place scores nothing.", None
     idle = [row for row in page["rows"] if not row["upcoming"]]
     if idle:
         why = "Not in their pro team's line-up" if idle[0]["benched"] else f"No match in {week_name}"
-        return f"{idle[0]['name']} isn't playing", f"{why}, so no points as things stand."
+        return f"{idle[0]['name']} isn't playing", f"{why}, so no points as things stand.", idle[0]["item"]
     if page["tip"]:
         yours = page["people"][page["tip"]["yours"]]
-        return f"{helpers.role_name(page['tip']['slot'])} could be stronger", f"{yours['name']} is projected {helpers.pts(yours['projected'])}"
+        return f"{helpers.role_name(page['tip']['slot'])} could be stronger", \
+            f"{yours['name']} is projected {helpers.pts(yours['projected'])}", yours["item"]
     if page["asked"]:
-        return "Your move is in", "You have asked for the best player for you. You can still change your mind."
+        return "Your move is in", "Nobody else who is free would clearly do better. You can still change your mind.", None
     if page["situation"]["locked_until"]:
-        return f"Your {week_name} line-up is fixed", "Rosters are locked and nothing has been played yet."
-    return f"You're set for {week_name}", "Nobody who is free would clearly do better."
+        return f"Your {week_name} line-up is fixed", "Rosters are locked and nothing has been played yet.", None
+    return f"You're set for {week_name}", "Nobody who is free would clearly do better.", None
 
 
 def _asked(league_id, team_id):

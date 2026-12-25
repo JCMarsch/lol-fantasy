@@ -18,10 +18,10 @@
 {% else %}<p class="keyline">The league's admin has not set the rules yet, so there are no places to fill.</p>{% endif %}
 </div>
 {% if is_mine %}
-<div class="narrow"><section class="panel"><h2>{{ "The draft is running" if picked else "Before the draft" }}</h2>
-  <p class="note">{% if starts %}The draft starts {{ starts|when }}. {% endif %}Put the players you want on your list, best first. The first one left who fits is your suggested pick, and it goes in for you if your time runs out.</p>
+<div class="narrow"><section class="panel"><h2>{{ "The draft is running" if drafting == "running" else "The draft is paused" if drafting == "paused" else "Before the draft" }}</h2>
+  <p class="note">{% if starts and drafting == "lobby" %}The draft starts {{ starts|when }}. {% endif %}Put the players you want on your list, best first. The first one left who fits is your suggested pick, and it goes in for you if your time runs out.</p>
   <div class="acts"><a class="btn plain" href="{{ url_for('manage.own_team') }}">Change name or badge colour</a>
-    {% if picked %}<a class="btn main" href="{{ url_for('draft.room') }}">Enter draft room</a>{% else %}<a class="btn main" href="{{ url_for('players.index') }}">Set your list</a>{% endif %}</div>
+    {% if drafting != "lobby" %}<a class="btn main" href="{{ url_for('draft.room') }}">Enter draft room</a>{% else %}<a class="btn main" href="{{ url_for('players.index') }}">Set your list</a>{% endif %}</div>
 </section></div>
 {% endif %}
 {% endblock %}
