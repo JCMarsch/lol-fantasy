@@ -271,7 +271,7 @@ def test_claims_wait_while_rosters_are_locked(friday):
     stored.start_waiver(2, player("Duro"), 202, "2027-05-11T21:00:00Z", "2027-05-12T21:00:00Z")
     db.query("DELETE FROM roster_moves WHERE id = 2000")
     assert ask(200, "Duro", "Bluffing", FRIDAY) == "waiting"
-    assert moves.settled_at(2, "2027-05-12T21:00:00Z") == UNLOCK
+    assert moves.settled_at(2, "2027-05-12T21:00:00Z", FRIDAY) == UNLOCK
     moves.run_claims(2, FRIDAY)
     assert "Duro" not in team(200)
     moves.run_claims(2, UNLOCK)
@@ -291,6 +291,19 @@ def test_after_the_first_match_they_wait_for_the_unlock(tuesday):
     assert owners(player("Duro")) == []
     moves.run_claims(2, UNLOCK)
     assert "Duro" in team(206)
+
+
+def test_the_page_of_a_missed_claim_says_when_it_is_settled_after_all(season_app, season_tuesday, set_clock):
+    """Not a time that has gone by: the week began before the site was back, so it is the unlock."""
+    moves.catch_up(2, TUESDAY)
+    set_clock(2027, 5, 12, 12, 0)
+    browser = season_app.test_client()
+    website.sign_in(browser, 8)
+    page = " ".join(browser.get("/l/2/moves").text.split())
+    assert "Claim, settled Sun 16 May, 23:00" in page and "Claims are settled Sun 16 May, 23:00" in page
+    assert "Tue 11 May, 21:00" not in page
+    set_clock(2027, 5, 11, 23, 30)                       # no match yet: the next round of the jobs does it
+    assert "Claim, settled Tue 11 May, 21:00" in " ".join(browser.get("/l/2/moves").text.split())
 
 
 def test_claims_follow_a_run_that_moves(tuesday):
@@ -428,6 +441,38 @@ def test_messages_are_sent_afterwards_and_cannot_stop_anything(tuesday, monkeypa
     moves.run_claims(2, CLAIMS)
     assert sent == [([8], "Duro is on your team now. Kellin has left it.", True),
                     ([2], "Your claim for Duro failed. Beth got Duro first. You still have Bluffing.", True)]
+
+
+class PowerCut(BaseException):
+    """The server stops. Nothing in the app can catch it."""
+
+
+@pytest.mark.parametrize("told_before", [0, 1])
+def test_nobody_misses_a_message_when_the_server_stops_in_the_middle(tuesday, monkeypatch, told_before):
+    """The claims and the messages about them are saved together, or neither is."""
+    from services import notify
+    store, calls = notify.messages.add, []
+
+    def add(*details):
+        calls.append(details)
+        if len(calls) > told_before:
+            raise PowerCut
+        return store(*details)
+
+    last = db.one("SELECT MAX(id) FROM notifications")[0]
+
+    def told():
+        return [(row["user_id"], row["message"]) for row in db.query("SELECT * FROM notifications WHERE id > ? ORDER BY id", (last,))]
+    before = everything()
+    with monkeypatch.context() as patch:
+        patch.setattr(notify.messages, "add", add)
+        with pytest.raises(PowerCut):
+            moves.run_claims(2, CLAIMS)
+    assert everything() == before and told() == []
+    moves.run_claims(2, CLAIMS)
+    moves.run_claims(2, CLAIMS)
+    assert told() == [(8, "Duro is on your team now. Kellin has left it."),
+                      (2, "Your claim for Duro failed. Beth got Duro first. You still have Bluffing.")]
 
 
 # ── Leagues of every size, and another competition ───────────────────────────

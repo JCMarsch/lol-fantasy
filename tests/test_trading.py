@@ -14,7 +14,7 @@ from services.rosters import MoveError
 from tests import helpers, website
 from tests.helpers import player, pro_team
 from tests.season_2027 import ROSTER
-from tests.test_moves import FRIDAY, TUESDAY, UNLOCK, ask, at_once, change_rules, everything, make_league, owners, team
+from tests.test_moves import FRIDAY, TUESDAY, UNLOCK, PowerCut, ask, at_once, change_rules, everything, make_league, owners, team
 
 SATURDAY, SUNDAY = "2027-05-08T10:00:00Z", "2027-05-09T22:00:00Z"
 MONDAY, NEXT_DAY = "2027-05-17T09:00:00Z", "2027-05-18T09:00:00Z"
@@ -118,6 +118,25 @@ def test_yes(monday):
     after = everything()
     trades.complete_due(2, NEXT_DAY)
     assert everything() == after and trades.answer(2, 2000, 200, True, NEXT_DAY) == "completed"
+
+
+def test_the_message_is_saved_together_with_the_trade(monday, monkeypatch):
+    """The server stops while it tells the two managers. Then nothing has happened, and the next round does both."""
+    from services import notify
+    trades.answer(2, 2000, 200, True, MONDAY)
+    before, last = everything(), db.one("SELECT MAX(id) FROM notifications")[0]
+
+    def cut(*details):
+        raise PowerCut
+    with monkeypatch.context() as patch:
+        patch.setattr(notify.messages, "add", cut)
+        with pytest.raises(PowerCut):
+            trades.complete_due(2, NEXT_DAY)
+    assert everything() == before and not swapped()
+    trades.complete_due(2, NEXT_DAY)
+    told = db.query("SELECT * FROM notifications WHERE id > ? ORDER BY user_id", (last,))
+    assert swapped() and [(row["user_id"], row["message"]) for row in told] == [
+        (ALEX, "Your trade has gone through."), (MEERA, "Your trade has gone through.")]
 
 
 def test_no(monday):

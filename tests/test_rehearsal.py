@@ -54,10 +54,8 @@ def open_everything(person, league_id):
 
 def compare_scores(world, book, teams):
     """Every score of every day and team, and who was on which roster that day."""
-    days = [row["match_date"] for row in db.query("""SELECT DISTINCT match_date FROM pro_series
-                                                     WHERE competition_id = ? AND state = 'finished' ORDER BY 1""", (book.competition,))]
     compared = 0
-    for day in days:
+    for day in book.played_days():
         stored = {}
         for row in db.query("SELECT * FROM scores WHERE league_id = ? AND match_date = ?", (world.league_id, day)):
             stored[row["fantasy_team_id"], rosters._item_of(row)] = row["points"]
@@ -110,7 +108,8 @@ def compare_table(world, book, person, teams):
     ours = our_table(teams, our_results(world, book, "regular"))
     assert [(row["team_id"], row["won"], row["lost"]) for row in matchups.standings(world.league_id)] == ours
     text = person.open(f"/l/{world.league_id}/table").text()
-    places = [text.index(f"{teams[team].name}'s Team") for team, _, _ in ours]
+    names = {row["id"]: row["name"] for row in db.query("SELECT * FROM fantasy_teams WHERE league_id = ?", (world.league_id,))}
+    places = [text.index(names[team]) for team, _, _ in ours]
     assert places == sorted(places)
     assert re.findall(r"(\d+)–(\d+)", text)[:len(ours)] == [(str(won), str(lost)) for _, won, lost in ours]
     return ours
@@ -124,8 +123,7 @@ def final_of(league_id):
 
 def role_of(item):
     kind, number = item
-    return "Team" if kind == "team" else db.one("SELECT role FROM competition_players WHERE player_id = ? AND competition_id = ?",
-                                                (number, SPRING))["role"]
+    return "Team" if kind == "team" else db.one("SELECT role FROM competition_players WHERE player_id = ?", (number,))["role"]
 
 
 def by_role(book, team_id, role):
@@ -135,7 +133,8 @@ def by_role(book, team_id, role):
 def free_player(book, teams, role):
     owned = set().union(*(book.roster(team_id) for team_id in teams))
     return next(item for item in (("player", row["player_id"]) for row in db.query(
-        "SELECT player_id FROM competition_players WHERE competition_id = ? AND role = ? ORDER BY player_id", (SPRING, role)))
+        "SELECT player_id FROM competition_players WHERE competition_id = ? AND role = ? ORDER BY player_id",
+        (book.competition, role)))
         if item not in owned)
 
 

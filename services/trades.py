@@ -69,8 +69,8 @@ def offer(league_id, from_team, to_team, gives, gets, note, now, answers=None):
             _open_offer(league_id, answers, asked_team=from_team, other_team=to_team)
             stored.resolve(league_id, answers, "declined", "Answered with another offer.", now)
         trade_id = stored.add_trade(league_id, from_team, to_team, note, gives, gets, now)
-    who = moves_stored.managers(league_id).get(from_team) or "Another manager"
-    _tell(league_id, trade_id, [to_team], f"{who} {'made you a counter offer' if answers else 'offers you a trade'}.")
+        who = moves_stored.managers(league_id).get(from_team) or "Another manager"
+        _tell(league_id, trade_id, [to_team], f"{who} {'made you a counter offer' if answers else 'offers you a trade'}.")
     return trade_id
 
 
@@ -143,11 +143,11 @@ def answer(league_id, trade_id, team_id, yes, now):
         else:
             stored.resolve(league_id, trade_id, "declined", None, now)
         status = stored.trade(league_id, trade_id)["status"]
-    who = moves_stored.managers(league_id).get(team_id) or "The other manager"
-    _tell(league_id, trade_id, [trade["from_team_id"]], f"{who} {'accepted' if yes else 'declined'} your trade.")
-    if status == "accepted" and who_can_object(league_id, moves.rules_now(league_id, now)) == "managers":
-        others = [other for other in moves_stored.waiver_order(league_id) if other not in (team_id, trade["from_team_id"])]
-        _tell(league_id, trade_id, others, "A trade has been agreed. You can object until it goes through.")
+        who = moves_stored.managers(league_id).get(team_id) or "The other manager"
+        _tell(league_id, trade_id, [trade["from_team_id"]], f"{who} {'accepted' if yes else 'declined'} your trade.")
+        if status == "accepted" and who_can_object(league_id, moves.rules_now(league_id, now)) == "managers":
+            others = [other for other in moves_stored.waiver_order(league_id) if other not in (team_id, trade["from_team_id"])]
+            _tell(league_id, trade_id, others, "A trade has been agreed. You can object until it goes through.")
     return status
 
 
@@ -235,8 +235,7 @@ def vote(league_id, trade_id, team_id, objects, now):
         cancelled = len(stored.objectors(league_id, trade_id)) >= votes_needed(league_id, league_rules)
         if cancelled:
             stored.resolve(league_id, trade_id, "vetoed", "Enough managers objected.", now)
-    if cancelled:
-        _tell(league_id, trade_id, _both(trade), "Your trade was cancelled: enough managers objected.")
+            _tell(league_id, trade_id, _both(trade), "Your trade was cancelled: enough managers objected.")
     return "vetoed" if cancelled else "accepted"
 
 
@@ -251,7 +250,7 @@ def stop(league_id, trade_id, user_id, why, now):
             raise MoveError("no_objections")
         stored.resolve(league_id, trade_id, "vetoed", why, now)
         stored.log(league_id, now, user_id, "trade_stopped", f"Trade stopped: {in_words(league_id, trade)}. {why}")
-    _tell(league_id, trade_id, _both(trade), f"Your trade was stopped by the league's admin: {why}")
+        _tell(league_id, trade_id, _both(trade), f"Your trade was stopped by the league's admin: {why}")
 
 
 def _still_stoppable(league_id, trade, now):
@@ -290,7 +289,7 @@ def force(league_id, trade_id, user_id, why, now):
         if completes_at <= now:
             _carry_out(league_id, trade, now)
         status = stored.trade(league_id, trade_id)["status"]
-    _tell(league_id, trade_id, _both(trade), f"The league's admin has put your trade through: {why}")
+        _tell(league_id, trade_id, _both(trade), f"The league's admin has put your trade through: {why}")
     return status
 
 
@@ -321,8 +320,8 @@ def complete_due(league_id, now):
                 continue
             news.append((trade, _try(league_id, trade, now)))
         _close_dead_offers(league_id, now)
-    for trade, text in news:
-        _tell(league_id, trade["id"], _both(trade), text)
+        for trade, text in news:                         # saved together with the trades, see _tell() in services/moves.py
+            _tell(league_id, trade["id"], _both(trade), text)
 
 
 def _try(league_id, trade, now):

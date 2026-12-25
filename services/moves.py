@@ -170,7 +170,7 @@ def run_queued(league_id, now):
             in_order = league_rules["waivers"]["mode"] != "first_come"
             news = _settle(league_id, queued, league_rules, now, in_order)
         _start_order_again(league_id, now)
-    _tell(league_id, news)
+        _tell(league_id, news)
 
 
 def run_claims(league_id, now):
@@ -198,7 +198,7 @@ def run_claims(league_id, now):
             for waiver_id in waiver_ids:
                 stored.end_waiver(league_id, waiver_id, "cleared")       # nobody wanted him: he is free
         stored.claim_runs_done(league_id, until, now)
-    _tell(league_id, news)
+        _tell(league_id, news)
 
 
 def due_until(league_id, now):
@@ -380,7 +380,8 @@ def hours_later(moment, hours):
 
 
 def _tell(league_id, news):
-    """Messages go out once everything is saved. One that does not arrive must not stop anything."""
+    """In the same transaction as the moves: if the server stops, either both are saved or neither, and nobody misses
+    a message or gets it twice. One that cannot be stored must not stop anything."""
     for team_id, text in news:
         tell(league_id, [team_id], "move", text, f"/l/{league_id}/moves")
 
@@ -425,8 +426,10 @@ def situation(league_id, now):
     }
 
 
-def settled_at(league_id, clears_at):
+def settled_at(league_id, clears_at, now):
     """When a claim is really settled. What falls due during a lock waits until rosters open again."""
+    if clears_at <= now and due_until(league_id, now) is None:
+        return stored.lock_at(league_id, now)["unlocks_at"]          # the site was down when it was due
     locked = stored.lock_at(league_id, clears_at)
     return locked["unlocks_at"] if locked and clears_at > locked["locks_at"] else clears_at
 

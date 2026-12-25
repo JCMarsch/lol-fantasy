@@ -75,14 +75,14 @@ def _my_open_moves(league_id, team_id):
     names, places, found = _names_in(rows), {"queued": 0, "waiting": 0}, []
     for row in rows:
         places[row["status"]] += 1
-        settled_at = moves.settled_at(league_id, row["clears_at"]) if row["clears_at"] else None
+        settled_at = moves.settled_at(league_id, row["clears_at"], now()) if row["clears_at"] else None
         found.append({**_with_names(row, names), "place": places[row["status"]], "settled_at": settled_at})
     return found
 
 
 def _on_waivers(league_id):
     return [{"item": stored.item_in(row), "name": row["name"], "dropped_by": row["dropped_by_team_id"],
-             "settled_at": moves.settled_at(league_id, row["clears_at"])} for row in stored.open_waivers(league_id)]
+             "settled_at": moves.settled_at(league_id, row["clears_at"], now())} for row in stored.open_waivers(league_id)]
 
 
 def _trade_lines(league_id, rows):
@@ -164,7 +164,7 @@ def _choices(league_id, team_id, add, drop, situation):
         "place": order.index(team_id) + 1,
         "last_place": len(order),
         "costs_place": moves.costs_place(kind, situation["rules"]),
-        "settled_at": moves.settled_at(league_id, waiver["clears_at"]) if waiver else situation["locked_until"],
+        "settled_at": moves.settled_at(league_id, waiver["clears_at"], now()) if waiver else situation["locked_until"],
     }
 
 

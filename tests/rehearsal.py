@@ -1,8 +1,9 @@
 """What tests/test_rehearsal.py needs to play a whole season: people with a browser each, invented pro matches,
 the clock, the work of the jobs, and our own bookkeeping to compare the site with.
 
-The site is used only through its pages here, with real sign-ins and real form tokens. Two things have no page
-yet, so they are done directly: making the accounts, and the results that the import would bring.
+The site is used only through its pages here, with real sign-ins and real form tokens. Two things are done directly,
+because that is quicker: making the accounts, and the results that the import would bring. In tests/rehearsal_jobs.py
+those are real too.
 """
 
 import html
@@ -72,7 +73,7 @@ class Person:
     """Somebody with a browser of their own, so with cookies of their own."""
 
     def __init__(self, world, name):
-        self.world, self.name, self.id = world, name, world.accounts[name]
+        self.world, self.name, self.id = world, name, world.accounts.get(name)
         self.browser = world.app.test_client()
         self.path, self.page = "", ""
 
@@ -95,11 +96,14 @@ class Person:
         without_scripts = re.sub(r"<script.*?</script>|<head.*?</head>", " ", self.page, flags=re.S)
         return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", without_scripts)).split())
 
-    def send(self, action, **answers):
+    def send(self, action, files=None, **answers):
         """Fill in the form of this page whose address ends like this, and send it. An answer that the form
-        doesn't offer is a mistake: then a real person could not have given it either."""
-        form = next((one for one in Forms(self.page).found if (one["action"] or self.path).endswith(action)), None)
-        assert form, f"{self.path} has no form for {action}"
+        doesn't offer is a mistake: then a real person could not have given it either. files = {"file": (stream, name)}"""
+        forms = [one for one in Forms(self.page).found if (one["action"] or self.path).endswith(action)]
+        assert forms, f"{self.path} has no form for {action}"
+        # Two buttons can be two forms with the same address. Then it is the one that offers these answers.
+        form = next((one for one in forms if all(str(value) in one["possible"].get(name, ()) for name, value in answers.items())),
+                    forms[0])
         known = {name for name, _ in form["sent"]} | set(form["possible"])
         fields = [(name, value) for name, value in form["sent"] if name not in answers]
         for name, wanted in answers.items():
@@ -108,6 +112,8 @@ class Person:
                 assert name not in form["possible"] or str(value) in form["possible"][name], f"{name} can't be {value}"
                 fields.append((name, str(value)))
         path = html.unescape(form["action"] or self.path)
+        if files:
+            return self._ask("POST", path, data={**dict(fields), **files}, content_type="multipart/form-data")
         data = {}
         for name, value in fields:
             data.setdefault(name, []).append(value)
@@ -136,21 +142,25 @@ class Person:
 
 class World:
     def __init__(self, path, monkeypatch, people, first_day="2027-06-02", number_of_weeks=8, seed=1):
-        monkeypatch.setenv("DATABASE_PATH", str(path))
-        db.create(str(path))
-        draft_helpers._keep_open(path)                   # much quicker
-        self.app = app_module.create_app()
-        self.random, self.now, self.league_id = random.Random(seed), "", None
-        monkeypatch.setattr(clock, "now_utc", lambda: datetime.fromisoformat(self.now.replace("Z", "+00:00")))
-        self.set_clock("2027-05-20T18:00:00Z")
+        self.open_the_site(path, monkeypatch, seed)
         season_2027._pro_teams()
         season_2027._pro_season(SPRING, 2027, first_day, number_of_weeks, "", self.random)
         self._vary_the_length()
-        self.accounts = {}
         quick_hash = generate_password_hash(PASSWORD, method="pbkdf2:sha256:1000")
         for name in people:
             users.create(name, quick_hash, name, self.now)
             self.accounts[name] = users.by_name(name)["id"]
+
+    def open_the_site(self, path, monkeypatch, seed):
+        """An empty database and a clock that we move by hand."""
+        monkeypatch.setenv("DATABASE_PATH", str(path))
+        db.create(str(path))
+        draft_helpers._keep_open(path)                   # much quicker
+        self.app = app_module.create_app()
+        self.random, self.accounts, self.now, self.league_id = random.Random(seed), {}, "", None
+        monkeypatch.setattr(draft, "random", random.Random(seed))        # the order is drawn, but always the same
+        monkeypatch.setattr(clock, "now_utc", lambda: datetime.fromisoformat(self.now.replace("Z", "+00:00")))
+        self.set_clock("2027-05-20T18:00:00Z")
 
     def _vary_the_length(self):
         """Not only best of three."""
@@ -241,10 +251,18 @@ class Book:
         """Somebody goes and somebody comes, from the first day that has not begun in Seoul."""
         moment = datetime.fromisoformat(self.world.now.replace("Z", "+00:00"))
         today = str(moment.astimezone(ZoneInfo("Asia/Seoul")).date())
-        begun = db.one("SELECT 1 FROM pro_series WHERE competition_id = ? AND match_date = ? AND starts_at <= ?",
-                       (self.competition, today, self.world.now))
-        first_day = str(date.fromisoformat(today) + timedelta(days=1)) if begun else today
+        first_day = str(date.fromisoformat(today) + timedelta(days=1)) if self.has_begun(today) else today
         self.changes.append((first_day, team_id, list(out), list(into)))
+
+    def has_begun(self, day):
+        """Has the first match of this day begun?"""
+        return bool(db.query("SELECT 1 FROM pro_series WHERE competition_id = ? AND match_date = ? AND starts_at <= ?",
+                             (self.competition, day, self.world.now)))
+
+    def played_days(self):
+        return [row["match_date"] for row in db.query("""SELECT DISTINCT match_date FROM pro_series
+                                                         WHERE competition_id = ? AND state = 'finished' ORDER BY 1""",
+                                                      (self.competition,))]
 
     def roster(self, team_id, day="9999"):
         items = []
