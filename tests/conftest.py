@@ -308,7 +308,9 @@ def app(site):
 def _website():
     import app as app_module
     from blueprints import auth
+    from services import jobs
     auth.forget_failures()
+    jobs.switched_on_at = "9999"                 # no scheduler runs in the tests. For /healthz it has always just started
     app = app_module.create_app()
     app.config["TESTING"] = True
     app.config["WTF_CSRF_ENABLED"] = False       # the tests of the form protection switch it on again

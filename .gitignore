@@ -6,8 +6,12 @@
 *.db-wal
 *.db-shm
 *.db.partial
+*.db-journal
+*.db.restore
+*.db.broken-*
 draft_state*.json
 lol_fantasy_backup*.zip
+rifty-*.zip
 /backups/
 
 # Python

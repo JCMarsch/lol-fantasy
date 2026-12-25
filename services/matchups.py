@@ -60,7 +60,7 @@ def draw_or_tell(league_id):
     try:
         draw(league_id)
     except MatchupError as error:
-        _tell_once(league_id, "no_matchups", f"The matchups can't be drawn yet. {error}", f"/l/{league_id}/manage/weeks")
+        tell_once(league_id, "no_matchups", f"The matchups can't be drawn yet. {error}", f"/l/{league_id}/manage/weeks")
 
 
 def playoffs_are_set(league_id):
@@ -346,10 +346,10 @@ def _tell_commissioner(league_id):
         text = (f"A corrected result changed the playoffs after round {seat['round_no']} had begun: "
                 f"{names[seat['should_be']]} should be playing instead of {names[seat['now']]}. "
                 "The commissioner decides on the Fixtures page.")
-        _tell_once(league_id, "playoffs_in_doubt", text, f"/l/{league_id}/fixtures")
+        tell_once(league_id, "playoffs_in_doubt", text, f"/l/{league_id}/fixtures")
 
 
-def _tell_once(league_id, action, text, url):
+def tell_once(league_id, action, text, url):
     """A message to the commissioner, and a line in the history. Not again if the same line is there already."""
     if db.one("SELECT 1 FROM league_log WHERE league_id = ? AND action = ? AND message = ?", (league_id, action, text)):
         return

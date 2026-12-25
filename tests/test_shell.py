@@ -407,10 +407,10 @@ def test_a_crash_shows_a_page_that_needs_no_database(app, monkeypatch):
 
 
 def test_healthz(client, monkeypatch, tmp_path):
-    assert client.get("/healthz").json == {"ok": True, "database": "ok"}
+    assert client.get("/healthz").json == {"ok": True}               # why it is red is tested in test_jobs.py
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "missing" / "gone.db"))
     answer = client.get("/healthz")
-    assert answer.status_code == 503 and answer.json["ok"] is False
+    assert answer.status_code == 503 and answer.json == {"ok": False}
     with client.session_transaction() as cookie:                     # the admin looks at it in his own browser
         cookie["user_id"], cookie["session_version"] = STRANGER, 1
     assert client.get("/healthz").status_code == 503

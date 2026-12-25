@@ -20,6 +20,8 @@ from services import draft
 EVERY_SECONDS = 1
 LATE_MS = 15_000         # a clock that has been silent for this long is reported as broken
 
+JOBS_LOCK = ".jobs.db"   # see take_lock(): held while a job runs, and while a backup is put back
+
 _thread = None
 _stop = threading.Event()
 
@@ -54,13 +56,15 @@ def _run():
         lock.close()
 
 
-def take_lock():
-    """An open connection that holds the lock, or None if another process has it.
+def take_lock(ending=".clock.db"):
+    """An open connection that holds the lock, or None if another process has it. The jobs have a lock of their
+    own, in a file with another ending (JOBS_LOCK).
 
     The file is an empty SQLite database, because SQLite can lock a file on every system and
     Python has no lock of its own that does.
     """
-    lock = sqlite3.connect(os.environ["DATABASE_PATH"] + ".clock.db", timeout=0, isolation_level=None)
+    # check_same_thread=False: a page takes the lock and hands it to the thread that does the job.
+    lock = sqlite3.connect(os.environ["DATABASE_PATH"] + ending, timeout=0, isolation_level=None, check_same_thread=False)
     try:
         lock.execute("BEGIN EXCLUSIVE")
         return lock
