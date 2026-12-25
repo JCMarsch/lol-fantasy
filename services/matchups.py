@@ -32,11 +32,15 @@ def draw(league_id):
 
     The last weeks are the playoffs, one for each round. Call it when the draft is over, and again when the
     calendar or the number of playoff teams has changed: weeks that have begun stay as they are, and a week
-    whose pairs are still right keeps them, so links to them go on working. A running table has no matchups.
+    whose pairs are still right keeps them, so links to them go on working. Once the teams of the playoffs are
+    known nothing changes any more. A running table has no matchups.
     """
     with db.transaction():
         season_rules = rules.for_day(league_id, "9999-12-31")
         if season_rules["season"]["format"] == "points":
+            return
+        if any(match["home_team_id"] or match["away_team_id"] for match in _playoff_matches(league_id)):
+            _set_aside_weeks_after_the_final(league_id)
             return
         teams = [row["id"] for row in db.query("SELECT id FROM fantasy_teams WHERE league_id = ? ORDER BY id",
                                                (league_id,))]
@@ -46,6 +50,7 @@ def draw(league_id):
         _set_week_kinds(league_id, len(playoff_rounds(places)))
         _draw_regular_weeks(league_id, teams)
         _draw_playoffs(league_id, places)
+        _play_on(league_id)                              # the regular weeks may all be closed already
 
 
 def playoff_teams(season_rules, teams):
@@ -82,6 +87,14 @@ def _set_week_kinds(league_id, rounds):
                      (kind, league_id, week["week_no"]))
             db.query("DELETE FROM matchups WHERE league_id = ? AND week_no = ? AND kind <> ?",
                      (league_id, week["week_no"], kind))
+
+
+def _set_aside_weeks_after_the_final(league_id):
+    """The pro season goes on longer than ours. Nobody plays in those weeks, so they must not count as regular
+    weeks that are still open: the seeds would wait for them."""
+    last = _playoff_matches(league_id)[-1]["week_no"]
+    db.query("UPDATE fantasy_weeks SET kind = 'playoff' WHERE league_id = ? AND week_no > ? AND kind <> 'playoff'",
+             (league_id, last))
 
 
 def _draw_regular_weeks(league_id, teams):
@@ -144,8 +157,6 @@ def _has_begun(league_id, week):
 def _draw_playoffs(league_id, places):
     """Every match of every round, with the seeds and without teams. Nothing to do if they are there."""
     stored = _playoff_matches(league_id)
-    if any(match["home_team_id"] or match["away_team_id"] for match in stored):
-        return                                           # the playoffs have started
     weeks = [week["week_no"] for week in _weeks(league_id) if week["kind"] == "playoff"]
     matches = schedule.bracket(range(places)) if places >= 2 else []
     rounds = len(playoff_rounds(places))
@@ -379,8 +390,9 @@ def standings(league_id):
 
     Running table: by points, and the points of a running week count at once. Matchups: by share of
     matchups won (a draw is half a win), then by points per matchup, so a team that has had its bye is
-    not punished for playing one fewer. Points are then only those of closed regular weeks, because a
-    table after week 5 must not show points of week 6. `place` is the same for teams that are level.
+    not punished for playing one fewer. Points are then only those of closed matchups: a table after week 5
+    must not show points of week 6, and what a team scored in its bye week helps nobody.
+    `place` is the same for teams that are level.
     """
     return _table(league_id)
 
@@ -393,35 +405,28 @@ def standings_if(league_id, week_no, expected, winner=None):
 
 def _table(league_id, if_week=None, expected=None, if_winner=None):
     by_points = rules.for_day(league_id, "9999-12-31")["season"]["format"] == "points"
-    points = _points(league_id, by_points, if_week)
+    points = _points(league_id, if_week) if by_points else {}
     results = db.query("SELECT * FROM matchups WHERE league_id = ? AND kind = 'regular' AND is_final = 1", (league_id,))
-    if if_week and (by_points or _is_regular(league_id, if_week)):
+    if if_week and by_points:
         for team_id, more in expected.items():
             points[team_id] = points.get(team_id, 0) + more
+    elif if_week:
         results += _expected_results(league_id, if_week, expected, if_winner)
 
     table = {}
     for team in db.query("SELECT id, name FROM fantasy_teams WHERE league_id = ?", (league_id,)):
         table[team["id"]] = {"team_id": team["id"], "name": team["name"], "place": 0, "won": 0, "drawn": 0, "lost": 0,
                              "points": round(points.get(team["id"], 0), 2), "against": 0.0, "win_share": 0, "per_week": 0}
-    _add_results(table, results)
+    if not by_points:
+        _add_results(table, results)
     return _in_order(table.values(), by_points)
 
 
-def _points(league_id, by_points, without_week):
-    """{team_id: points}. by_points: every week counts. Otherwise only the closed regular ones."""
-    rows = db.query("""SELECT p.fantasy_team_id, SUM(p.points) AS total
-                       FROM week_points p
-                       JOIN fantasy_weeks w ON w.league_id = p.league_id AND w.week_no = p.week_no
-                       WHERE p.league_id = ? AND p.week_no IS NOT ?
-                         AND (? OR (w.kind = 'regular' AND w.finalised_at IS NOT NULL))
-                       GROUP BY p.fantasy_team_id""", (league_id, without_week, by_points))
+def _points(league_id, without_week):
+    """{team_id: points of the whole season}, for a running table."""
+    rows = db.query("""SELECT fantasy_team_id, SUM(points) AS total FROM week_points
+                       WHERE league_id = ? AND week_no IS NOT ? GROUP BY fantasy_team_id""", (league_id, without_week))
     return {row["fantasy_team_id"]: row["total"] for row in rows}
-
-
-def _is_regular(league_id, week_no):
-    week = db.one("SELECT kind FROM fantasy_weeks WHERE league_id = ? AND week_no = ?", (league_id, week_no))
-    return week["kind"] == "regular"
 
 
 def _expected_results(league_id, week_no, expected, if_winner):
@@ -454,10 +459,11 @@ def _add_results(table, results):
             table[team_id]["against"] = round(table[team_id]["against"] + other_points, 2)
 
     for team_id, team in table.items():
+        team["points"] = round(scored[team_id], 2)
         played = team["won"] + team["drawn"] + team["lost"]
         if played:
             team["win_share"] = round((team["won"] + team["drawn"] / 2) / played, 4)
-            team["per_week"] = round(scored[team_id] / played, 2)
+            team["per_week"] = round(scored[team_id] / played, 6)      # not 2: 300.01 against 300.00 is not level
 
 
 def _in_order(teams, by_points):

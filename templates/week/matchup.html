@@ -85,7 +85,7 @@
   <section class="panel"><h2>{{ "First up this week" if is_before else "Series left" }}</h2>
     <ul class="nexts">{% for one in coming if one.ours or one.theirs %}{% if loop.index <= 6 %}
       <li><time>{{ one.day }}{% if one.time %}<b>{{ one.time }}</b>{% endif %}</time><div>
-        <p class="mt">{% if one.match.team_a_id %}{{ pic(("team", one.match.team_a_id), "mini") }}{% endif %}{{ one.match.short_a or "?" }} v {{ one.match.short_b or "?" }}{% if one.match.team_b_id %}{{ pic(("team", one.match.team_b_id), "mini") }}{% endif %}{% if one.begun %} <small>started</small>{% endif %}</p>
+        <p class="mt">{% if one.match.team_a_id %}{{ pic(("team", one.match.team_a_id), "mini") }}{% endif %}{{ one.match.short_a or "?" }} v {{ one.match.short_b or "?" }}{% if one.match.team_b_id %}{{ pic(("team", one.match.team_b_id), "mini") }}{% endif %}{% if one.begun %} <small>{{ "not counted yet" if one.match.state == "finished" else "started" }}</small>{% endif %}</p>
         {% if one.ours %}<p class="in kit-{{ lk[0] }}"><b>{{ left.who }}</b> {{ one.ours|join(", ") }}</p>{% endif %}
         {% if one.theirs %}<p class="in kit-{{ rk[0] }}"><b>{{ right.who }}</b> {{ one.theirs|join(", ") }}</p>{% endif %}
       </div></li>{% endif %}{% else %}<li><div>Nobody from this matchup plays in them.</div></li>{% endfor %}</ul>

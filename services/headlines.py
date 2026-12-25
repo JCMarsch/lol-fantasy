@@ -104,8 +104,8 @@ def matchup_more(state, ours, theirs, week, say_time, others=(), gaps=False):
     """The sentence under it.
 
     week      {"first_start", "locks_at", "matches", "waiting", "next"}. waiting = how many series have no result
-              yet. next = the next match for this matchup: {"start", "ours", "theirs", "begun"} with the names of
-              the players in it, or None.
+              yet. next = the next match for this matchup: {"start", "ours", "theirs", "begun", "games"} with the
+              names of the players in it and how many of its games are counted, or None.
     say_time  turns a UTC time into the reader's own
     others    this week's points of all the teams that neither side played
     gaps      True if some statistics are missing
@@ -147,10 +147,11 @@ def _who_is_next(ours, theirs, week, say_time):
         owner, names = theirs, match["theirs"]
     of_whom = "" if owner["who"] == "You" else f" for {owner['who']}"
     play = "plays" if len(names) == 1 else "play"
-    if not match["start"]:
+    if match["begun"]:
+        started = f"started {say_time(match['start'])}" if match["start"] else "started"
+        text = f"{listing(names)} {started}{of_whom}. That match is not {'fully ' if match.get('games') else ''}counted yet."
+    elif not match["start"]:
         text = f"{listing(names)} still {play}{of_whom}. The time is not known yet."
-    elif match["begun"]:
-        text = f"{listing(names)} started {say_time(match['start'])}{of_whom}. That match is not counted yet."
     else:
         text = f"{listing(names)} {play} next{of_whom}, {say_time(match['start'])}."
     for one_side in (ours, theirs):
@@ -176,23 +177,33 @@ def _luck(ours, others):
 
 # ── A week without a matchup ─────────────────────────────────────────────────
 
-def week_alone(why, week_name):
-    """Two sentences for somebody who plays nobody this week.
-    why: "bye", "out", "early" (the teams of this round are not known), "watching" or "none" (never drawn)."""
+def week_alone(why, week_name, next_name=""):
+    """Two sentences for somebody who plays nobody this week. next_name = the week after it.
+    why: "bye", "out", "through" (they skip this round), "early" (the teams of this round are not known), "opponent"
+    (only your opponent is not known), "watching" or "none" (never drawn)."""
     return {
         "bye": (f"You have a bye in {in_a_sentence(week_name)}",
                 "There is an odd number of teams, so one sits out each week. A bye does not count in the table."),
-        "out": (f"You are not in the {in_a_sentence(week_name)}", "Your season's matchups are over. The others play on."),
-        "early": (f"Nobody knows yet who plays in the {in_a_sentence(week_name)}",
+        "through": (f"You go straight to {_the(next_name)}", "The best of the table skip this round. The others play it."),
+        "opponent": (f"Nobody knows yet who you play in {_the(week_name)}",
+                     "The place is filled in when the round before it is final."),
+        "out": (f"You are not in {_the(week_name)}", "Your season ended before this round."),
+        "early": (f"Nobody knows yet who plays in {_the(week_name)}",
                   "The teams are filled in when the round before it is final."),
         "watching": (week_name, "You have no team in this league, so here are all the matchups."),
         "none": (week_name, "There are no matchups this week."),
     }[why]
 
 
+def _the(week_name):
+    """"the final", but "week 9"."""
+    has_number = any(letter.isdigit() for letter in week_name)
+    return in_a_sentence(week_name) if has_number else f"the {in_a_sentence(week_name)}"
+
+
 def in_a_sentence(week_name):
     """The name of a week inside a sentence: "week 6", "semi-finals"."""
-    return week_name[0].lower() + week_name[1:]
+    return week_name[:1].lower() + week_name[1:]
 
 
 # ── A place in the table ─────────────────────────────────────────────────────

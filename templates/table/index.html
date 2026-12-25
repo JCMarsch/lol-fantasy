@@ -23,7 +23,7 @@
 <tr class="band kit-{{ kit(row.team_id)[0] }}{{ ' mine' if row.team_id == season.me }}{{ ' low' if cut and loop.index > cut }}">
   <td class="pos">{{ row.place }}{% if is_projected and row.moves %}<small class="mv">{{ icon("up" if row.moves > 0 else "dn", 14) }}<span class="sr">{{ "up" if row.moves > 0 else "down" }} </span>{{ row.moves|abs }}</small>{% endif %}</td>
   <td class="pics">{% if item %}{{ pic(item, "run") }}<span class="sr">{{ (looks().get(item) or {}).name }}</span>{% else %}{{ crest(kit(row.team_id), 40) }}{% endif %}</td>
-  <td class="l"><{{ "a" if url else "span" }} class="row-link"{% if url %} href="{{ url }}"{% endif %}><b class="name">{{ row.name }}</b><small>{{ row.who if row.who != row.name else "Nobody runs it" }}</small></{{ "a" if url else "span" }}></td>
+  <td class="l"><{{ "a" if url else "span" }} class="row-link"{% if url %} href="{{ url }}"{% endif %}><b class="name">{{ row.name }}</b><small>{{ "You" if row.team_id == season.me else row.manager or "Nobody runs it" }}</small></{{ "a" if url else "span" }}></td>
   {% if season.by_points %}<td class="r w">{{ row.behind|pts if row.behind else "–" }}</td>
   {% else %}<td class="w">{% if row.last_five %}{{ bands.results(row.last_five) }}{% endif %}</td><td class="r big">{{ row.won }}–{{ row.lost }}{% if draws %}–{{ row.drawn }}{% endif %}</td>
   {% if not is_projected %}<td class="r w">{{ "{:,.1f}".format(row.against) }}</td>{% endif %}{% endif %}

@@ -18,7 +18,7 @@
   {% if player.lines|selectattr("share", "defined")|selectattr("share", "lt", 1)|list %}<p>A series pays the same however many games it took, so each of these games counts for a part.</p>{% endif %}
   {% if player.is_partial %}<p>Some of the statistics have not arrived yet.</p>{% endif %}
   {% endif %}
-  {% if player.upcoming %}<p>Still to play: {% for match in player.upcoming %}v {{ match.against }}{% if match.starts_at %}, {{ match.starts_at|when }}{% endif %}{{ "; " if not loop.last }}{% endfor %}. Projected to add {{ player.to_come|pts }}.</p>
+  {% if player.upcoming %}<p>{{ "Not counted yet" if player.upcoming[0].state == "finished" else "Still to play" }}: {% for match in player.upcoming %}v {{ match.against }}{% if match.starts_at %}, {{ match.starts_at|when }}{% endif %}{{ "; " if not loop.last }}{% endfor %}. Projected to add {{ player.to_come|pts }}.</p>
   {% elif not player.lines %}<p>{{ "Not in a line-up at the moment." if player.benched else "No games for this team this week." }}</p>{% endif %}
 </div>
 {% endmacro %}

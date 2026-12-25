@@ -34,7 +34,7 @@
   {% if not season.by_points and me.won + me.lost + me.drawn %}<p class="note">{{ me.won }} won, {{ me.lost }} lost{% if me.drawn %}, {{ me.drawn }} drawn{% endif %}</p>{% endif %}
   <table class="kv"><tbody>{% for one in mine if one.who or one.say or one.score %}
     <tr><th scope="row"><a class="wk-a" href="{{ url_for('week.one_week', week_no=one.week.week_no) }}">{{ one.week.name }}</a>{% if one.who %} v {{ one.who }}{% endif %}</th>
-      <td>{% if one.result %}<span class="res-l{{ ' won' if one.result == 'Won' }}">{{ one.result }}</span> {% endif %}{{ one.score }}{% if one.say %}<span class="mute">{{ one.say }}</span>{% endif %}</td></tr>{% endfor %}</tbody></table>
+      <td>{% if one.result %}<span class="res-l{{ ' won' if one.result == 'Won' }}">{{ one.result }}</span> {% endif %}<span class="res-s">{{ one.score }}</span>{% if one.say %}<span class="mute">{{ one.say }}</span>{% endif %}</td></tr>{% endfor %}</tbody></table>
 </section></aside>
 {% endif %}
 </div>

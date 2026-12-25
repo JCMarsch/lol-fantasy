@@ -20,7 +20,7 @@ def index():
         return render_template("week/before.html", draft_at=screens.draft_time(g.league["id"]))
     season = my_season()
     week = week_facts.current_week(season)
-    if week and g.league["status"] != "complete":
+    if week and g.league["status"] != "complete" and not g.league["champion_team_id"]:
         return _show(season, week)
     return _season_over(season)
 
@@ -81,23 +81,24 @@ def _more(season, week, left, right):
     waiting = len(week["matches"]) - len(week["counted"])
     coming = _coming(week, left, right)
     next_match = next((match for match in coming if match["ours"] or match["theirs"]), None)
-    others = [numbers["points"] for (week_no, team_id), numbers in season["points"].items()
-              if week_no == week["week_no"] and team_id not in (left["team_id"], right["team_id"])]
+    # A team without any score is not in season["points"], and it was beaten all the same.
+    others = [season["points"].get((week["week_no"], row["team_id"]), {"points": 0.0})["points"] for row in season["table"]
+              if row["team_id"] not in (left["team_id"], right["team_id"])]
     return headlines.matchup_more(
         week["state"], left, right, {**week, "waiting": waiting, "next": next_match}, soon,
         others=others, gaps=left["is_partial"] or right["is_partial"])
 
 
 def _coming(week, left, right):
-    """The matches still to be played, with the names of both sides' players in them."""
+    """The matches that are not counted yet, with the names of both sides' players in them."""
     found = []
     for match in week["matches"]:
-        if match["state"] not in ("scheduled", "live"):
+        if week_facts.is_counted(match):
             continue
         start = match["starts_at"]
         found.append({"match": match, "start": start, "day": day_and_time(match)[0], "time": day_and_time(match)[1],
-                      "begun": match["state"] == "live" or bool(start and start <= now()),
-                      "ours": _names_in(match, left), "theirs": _names_in(match, right)})
+                      "begun": match["state"] != "scheduled" or bool(start and start <= now()),
+                      "games": match["games"], "ours": _names_in(match, left), "theirs": _names_in(match, right)})
     return found
 
 
@@ -139,6 +140,8 @@ def _half(state, slot, one_side):
     elif upcoming and state == "in play":
         half["say"] = f"{slot['projected']:.1f} proj"
         half["next"] = ", ".join(f"{soon(match['starts_at'])[:3]} v {match['against']}".strip() for match in upcoming)
+    elif upcoming:                                       # the week is over, and his statistics are on their way
+        half["say"] = "Waiting"                          # short, or it does not fit beside the role on a phone
     elif games:
         half["say"] = "1 game" if games == 1 else f"{games} games"
     else:
@@ -194,7 +197,8 @@ def _show_alone(season, week):
         title, say = _running_words(season, week, ranking)
     else:
         ranking = []
-        title, say = headlines.week_alone(_why_alone(season, week), week["name"])
+        following = week_facts.next_week(season, week)
+        title, say = headlines.week_alone(_why_alone(season, week), week["name"], following["name"] if following else "")
     this_week = [one for one in season["matchups"] if one["week_no"] == week["week_no"]]
     return render_template(
         "week/alone.html", season=season, week=week, key=key, title=title, say=say, ranking=ranking, mine=mine, champion=face(season["me"]),
@@ -206,10 +210,16 @@ def _show_alone(season, week):
 def _why_alone(season, week):
     this_week = [one for one in season["matchups"] if one["week_no"] == week["week_no"]]
     if week["kind"] == "playoff":
+        playoffs = [one for one in season["matchups"] if one["kind"] == "playoff"]
+        if playoffs and not this_week:
+            return "none"                                # a week after the final
+        if week_facts.matchup_of(season, week["week_no"], season["me"]):
+            return "opponent"                            # you are in it, and your opponent is not known yet
         if not any(one["home_team_id"] and one["away_team_id"] for one in this_week):
             return "early"
-        if season["me"] and week_facts.matchup_of(season, week["week_no"], season["me"]):
-            return "early"                               # you are in it, and your opponent is not known yet
+        if any(week_facts.matchup_of(season, one["week_no"], season["me"]) for one in playoffs
+               if one["week_no"] > week["week_no"]):
+            return "through"                             # one of the best, who skip the first round
         return "out" if season["me"] else "watching"
     if not this_week:
         return "none"

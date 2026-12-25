@@ -174,7 +174,8 @@ def _week_card(season, week):
                              if one["home_team_id"] and one["away_team_id"] else None,
                              "mine": season["me"] is not None and season["me"] in (one["home_team_id"], one["away_team_id"])})
     if not drawn:
-        card["say"] = "No matchups yet."
+        after_the_final = week["kind"] == "playoff" and _playoff_matches(season)
+        card["say"] = "The season ends before this week." if after_the_final else "No matchups yet."
     elif week["kind"] == "regular":
         playing = {team_id for one in drawn for team_id in (one["home_team_id"], one["away_team_id"])}
         free = [row["who"] for row in season["table"] if row["team_id"] not in playing]

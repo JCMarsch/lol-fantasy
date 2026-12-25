@@ -190,6 +190,8 @@ a.todo-l:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .asks { display: grid; gap: 10px; margin: 12px 8px 0; padding: 16px; border-radius: var(--r-panel); background: var(--due-bg); }
 .asks p { max-width: 70ch; }
 .res-l { font-weight: 700; }
+.res-s { white-space: nowrap; }                          /* 561.2–520.9 is never cut in two */
+.cutline td { position: relative; z-index: 4; }          /* above the hair of the team under the line */
 .res-l.won { color: var(--win); }
 .wk-chips { padding: 12px 16px 4px; }
 .hint { padding: 12px 16px 16px; color: var(--text-2); font-size: var(--t2); }

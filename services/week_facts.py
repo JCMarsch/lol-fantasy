@@ -36,24 +36,29 @@ def season(league_id, now, me=None):
     name_people(found["table"], found["managers"], me)
     found["me"] = me
     found["places"] = matchups.playoff_teams(season_rules, len(found["table"])) if season_rules else 0
-    found["weeks"] = _weeks(league_id, now, matchups.playoff_rounds(found["places"]))
+    last_playoff = max((one["week_no"] for one in found["matchups"] if one["kind"] == "playoff"), default=None)
+    found["weeks"] = _weeks(league_id, now, matchups.playoff_rounds(found["places"]), last_playoff)
     found["regular_weeks"] = [week for week in found["weeks"] if week["kind"] == "regular"]
     return found
 
 
 def name_people(table, managers, me):
-    """Every row of a table gets "who": the manager's name, or the team's if nobody runs it."""
+    """Every row of a table gets "who": the manager's name. The team's name if nobody runs it, if two managers have
+    the same name, or if somebody calls themselves You: "Sam leads" has to say which Sam."""
+    names = [name.casefold() for name in managers.values()]
     for row in table:
-        row["manager"] = managers.get(row["team_id"], "")
-        row["who"] = "You" if row["team_id"] == me else row["manager"] or row["name"]
+        row["manager"] = manager = managers.get(row["team_id"], "")
+        is_clear = manager and manager.casefold() != "you" and names.count(manager.casefold()) == 1
+        row["who"] = "You" if row["team_id"] == me else manager if is_clear else row["name"]
 
 
 def _rules(league_id):
     return rules.for_day(league_id, "9999-12-31") if screens.has_rules(league_id) else None
 
 
-def _weeks(league_id, now, rounds):
-    """Every week with its name, its state and its pro matches."""
+def _weeks(league_id, now, rounds, last_playoff):
+    """Every week with its name, its state and its pro matches. last_playoff = the number of the week of the final,
+    or None if the playoffs are not drawn. Weeks after it have no part in them."""
     calendar = [dict(row) for row in screens.calendar(league_id)]
     if not calendar:
         return []
@@ -64,7 +69,8 @@ def _weeks(league_id, now, rounds):
             if week["starts_on"] <= match["match_date"] <= week["ends_on"]:
                 by_week[week["week_no"]].append(dict(match))
 
-    playoff_weeks = [week["week_no"] for week in calendar if week["kind"] == "playoff"]
+    playoff_weeks = [week["week_no"] for week in calendar
+                     if week["kind"] == "playoff" and week["week_no"] <= (last_playoff or week["week_no"])]
     for week in calendar:
         week["matches"] = by_week[week["week_no"]]
         week["counted"] = [match for match in week["matches"] if is_counted(match)]
@@ -168,14 +174,15 @@ def _expected(league_id, week, spots):
 
 
 def _matches_of(spot, week, pro_teams):
-    """The matches he still has to play for this fantasy team this week, each with "against": "T1". Somebody
+    """The matches of this week that have not been counted for this fantasy team yet, each with "against": "T1".
+    A match that is over is one of them until its statistics are in, because its points are still to come. Somebody
     who is not in his pro team's line-up has none, as in services/projections.py."""
     found = []
     for match in week["matches"]:
         pro_team = spot["pro_team_id"] or pro_teams.get((match["competition_id"], spot["player_id"]))
         in_match = pro_team is not None and pro_team in (match["team_a_id"], match["team_b_id"])
         his_day = spot["from_date"] <= match["match_date"] <= (spot["to_date"] or "9999")
-        if in_match and his_day and match["state"] in ("scheduled", "live"):
+        if in_match and his_day and not is_counted(match):
             against = match["short_b"] if pro_team == match["team_a_id"] else match["short_a"]
             found.append({**match, "against": against or "?"})
     return found

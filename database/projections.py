@@ -55,13 +55,17 @@ def last_team_games(league_id, before, how_many):
 
 
 def matches_to_come(league_id, first_day, last_day):
-    """Matches of the league's competitions that are not over yet, with the number of games already in."""
+    """Matches of the league's competitions that are not counted yet, with the number of games already in. A match
+    that is over is one of them until all its statistics are here: its points are still to come."""
     return db.query("""
         SELECT s.id, s.competition_id, s.team_a_id, s.team_b_id, s.best_of,
                (SELECT COUNT(*) FROM pro_games g WHERE g.series_id = s.id) AS played
         FROM league_competitions lc
         JOIN pro_series s ON s.competition_id = lc.competition_id
-        WHERE lc.league_id = ? AND s.match_date BETWEEN ? AND ? AND s.state IN ('scheduled', 'live')
+        WHERE lc.league_id = ? AND s.match_date BETWEEN ? AND ? AND s.state <> 'cancelled'
+          -- 99: as long as it is not finished, more games may come
+          AND (SELECT COUNT(*) FROM pro_games g WHERE g.series_id = s.id)
+              < CASE s.state WHEN 'finished' THEN s.wins_a + s.wins_b ELSE 99 END
         ORDER BY s.match_date, s.starts_at, s.id""", (league_id, first_day, last_day))
 
 
