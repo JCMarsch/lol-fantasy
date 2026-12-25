@@ -16,7 +16,7 @@ from flask import abort, g, jsonify, redirect, render_template, request, url_for
 
 from blueprints._league import commissioner_required, league_blueprint, manager_required
 from database import connection as db
-from services import draft, draft_mock, draft_text, rules
+from services import draft, draft_mock, draft_text, leagues, rules
 from services.draft_board import DraftError, get_draft
 
 LONGEST_LIST = 500
@@ -126,6 +126,8 @@ def _json_answer(view):
         except rules.RuleError as error:                 # for example more playoff places than teams
             answer = {"ok": False, "error": "rules", "message": ". ".join(error.problems.values())}
             code = 409
+        except leagues.LeagueError as error:             # for example no weeks to play yet
+            answer, code = {"ok": False, "error": "setup", "message": str(error)}, 409
         response = jsonify(answer)
         response.headers["Cache-Control"] = "no-store"   # private to one person and old after a second
         return response, code
@@ -234,7 +236,14 @@ def end_mock(_draft_id):
 # ── The commissioner's panel. Every action is written in the feed ────────────
 
 def start(draft_id):
-    draft.kick_off(_league_id(), draft_id, draft.projected_points(_league_id()), g.user["id"])
+    """The real draft first makes sure that the season is ready: weeks that have begun meanwhile are left out,
+    and a league that still misses something is told what."""
+    league_id = _league_id()
+    with db.transaction():
+        found = get_draft(league_id, draft_id)
+        if found["kind"] == "real" and found["status"] == "lobby":
+            leagues.start_season(league_id, g.user["id"])
+        draft.kick_off(league_id, draft_id, draft.projected_points(league_id), g.user["id"])
     return _done(draft_id)
 
 
