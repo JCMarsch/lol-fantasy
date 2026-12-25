@@ -482,6 +482,36 @@ def test_the_whole_turn_with_the_keyboard_alone(website, enter):
     tom.wait_for("document.getElementById('shout').textContent.startsWith('You drafted ')")
 
 
+def test_the_keyboard_is_not_lost_if_the_window_reports_early_that_it_has_closed(website, enter):
+    """The browser says "closed" and takes the keyboard out of the closed window, in either order. Mostly it takes the
+    keyboard away first. The other order came about once in fifty times, so here the page is told of it every time."""
+    site, tom = begin(website, enter, users=[1], pick_seconds=60)
+    tom.run("""(() => { const sheet = document.getElementById('sheet');
+                        document.querySelector('#suggestion [data-k="change"]').focus();
+                        document.activeElement.click();
+                        const pressed = sheet.querySelector('[data-do="select"]');
+                        sheet.addEventListener('close', () => Object.defineProperty(document, 'activeElement',
+                            { configurable: true, get: () => pressed }), { capture: true, once: true });
+                        sheet.addEventListener('close', () => { delete document.activeElement; }, { once: true });
+                        pressed.focus();
+                        pressed.click(); })()""")
+    tom.wait_to_see("Your choice Saved", where="#suggestion")
+    tom.wait_for("document.activeElement.dataset.k === 'change'")
+
+
+def test_a_window_opened_again_at_once_still_tells_the_truth(website, enter):
+    """The first window's "closed" comes when the second one is open already. That one must go on being drawn."""
+    site, tom = begin(website, enter, users=[1], pick_seconds=60)
+    tom.run("""(() => { const change = document.querySelector('#suggestion [data-k="change"]');
+                        change.click();
+                        Draft.closeSheet();
+                        change.click(); })()""")
+    time.sleep(0.3)                                      # the late "closed" is here by now
+    tom.run("document.getElementById('sheet-title').textContent = 'old'; Draft.redrawSheet()")
+    assert tom.run("document.getElementById('sheet').open")
+    assert tom.run("document.getElementById('sheet-title').textContent") != "old"
+
+
 def test_a_screen_reader_hears_my_turn_and_two_warnings(website, enter):
     site, tom, ann = begin(website, enter, pick_seconds=60)
     ann.run("""(() => { window.heard = [];

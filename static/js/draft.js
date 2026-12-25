@@ -100,7 +100,7 @@
 
   // ---------- Drawing everything ----------
   function draw() {
-    const on_a_button = document.activeElement !== document.body;
+    const on_a_button = !Draft.keyboardIsLost();
     const lobby = Draft.state.status === "lobby", over = facts.isOver();
     document.body.classList.toggle("done", over);
     $("room").classList.toggle("lobby", lobby);

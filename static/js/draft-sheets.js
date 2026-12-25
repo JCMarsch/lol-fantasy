@@ -108,11 +108,18 @@
     back();
   }
 
+  // Is the keyboard on nothing? Also true for a button in a window that has just closed: the browser takes the keyboard
+  // away from there only a moment later.
+  function keyboardIsLost() {
+    const focused = document.activeElement;
+    return !focused || focused === document.body || !focused.getClientRects().length;
+  }
+
   // The button you have just pressed may be gone or switched off now, and then the keyboard would start again at the top
   // of the page. names: where it may go instead, best first. If none of them is there it goes to Change. Never to
   // Lock in by itself: a second Enter would draft somebody.
   function keepTheKeyboard(names) {
-    if (document.activeElement !== document.body) return;
+    if (!keyboardIsLost()) return;
     const buttons = names.concat("change").map(function (name) {
       return Array.from(document.querySelectorAll('[data-k="' + name + '"]')).find(function (button) {
         return button.offsetParent && !button.disabled;
@@ -159,6 +166,7 @@
     if (content.after) content.after();
   }
   sheet.addEventListener("close", function () {
+    if (sheet.open) return;                              // the browser says it late, and it has been opened again since
     draw_sheet = null;
     keepTheKeyboard([opened_by]);
   });
@@ -228,7 +236,8 @@
 
   Object.assign(Draft, {
     $: $, view: view, narrow: narrow, name: name, shortName: shortName, icon: icon, crest: crest, mini: mini, put: put,
-      putRows: putRows, keepTheKeyboard: keepTheKeyboard, openSheet: openSheet, closeSheet: closeSheet,
+      putRows: putRows, keyboardIsLost: keyboardIsLost, keepTheKeyboard: keepTheKeyboard,
+      openSheet: openSheet, closeSheet: closeSheet,
     redrawSheet: redrawSheet, say: say, shout: shout, soundIsOn: soundIsOn, setSound: setSound,
       yourTurnSignal: yourTurnSignal
   });
