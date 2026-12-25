@@ -197,6 +197,21 @@ def test_38_autopick_has_a_visible_countdown_and_coming_in_stops_it(kick_off):
     assert state()["deadline_ms"] == START + 81 * SECOND                 # not twice in one turn
 
 
+@pytest.mark.parametrize("seconds_ago, is_countdown, length", [(60, 1, 15), (10, 0, 90)])
+def test_38_the_first_pick_of_the_draft_when_that_manager_cannot_come(tmp_path, monkeypatch,
+                                                                     seconds_ago, is_countdown, length):
+    """Away: the short countdown from the very first pick. Still in the lobby a moment ago: the full clock."""
+    monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "draft.db"))
+    h.build(tmp_path / "draft.db", teams=2, pick_seconds=90)
+    draft.open_lobby(1)
+    draft.set_order(1, 1, [1, 2], now=START - 120 * SECOND)
+    draft.autopick(1, 1, 1, True, now=START - 120 * SECOND)
+    draft.i_am_here(1, 1, 1, now=START - seconds_ago * SECOND)
+    draft.kick_off(1, 1, h.points(), now=START)
+    now = draft_board.get_draft(1, 1)
+    assert (now["is_countdown"], now["deadline_ms"] - START) == (is_countdown, length * SECOND)
+
+
 def test_38_the_countdown_is_never_longer_than_the_normal_clock(kick_off):
     kick_off(teams=2, pick_seconds=12, autopick_countdown=60)
     draft.autopick(1, 1, 2, True, now=START)
