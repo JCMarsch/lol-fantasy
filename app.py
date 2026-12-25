@@ -1,91 +1,176 @@
-"""Flask app factory for the LoL fantasy league.
+"""The website. create_app() puts it together: checks, protection, pages, error pages.
 
-All routes live in blueprints/*.py. This file is intentionally thin: it wires
-the app together, registers blueprints, runs schema migrations via db.init_db,
-applies saved scoring weights, starts the scheduler, and exposes the
-context_processor that templates rely on.
+    python app.py            on your own computer, http://localhost:5000
+    gunicorn app:app         on the server (see Procfile)
+
+It never changes the tables of an existing database. Pages are in blueprints/, one file per subject.
 """
 
-from dotenv import load_dotenv
-load_dotenv()
-
+import importlib
+import logging
 import os
+import sqlite3
+import sys
+from datetime import timedelta
+from pathlib import Path
 
-from flask import Flask
+from dotenv import load_dotenv
+from flask import Flask, jsonify, render_template, request
+from flask_wtf.csrf import CSRFError, CSRFProtect
+from werkzeug.middleware.proxy_fix import ProxyFix
 
-import database as db
-from services import draft as draft_manager
-from services import legacy_scoring as scoring_module
-from auth import get_current_user
-from scheduler import start_scheduler
+import helpers
+from blueprints import _league
+from database import connection as db
 
-from blueprints.account import account_bp
-from blueprints.admin import admin_bp
-from blueprints.auth import auth_bp
-from blueprints.draft import draft_bp
-from blueprints.lck import lck_bp
-from blueprints.trades import trades_bp
-from blueprints.views import views_bp
-from blueprints.waivers import waivers_bp
+HERE = Path(__file__).resolve().parent
 
-
-app = Flask(__name__)
-app.secret_key = os.environ.get("SECRET_KEY", "change-me-before-sharing")
-
-for bp in (auth_bp, account_bp, admin_bp, draft_bp, lck_bp,
-           trades_bp, views_bp, waivers_bp):
-    app.register_blueprint(bp)
-
-db.init_db()
-scoring_module.apply_weights(db.get_league_settings())
-start_scheduler(app)
+# Every file in blueprints/ that holds pages. Each has a blueprint called `bp`. Those that are not
+# written yet are left out until the file is there.
+BLUEPRINTS = ["auth", "leagues", "manage", "week", "team", "players", "table", "matches", "moves", "draft",
+              "trades", "inbox", "site", "redirects"]
 
 
-# ── Data Dragon champion icon version ────────────────────────────────────────
-_DDRAGON_FALLBACK = "26.6.1"
-_DDRAGON_VERSION: str | None = None
+def create_app():
+    load_dotenv()                                        # a variable that is already set wins over .env
+    logging.basicConfig(level=logging.INFO)
+    secret_key = check_secret_key(os.environ.get("SECRET_KEY", ""))
+    db.check_at_start()
+
+    app = Flask(__name__)
+    app.config.update(
+        SECRET_KEY=secret_key,
+        SESSION_COOKIE_SECURE=True,                      # sent over https only
+        SESSION_COOKIE_HTTPONLY=True,                    # scripts cannot read it
+        SESSION_COOKIE_SAMESITE="Lax",                   # not sent along with forms on other sites
+        PERMANENT_SESSION_LIFETIME=timedelta(days=60),
+        WTF_CSRF_TIME_LIMIT=None,                        # a page left open all evening must still work
+        MAX_CONTENT_LENGTH=20 * 1024 * 1024,             # room for a CSV upload
+    )
+    # The host's own proxy stands in front of us and passes on the visitor's address and "https".
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
+
+    CSRFProtect(app)                                     # every form needs the hidden csrf_token
+    app.before_request(_league.load_user)
+    app.url_defaults(_league.add_league_id)
+    app.after_request(add_security_headers)
+    add_template_helpers(app)
+    add_error_pages(app)
+    register_blueprints(app)
+    app.add_url_rule("/healthz", "healthz", _league.open_to_all(healthz))
+    # The scheduler (package J) and the draft clock (package D1) are started here, once they exist.
+    return app
 
 
-def _get_ddragon_version() -> str:
-    """Return the current Data Dragon patch version, cached per process.
+# ── Checks at the start ──────────────────────────────────────────────────────
 
-    Fetched lazily on first call so a fresh gunicorn worker isn't blocked on
-    network during import; falls back to a known recent version on failure.
-    """
-    global _DDRAGON_VERSION
-    if _DDRAGON_VERSION is not None:
-        return _DDRAGON_VERSION
+def check_secret_key(key):
+    """The key signs the login cookies. Whoever can guess it can sign in as anybody, so without a good
+    one the site does not start."""
+    if len(key) < 32 or len(set(key)) < 10 or "change-me" in key.lower():
+        raise SystemExit("SECRET_KEY is missing or too easy to guess. Make one with "
+                         'python -c "import secrets; print(secrets.token_hex(32))" '
+                         "and set it as a variable on the server, or in .env on your own computer.")
+    return key
+
+
+def register_blueprints(app):
+    for name in BLUEPRINTS:
+        if (HERE / "blueprints" / f"{name}.py").exists():
+            app.register_blueprint(importlib.import_module(f"blueprints.{name}").bp)
+        else:
+            app.logger.info("blueprints/%s.py is not written yet.", name)
+
+
+# ── Protection ───────────────────────────────────────────────────────────────
+
+# The browser may only load files from this site, and runs no script and no style that is written inside
+# a page. So even if somebody got HTML into a team name, it could do nothing.
+CONTENT_POLICY = "; ".join([
+    "default-src 'self'",
+    "img-src 'self' data:",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+])
+
+
+def add_security_headers(response):
+    response.headers.setdefault("Content-Security-Policy", CONTENT_POLICY)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "same-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    if request.is_secure:
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
+    if request.endpoint not in ("static", "auth.art_file"):
+        # The browser keeps no copy of a page, so after signing out the Back button shows nothing.
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+# ── Templates and error pages ────────────────────────────────────────────────
+
+def add_template_helpers(app):
+    for function in helpers.TEMPLATE_HELPERS:
+        app.jinja_env.globals[function.__name__] = function
+    for function in helpers.TEMPLATE_FILTERS:
+        app.jinja_env.filters[function.__name__] = function
+
+
+ERRORS = {
+    400: ("That didn't work", "Something in the request was missing or wrong. Go back and try again."),
+    401: ("Please sign in", "You need an account for this page."),
+    403: ("Not yours to change", "Only the right manager or your league's admin can do this."),
+    404: ("Nothing here", "This page doesn't exist, or it belongs to a league you're not in."),
+    405: ("That didn't work", "This address only takes a form. Go back and use the button."),
+    409: ("This season is over", "A finished league can be read, but nothing in it can change."),
+    413: ("That file is too big", "The largest file you can upload is 20 MB."),
+    429: ("Slow down", "Too many tries in a short time. Wait a minute."),
+    500: ("Our mistake", "Something broke on our side. Try again in a minute. If it stays broken, tell your league's admin."),
+}
+
+
+def add_error_pages(app):
+    for code in ERRORS:
+        app.register_error_handler(code, lambda error, code=code: error_answer(code))
+    app.register_error_handler(CSRFError, lambda error: error_answer(
+        400, "This page is out of date", "You signed in or out since you opened it. Go back, reload it and try again."))
+
+
+def error_answer(code, title=None, text=None):
+    """The same words for people and for our own scripts. The page asks the database nothing, so it also
+    works when the database is the problem."""
+    title, text = title or ERRORS[code][0], text or ERRORS[code][1]
+    if _league.wants_json():
+        return jsonify(error=text), code
+    return render_template("_shared/error.html", code=code, title=title, text=text), code
+
+
+# ── Is it up? ────────────────────────────────────────────────────────────────
+
+def healthz():
+    """For the host's own check. Package J adds the state of the jobs. No private data here: anybody can open it."""
     try:
-        import requests
-        r = requests.get(
-            "https://ddragon.leagueoflegends.com/api/versions.json", timeout=5
-        )
-        if r.ok:
-            _DDRAGON_VERSION = r.json()[0]
-            return _DDRAGON_VERSION
-    except Exception:
-        pass
-    _DDRAGON_VERSION = _DDRAGON_FALLBACK
-    return _DDRAGON_VERSION
+        db.one("SELECT COUNT(*) FROM site_settings")
+    except sqlite3.Error:
+        return jsonify(ok=False, database="cannot be read"), 503
+    return jsonify(ok=True, database="ok")
 
 
-@app.context_processor
-def inject_globals():
-    """Context processor: values every template expects in its locals."""
-    user  = get_current_user()
-    count = 0
-    if user and user["fantasy_team_id"]:
-        count = db.get_unread_count(user["fantasy_team_id"])
-    state = draft_manager.load_state()
-    draft_complete = bool(state and state.get("complete"))
-    return {
-        "unread_notifications": count,
-        "draft_complete": draft_complete,
-        "team_logos": db.get_all_team_logos(),
-        "ddragon_version": _get_ddragon_version(),
-        "league_settings": db.get_league_settings(),
-    }
+def start():
+    """If a check fails, gunicorn would start the site again and again, several times a second. Exit
+    number 3 is its sign for "this cannot work, stop"."""
+    try:
+        return create_app()
+    except SystemExit as problem:
+        print(problem, file=sys.stderr)
+        sys.exit(3)
 
+
+app = start()                                            # what gunicorn looks for: app:app
 
 if __name__ == "__main__":
+    app.config["SESSION_COOKIE_SECURE"] = False          # your own computer has no https
     app.run(debug=True)

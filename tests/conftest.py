@@ -26,10 +26,15 @@ os.environ["DATABASE_PATH"] = os.path.join(_SCRATCH_DIR, "unused.db")
 os.environ["DATA_DIR"] = _SCRATCH_DIR
 os.environ["SECRET_KEY"] = "test-secret-key-that-is-only-used-by-the-tests"
 os.environ["DISABLE_SCHEDULER"] = "1"
-for _name in ("GMAIL_USER", "GMAIL_PASSWORD", "PROD_URL", "RESTORE_SECRET"):
+for _name in ("GMAIL_USER", "GMAIL_PASSWORD", "CREATE_EMPTY_DATABASE", "ART_FOLDER"):
     os.environ[_name] = ""
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+
+# app.py builds the website as soon as it is imported, and that needs a database.
+from database import connection  # noqa: E402
+
+connection.create(os.environ["DATABASE_PATH"])
 
 
 @pytest.fixture(autouse=True)
@@ -64,7 +69,7 @@ def set_clock(monkeypatch):
 
 @pytest.fixture
 def in_memory_db(monkeypatch, tmp_path):
-    """A fresh, empty database for one test. Returns the `database` package.
+    """A fresh, empty OLD database for one test. Returns the `database` package.
 
     It is a file in tmp_path rather than a real :memory: database, because every
     db function opens its own connection and :memory: is per connection.
@@ -82,52 +87,12 @@ def in_memory_db(monkeypatch, tmp_path):
 
 
 @pytest.fixture
-def app_client(in_memory_db):
-    """Flask test client on the same scratch database as `in_memory_db`.
+def old_seeded_db(in_memory_db):
+    """The old database with a small league: 2 fantasy teams, 3 users, rosters, one finished matchup.
 
-    Returns (client, app_module). The scheduler stays off (DISABLE_SCHEDULER).
+    Only for the tests of old service modules that are not replaced yet.
     """
-    import app as app_module
-    app_module.app.config["TESTING"] = True
-    return app_module.app.test_client(), app_module
-
-
-_ROLES = {
-    "admin":   (1, None, True,  "admin"),
-    "owner_a": (2, 1,    False, "owner_a"),
-    "owner_b": (3, 2,    False, "owner_b"),
-}
-
-
-def login_as(client, role="admin"):
-    """Set a session cookie on the test client for the given role.
-
-    Matches the users seeded by `seeded_client`: "admin" (user 1, no team),
-    "owner_a" (user 2, team 1), "owner_b" (user 3, team 2).
-    """
-    user_id, team_id, is_admin, username = _ROLES[role]
-    with client.session_transaction() as sess:
-        sess["user_id"] = user_id
-        sess["username"] = username
-        sess["is_admin"] = is_admin
-        sess["fantasy_team_id"] = team_id
-        sess["pred_weight_l3"] = 0.5
-        sess["pred_weight_avg"] = 0.3
-        sess["pred_weight_vs_opp"] = 0.2
-
-
-@pytest.fixture
-def seeded_client(app_client):
-    """Seed a minimal viable league: 2 fantasy teams, 3 users, rostered players,
-    a generated schedule, one completed matchup with game results and fantasy
-    scores, and a pro team logo/standing row. Yields (client, app_module).
-
-    Intentionally small — every route either tolerates empty-ish state or relies
-    on this baseline. Tests that need more (trades, waivers, notifications)
-    extend it with extra inserts inline.
-    """
-    client, app_mod = app_client
-    db = app_mod.db
+    db = in_memory_db
 
     conn = db.get_db()
     c = conn.cursor()
@@ -252,7 +217,7 @@ def seeded_client(app_client):
 
     conn.commit()
     conn.close()
-    return client, app_mod
+    return db
 
 
 # ── The new database (see tests/helpers.py) ──────────────────────────────────
@@ -292,3 +257,27 @@ def site(_site_files, tmp_path, monkeypatch):
     from tests import helpers
     helpers.copy_database(_site_files / "new.db", tmp_path / "site.db")
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "site.db"))
+
+
+# ── The website (see tests/website.py) ───────────────────────────────────────
+
+@pytest.fixture
+def app(site):
+    """The website on the test site: league 1 (finished), 2 and 3 (running), and the empty league 4."""
+    import app as app_module
+    from blueprints import auth
+    from tests import website
+    website.fill(2)
+    website.fill(3)
+    website.make_empty_league(4)
+    auth.forget_failures()
+    app = app_module.create_app()
+    app.config["TESTING"] = True
+    app.config["WTF_CSRF_ENABLED"] = False       # the tests of the form protection switch it on again
+    return app
+
+
+@pytest.fixture
+def client(app):
+    """A browser on the website. Nobody is signed in yet: website.sign_in(client, user_id)."""
+    return app.test_client()

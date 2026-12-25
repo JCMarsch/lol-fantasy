@@ -1,143 +1,94 @@
-"""Database access: users domain.
+"""People: accounts, and who belongs to which league."""
 
-Extracted from database/__init__.py. Re-exported by database/__init__.py
-so callers still write `import database as db; db.fn(...)`.
-"""
+import sqlite3
 
-from ._connection import get_db
-from ._common import _SLOT_ORDER_CASE
+from database import connection as db
 
 
-def create_user(username, password_hash, is_admin=False, fantasy_team_id=None):
-    conn = get_db()
+# ── Accounts ─────────────────────────────────────────────────────────────────
+
+def get(user_id):
+    return db.one("SELECT * FROM users WHERE id = ?", (user_id,))
+
+
+def by_name(username):
+    """Capitals do not matter: the column is NOCASE."""
+    return db.one("SELECT * FROM users WHERE username = ?", (username,))
+
+
+def create(username, password_hash, display_name, now, is_site_admin=False):
+    """Returns the id of the new account, or None if somebody already has that name."""
     try:
-        conn.execute(
-            """
-            INSERT INTO users (username, password_hash, is_admin, fantasy_team_id)
-            VALUES (?, ?, ?, ?)
-            """,
-            (username, password_hash, int(is_admin), fantasy_team_id),
-        )
-        conn.commit()
-    finally:
-        conn.close()
+        with db.transaction():
+            db.query("""INSERT INTO users (username, password_hash, display_name, is_site_admin, created_at)
+                        VALUES (?, ?, ?, ?, ?)""",
+                     (username, password_hash, display_name, int(is_site_admin), now))
+            return db.one("SELECT last_insert_rowid() AS id")["id"]
+    except sqlite3.IntegrityError:
+        if by_name(username):
+            return None
+        raise
 
 
-def get_user_count():
-    conn = get_db()
-    count = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
-    conn.close()
-    return count
-
-
-def assign_user_team(user_id, fantasy_team_id):
-    conn = get_db()
+def save_details(user_id, username, display_name, time_zone):
+    """Returns False if somebody else already has that username."""
     try:
-        conn.execute(
-            "UPDATE users SET fantasy_team_id = ? WHERE id = ?",
-            (fantasy_team_id, user_id),
-        )
-        conn.commit()
-    finally:
-        conn.close()
+        db.query("UPDATE users SET username = ?, display_name = ?, time_zone = ? WHERE id = ?",
+                 (username, display_name, time_zone, user_id))
+        return True
+    except sqlite3.IntegrityError:
+        owner = by_name(username)
+        if owner and owner["id"] != user_id:
+            return False
+        raise
 
 
-def get_user_by_username(username):
-    conn = get_db()
-    row = conn.execute(
-        "SELECT * FROM users WHERE username = ?", (username,)
-    ).fetchone()
-    conn.close()
-    return row
+def set_password(user_id, password_hash):
+    """The higher session number signs the person out everywhere. Returns the new number."""
+    with db.transaction():
+        db.query("UPDATE users SET password_hash = ?, session_version = session_version + 1 WHERE id = ?",
+                 (password_hash, user_id))
+        return get(user_id)["session_version"]
 
 
-def get_user_by_id(user_id):
-    conn = get_db()
-    row = conn.execute(
-        "SELECT * FROM users WHERE id = ?", (user_id,)
-    ).fetchone()
-    conn.close()
-    return row
+def make_site_admin(user_id):
+    db.query("UPDATE users SET is_site_admin = 1 WHERE id = ?", (user_id,))
 
 
-def get_all_users():
-    conn = get_db()
-    rows = conn.execute(
-        """
-        SELECT u.*, ft.team_name
-        FROM users u
-        LEFT JOIN fantasy_teams ft ON u.fantasy_team_id = ft.id
-        ORDER BY u.is_admin DESC, u.username
-        """
-    ).fetchall()
-    conn.close()
-    return rows
+def unread_count(user_id):
+    row = db.one("SELECT COUNT(*) AS number FROM notifications WHERE user_id = ? AND read_at IS NULL", (user_id,))
+    return row["number"]
 
 
-def delete_user(user_id):
-    conn = get_db()
-    try:
-        conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
-        conn.commit()
-    finally:
-        conn.close()
+# ── Leagues ──────────────────────────────────────────────────────────────────
+
+def leagues_of(user_id):
+    """The leagues this person is in, running ones first, then the newest.
+
+    team_place counts the league's teams from 0 in the order they were made. It decides the team's
+    colour and badge (see helpers.py).
+    """
+    return db.query("""
+        -- all leagues of one person
+        SELECT l.id, l.name, l.season_label, l.status, m.role, m.fantasy_team_id, t.name AS team_name,
+               (SELECT COUNT(*) FROM fantasy_teams x WHERE x.league_id = l.id) AS teams,
+               (SELECT COUNT(*) FROM fantasy_teams x WHERE x.league_id = l.id AND x.id < m.fantasy_team_id) AS team_place
+        FROM league_members m
+        JOIN leagues l ON l.id = m.league_id
+        LEFT JOIN fantasy_teams t ON t.league_id = m.league_id AND t.id = m.fantasy_team_id
+        WHERE m.user_id = ?
+        ORDER BY l.status = 'complete', l.id DESC""", (user_id,))
 
 
-def update_username(user_id, new_username):
-    conn = get_db()
-    try:
-        conn.execute("UPDATE users SET username = ? WHERE id = ?", (new_username, user_id))
-        conn.commit()
-        return True, None
-    except Exception as e:
-        return False, str(e)
-    finally:
-        conn.close()
+def membership(league_id, user_id):
+    """His row in the league, with role and team. None if he is not in it."""
+    return db.one("SELECT * FROM league_members WHERE league_id = ? AND user_id = ?", (league_id, user_id))
 
 
-def update_password(user_id, new_password_hash):
-    conn = get_db()
-    try:
-        conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (new_password_hash, user_id))
-        conn.commit()
-    finally:
-        conn.close()
+def league(league_id):
+    return db.one("SELECT * FROM leagues WHERE id = ?", (league_id,))
 
 
-def update_user_team(user_id, fantasy_team_id):
-    conn = get_db()
-    try:
-        conn.execute(
-            "UPDATE users SET fantasy_team_id = ? WHERE id = ?",
-            (fantasy_team_id, user_id),
-        )
-        conn.commit()
-    finally:
-        conn.close()
-
-
-# ── Roster slot helpers ────────────────────────────────────────────────────────
-
-
-def get_user_weights(user_id):
-    """Return prediction blend weights for a user, with defaults if missing."""
-    conn = get_db()
-    row = conn.execute(
-        "SELECT pred_weight_l3, pred_weight_avg, pred_weight_vs_opp FROM users WHERE id=?",
-        (user_id,),
-    ).fetchone()
-    conn.close()
-    if row:
-        return {"l3": row["pred_weight_l3"], "avg": row["pred_weight_avg"],
-                "vs_opp": row["pred_weight_vs_opp"]}
-    return {"l3": 0.5, "avg": 0.3, "vs_opp": 0.2}
-
-
-def update_user_weights(user_id, w_l3, w_avg, w_opp):
-    conn = get_db()
-    conn.execute(
-        "UPDATE users SET pred_weight_l3=?, pred_weight_avg=?, pred_weight_vs_opp=? WHERE id=?",
-        (w_l3, w_avg, w_opp, user_id),
-    )
-    conn.commit()
-    conn.close()
+def teams_in(league_id):
+    """The league's fantasy teams, in the order they were made."""
+    return db.query("SELECT * FROM fantasy_teams WHERE league_id = ? ORDER BY id", (league_id,))

@@ -1,4 +1,8 @@
-"""Database package — SQL-only data access for the fantasy app.
+"""The OLD door to the 2026 database, kept only for the old service modules that are not replaced yet.
+
+New code writes `from database import connection as db` instead (see connection.py). tests/test_guard.py
+lists the files that may still use this door. When the last of them is gone, so can this file and every
+module named below.
 
 All callers use `import database as db; db.function_name(...)`. The public
 surface is re-exported here from the domain submodules below. When adding a
@@ -8,7 +12,6 @@ here — this file is intentionally a pure index.
 Layout:
   _connection.py   connection factory + schema/migrations (get_db, init_db)
   _common.py       shared SQL fragments (_SLOT_ORDER_CASE)
-  users.py         users, per-user settings
   teams.py         fantasy teams
   players.py       player records and aggregate stats
   rosters.py       draft picks, roster slots, draft queue, autopick
@@ -23,7 +26,6 @@ Layout:
 
 from ._connection import get_db, get_db_path, init_db, _PROJECT_ROOT
 from ._common import _SLOT_ORDER_CASE
-from .users import *
 from .teams import *
 from .players import *
 from .rosters import *

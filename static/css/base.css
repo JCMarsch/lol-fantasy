@@ -1,0 +1,392 @@
+/* Rifty: the shell every page stands in. No build step, plain CSS.
+   1 type and tokens  2 kits  3 basics  4 header, tabs and league pages  5 pieces every page may use
+   6 art and the strip on top of a page  7 sign-in and error pages  8 my leagues  9 wide screens
+
+   The one idea: two managers' colours meet on a slanted line. Colour runs to the edges of the screen, white
+   paper starts where the reading starts. A screen that needs more has its own file, for example draft.css. */
+
+/* ---------- 1 type and tokens ---------- */
+/* Mona Sans is one file with every weight and width (OFL, see fonts/OFL-mona-sans.txt) */
+@font-face {
+  font-family: "Mona Sans"; font-weight: 200 900; font-stretch: 75% 125%; font-display: swap;
+  src: url(../fonts/mona-sans-latin-ext-standard-normal.woff2) format("woff2");
+  unicode-range: U+0100-02BA, U+1E00-1E9F, U+20A0-20C0;
+}
+@font-face {
+  font-family: "Mona Sans"; font-weight: 200 900; font-stretch: 75% 125%; font-display: swap;
+  src: url(../fonts/mona-sans-latin-standard-normal.woff2) format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212;
+}
+
+:root {
+  color-scheme: light;
+  --page: #e2e6e8;      /* cool stone behind the paper */
+  --surface: #fbfcfc;   /* paper */
+  --sunken: #edf0f1;
+  --line: #d6dbde;
+  --line-strong: #77838f;
+  --text: #1b242d;
+  --text-2: #51606d;
+  --ink: #141c26;       /* header and tab bar */
+  --night: #10171f;     /* the darkest ground */
+  --win: #1d6b47;       --win-bg: #dfece5;
+  --loss: #a13a34;      --loss-bg: #f6e4e2;      /* red only ever means a loss or a mistake */
+  --due: #80540c;       --due-bg: #f5ead2;
+
+  --font: "Mona Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --t1: 12px; --t2: 13px; --t3: 15px; --t4: 17px; --t5: 20px; --t6: 25px;     /* 12px is the smallest */
+
+  --r-panel: 12px; --r-ctl: 10px; --r-card: 10px;
+  --lift: 0 1px 1px rgba(27, 36, 45, .1), 0 3px 8px rgba(27, 36, 45, .08);
+  --shadow: 0 18px 48px rgba(27, 36, 45, .24);
+  --ease-out: cubic-bezier(.23, 1, .32, 1);
+  --nav: 60px;                                    /* height of the tab bar at the foot of a phone */
+  --side: 16px;                                   /* from the edge of the screen to the words */
+}
+
+/* ---------- 2 kits ---------- */
+/* One deep colour for each fantasy team. --c the colour, --t a pale tint of it, --d the colour as text on
+   white, --l the colour as text on dark, --k the colour for a whole ground. All carry white text. They differ
+   in lightness as well as hue, so any two can meet, for colour-blind people too. helpers.py hands them out. */
+.kit-blue   { --c: #19459a; --t: #e1e7f2; --d: #19459a; --l: #91a6cf; --k: #194291; }
+.kit-clay   { --c: #a0482d; --t: #f3e7e4; --d: #9a452b; --l: #ca9989; --k: #95442c; }
+.kit-ochre  { --c: #936c00; --t: #f1ecde; --d: #7b5b00; --l: #baa15c; --k: #896603; }
+.kit-green  { --c: #11462f; --t: #e0e7e4; --d: #11462f; --l: #8da69b; --k: #11432e; }
+.kit-teal   { --c: #117579; --t: #e0edee; --d: #0f676a; --l: #70acaf; --k: #116e72; }
+.kit-lilac  { --c: #7866a6; --t: #edebf3; --d: #65568b; --l: #a99dc6; --k: #70609c; }
+.kit-violet { --c: #4b2064; --t: #e8e2eb; --d: #4b2064; --l: #b09dbb; --k: #47205f; }
+.kit-slate  { --c: #33445a; --t: #e4e7ea; --d: #33445a; --l: #9da5b0; --k: #314156; }
+
+/* <body> wears your own kit. On it the colours get a second name, so that they still say "yours" inside
+   another team's band. */
+body {
+  --me-c: var(--c); --me-t: var(--t); --me-d: var(--d); --me-l: var(--l); --me-k: var(--k);
+  --accent: var(--d); --fill: var(--c); --fill-press: color-mix(in srgb, var(--c) 86%, #000); --you: var(--t);
+}
+
+/* ---------- 3 basics ---------- */
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scroll-padding: 76px 0 calc(var(--nav) + 96px); }
+body {
+  margin: 0; min-height: 100svh; display: flex; flex-direction: column;
+  background: var(--page); color: var(--text);
+  font: 400 var(--t3)/1.45 var(--font); font-variant-numeric: lining-nums proportional-nums; overflow-wrap: break-word;
+}
+/* kerning tucks a decimal point under a 7 and loses it. Figures matter more here than fine word shapes */
+body, button, input, select, textarea { font-kerning: none; }
+h1, h2, h3, p, ul, ol, dl, dd, fieldset, legend { margin: 0; padding: 0; border: 0; }
+ul, ol { list-style: none; }
+h1 { font-size: 26px; font-weight: 880; font-stretch: 118%; letter-spacing: -.01em; line-height: 1.1; text-wrap: balance; }
+h2 { font-size: 21px; font-weight: 800; font-stretch: 112%; letter-spacing: -.01em; line-height: 1.15; text-wrap: balance; }
+h3 { font-size: var(--t3); font-weight: 700; line-height: 1.3; }
+small { font-size: var(--t2); }
+button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; text-align: inherit; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; text-underline-offset: 3px; }
+table { border-collapse: collapse; width: 100%; }
+th { font-weight: 400; text-align: left; }
+svg, img { flex: none; display: block; }
+main { flex: 1; width: 100%; padding-bottom: 32px; }
+main:focus { outline: 0; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+[hidden] { display: none !important; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.skip { position: absolute; left: -999px; }
+.skip:focus { left: 12px; top: 12px; z-index: 99; background: var(--surface); padding: 12px; }
+.i { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.note { color: var(--text-2); font-size: var(--t2); text-wrap: pretty; }
+.nb { white-space: nowrap; }
+
+/* ---------- 4 header, tabs and league pages ---------- */
+.top { position: sticky; top: 0; z-index: 20; background: var(--ink); color: #fff; }
+.top-in { display: flex; align-items: center; height: 52px; padding: 0 6px 0 12px; max-width: 1208px; margin: auto; }
+.brand { display: flex; align-items: center; gap: 7px; min-height: 44px; color: #fff; }
+.brand:hover { text-decoration: none; }
+.wm { font-weight: 800; font-stretch: 125%; font-size: 18px; letter-spacing: -.035em; }
+.switch {
+  display: flex; align-items: center; gap: 4px; min-width: 0; min-height: 44px;
+  margin-left: 10px; padding: 0 6px 0 11px; position: relative; border-radius: var(--r-ctl); color: #fff;
+}
+.switch::before { content: ""; position: absolute; left: 0; top: 11px; bottom: 11px; width: 1px; background: rgba(255, 255, 255, .34); }
+.switch > span { min-width: 0; }
+.switch strong, .switch small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.switch strong { font-size: 14px; font-weight: 650; font-stretch: 108%; line-height: 1.2; }
+.switch small { font-size: var(--t1); line-height: 1.3; color: #f1f4f6; }
+.grow { flex: 1; }
+.tool {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-width: 44px; height: 44px; position: relative; border-radius: var(--r-ctl); color: inherit;
+}
+.tool:hover { text-decoration: none; }
+.tool .lbl { display: none; }
+.top .tool:hover, button.switch:hover { background: rgba(255, 255, 255, .12); }
+.top :focus-visible { outline-color: #fff; }
+.count {
+  position: absolute; top: 4px; right: 3px; min-width: 18px; height: 18px; border-radius: 9px; padding: 0 4px;
+  background: #fff; color: var(--ink); font-size: var(--t1); font-weight: 700; line-height: 18px; text-align: center;
+}
+
+.nav { position: fixed; inset: auto 0 0 0; z-index: 20; background: var(--ink); padding-bottom: env(safe-area-inset-bottom); }
+.nav ul { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; height: var(--nav); }
+.nav a {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  height: 100%; position: relative; color: #b9c3cc; font-size: var(--t1); font-weight: 550;
+}
+.nav a:hover { color: #fff; text-decoration: none; }
+.nav [aria-current] { color: #fff; font-weight: 700; }
+.nav [aria-current]::before {
+  content: ""; position: absolute; top: 0; left: 50%; width: 44px; height: 4px; margin-left: -22px;
+  border-radius: 0 0 3px 3px; background: color-mix(in srgb, var(--me-c) 62%, #fff);
+}
+.has-nav main { padding-bottom: calc(32px); }
+.has-nav .foot { padding-bottom: calc(var(--nav) + 20px + env(safe-area-inset-bottom)); }
+
+.sub { background: var(--ink); overflow-x: auto; scrollbar-width: none; }
+.sub ul { display: flex; padding: 0 8px; }
+.sub a {
+  display: flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 0 7px;
+  position: relative; color: #c4cdd5; font-size: 14px; font-weight: 500; white-space: nowrap;
+}
+.sub a:hover { color: #fff; text-decoration: none; }
+.sub a:focus-visible { outline-color: #fff; outline-offset: -3px; }
+.sub [aria-current] { color: #fff; font-weight: 700; }
+.sub [aria-current]::after {
+  content: ""; position: absolute; inset: auto 7px 0; height: 4px; background: color-mix(in srgb, var(--me-c) 62%, #fff);
+}
+
+.foot { padding: 20px var(--side); color: var(--text-2); font-size: var(--t2); text-align: center; text-wrap: balance; }
+
+/* ---------- 5 pieces every page may use ---------- */
+/* .wrap centres a page, .narrow is for things to read or fill in */
+.wrap, .narrow { width: 100%; max-width: 1160px; margin-inline: auto; }
+.narrow { max-width: 880px; }
+
+.panel { background: var(--surface); border-radius: var(--r-panel); box-shadow: var(--lift); padding: 18px 16px 20px; margin: 12px 8px 0; }
+.panel > h2 + * { margin-top: 12px; }
+.panel > h2 + .note { margin-top: 4px; }
+.panel > .note + form { margin-top: 16px; }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 16px;
+  border-radius: var(--r-ctl); background: var(--you); color: var(--accent); font-weight: 680; white-space: nowrap;
+  transition: transform .14s var(--ease-out), background-color .15s ease, filter .15s ease;
+}
+.btn:hover { text-decoration: none; filter: brightness(.97); }
+.btn:active { transform: scale(.97); }
+.btn.main { background: var(--fill); color: #fff; font-stretch: 104%; }
+.btn.main:hover { background: var(--fill-press); filter: none; }
+.btn.plain { background: var(--surface); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.btn.white { background: #fff; color: var(--ink); }          /* on a team's colour */
+.btn.danger { background: var(--loss-bg); color: var(--loss); }
+.btn:disabled { background: var(--sunken); color: var(--text-2); cursor: default; filter: none; transform: none; }
+.acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+.acts > * { flex: 1; }
+
+.form { display: grid; gap: 16px; max-width: 420px; }
+.field { display: grid; gap: 6px; }
+.field > b { font-weight: 600; }
+.field > small { color: var(--text-2); }
+.field :is(input, select, textarea) {
+  width: 100%; min-width: 0; min-height: 46px; padding: 0 12px; font-size: var(--t4);
+  border: 1px solid var(--line-strong); border-radius: var(--r-ctl); background: var(--surface); color: var(--text);
+}
+input:is([type=checkbox], [type=radio]) { width: 20px; height: 20px; margin: 0; accent-color: var(--fill); }
+
+/* A notice. The sign in front says what kind it is, so that it does not hang on the colour alone */
+.notices { display: grid; gap: 8px; padding: 12px 8px 0; }
+.notice {
+  display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 14px;
+  border-radius: var(--r-ctl); background: var(--win-bg); color: var(--text); font-weight: 550; box-shadow: var(--lift);
+}
+.notice .i { color: var(--win); }
+.notice.error { background: var(--loss-bg); }
+.notice.error .i { color: var(--loss); }
+.notice.warn { background: var(--due-bg); }
+.notice.warn .i { color: var(--due); }
+
+.empty { display: grid; justify-items: center; gap: 6px; padding: 32px 16px; color: var(--text-2); text-align: center; }
+.empty b { color: var(--text); font-size: var(--t4); }
+.empty p { max-width: 46ch; text-wrap: balance; }
+.empty .btn { margin-top: 8px; }
+
+/* a sheet that comes up from the foot of a phone, a window in the middle of a wide screen */
+dialog {
+  width: 100%; max-width: 100%; max-height: 88dvh; margin: auto 0 0; padding: 0; border: 0;
+  border-radius: 18px 18px 0 0; background: var(--surface); color: var(--text); box-shadow: var(--shadow);
+}
+dialog::backdrop { background: rgba(16, 23, 31, .62); }
+dialog[open] { animation: sheet .32s cubic-bezier(.32, .72, 0, 1); }
+dialog[open]::backdrop { animation: fade .2s ease; }
+@keyframes sheet { from { transform: translateY(40px); opacity: 0; } }
+@keyframes fade { from { opacity: 0; } }
+.sh { display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 1; padding: 8px 8px 4px 20px; background: var(--surface); }
+.bd { padding: 4px 20px calc(24px + env(safe-area-inset-bottom)); }
+.pick-l {
+  display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 12px; align-items: center;
+  min-height: 72px; border-top: 1px solid var(--line); color: var(--text);
+}
+.pick-l:first-child { border-top: 0; }
+.pick-l:hover { text-decoration: none; }
+.pick-l:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.pick-l b, .pick-l small { display: block; }
+.pick-l small { color: var(--text-2); line-height: 1.4; }
+.pick-l > .i { color: var(--accent); }
+
+/* base.js writes a short message in here: Rifty.toast("Saved") */
+#toast {
+  position: fixed; left: 16px; right: 16px; bottom: calc(var(--nav) + env(safe-area-inset-bottom) + 12px); z-index: 50;
+  width: fit-content; max-width: 440px; margin: auto; padding: 12px 18px; border-radius: 10px;
+  background: var(--text); color: var(--surface); font-weight: 500; text-align: center;
+  opacity: 0; visibility: hidden; transition: opacity .15s;
+}
+#toast.on { opacity: 1; visibility: visible; }
+
+/* ---------- 6 art and the strip on top of a page ---------- */
+/* A painting that covers its box. --fx and --fy say where the face is, in per cent. Without art it is empty,
+   and the ground and the badge underneath are what you see */
+.art { position: absolute; inset: 0; overflow: hidden; }
+.art img { width: 100%; height: 100%; object-fit: cover; object-position: calc(var(--fx, 50) * 1%) calc(var(--fy, 30) * 1%); }
+
+.crest { fill: var(--c); }
+:is(.top, .ph, .faces, .on-colour) .crest > path { stroke: rgba(255, 255, 255, .85); stroke-width: 2; }
+
+/* The page's name on a team's colour, a white line, and past it the art or the team's badge */
+.ph { position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: flex-end; min-height: 132px; background: var(--c); color: #fff; }
+.ph-t { width: 56%; padding: 16px 0 14px var(--side); }
+.ph h1 { font-size: 30px; line-height: 1; font-weight: 900; font-stretch: 125%; }
+.ph p { margin-top: 6px; font-size: 13.5px; line-height: 18px; font-weight: 560; text-wrap: pretty; }
+.ph .btn { margin-top: 10px; }
+.ph-a, .ph::before { position: absolute; z-index: -1; inset: 0 0 0 52%; }
+.ph::before { content: ""; background: #fff; clip-path: polygon(40px 0, 100% 0, 100% 100%, 0 100%); }
+.ph-a { overflow: hidden; background: var(--ground); clip-path: polygon(45px 0, 100% 0, 100% 100%, 5px 100%); }
+.ph-a .crest { position: absolute; left: 58%; top: 50%; width: 190px; height: 209px; transform: translate(-50%, -46%) rotate(8deg); }
+/* the ground behind a badge: the team's colour in slabs, each cut with the slope of the line */
+.ph, .faces { --ground: linear-gradient(107deg,
+    color-mix(in srgb, var(--c) 72%, var(--night)) 0 34%,
+    color-mix(in srgb, var(--c) 88%, #fff) 0 62%,
+    color-mix(in srgb, var(--c) 82%, var(--night)) 0 84%,
+    color-mix(in srgb, var(--c) 58%, var(--night)) 0); }
+
+/* ---------- 7 sign-in and error pages ---------- */
+/* Two teams face each other before anybody is in the ring */
+.door { background: var(--night); color: #fff; }
+.door main { padding: 0; display: flex; flex-direction: column; }
+.faces { position: relative; isolation: isolate; overflow: hidden; height: clamp(180px, 34svh, 330px); background: #fff; }
+.face { position: absolute; inset: 0; background: var(--ground); }
+.faces { --ground: none; }
+.face { --ground: linear-gradient(98deg,
+    color-mix(in srgb, var(--c) 70%, var(--night)) 0 18%,
+    color-mix(in srgb, var(--c) 90%, #fff) 0 40%,
+    var(--c) 0 62%,
+    color-mix(in srgb, var(--c) 86%, #fff) 0 82%,
+    color-mix(in srgb, var(--c) 66%, var(--night)) 0); }
+.face.a { clip-path: polygon(0 0, 58% 0, 42% 100%, 0 100%); }
+.face.b { clip-path: polygon(calc(58% + 5px) 0, 100% 0, 100% 100%, calc(42% + 5px) 100%); }
+.face .crest { position: absolute; top: 50%; height: 78%; width: auto; aspect-ratio: 40 / 44; transform: translateY(-50%); filter: drop-shadow(0 10px 18px rgba(16, 23, 31, .45)); }
+.face.a .crest { left: 8%; }
+.face.b .crest { right: 8%; }
+.faces .code {
+  position: absolute; inset: 0; z-index: 1; display: grid; place-items: center;
+  font-size: clamp(120px, 38vw, 170px); font-weight: 900; font-stretch: 125%; line-height: 1; letter-spacing: -.02em;
+  text-shadow: 0 6px 24px rgba(16, 23, 31, .5);
+}
+.door-in { width: 100%; max-width: 440px; margin-inline: auto; padding: 22px 20px 28px; }
+.door .mark { display: flex; align-items: center; gap: 12px; }
+.door .mark .wm { font-size: 34px; font-weight: 900; letter-spacing: -.012em; }
+.door h1 { margin-top: 20px; font-size: 30px; }
+.door .say { margin: 6px 0 18px; }
+.door form { display: grid; gap: 14px; }
+.door .field input { min-height: 50px; border: 0; }
+.door .btn { min-height: 52px; font-size: var(--t4); }
+.door .btn.main { background: #2a5cbd; }
+.door .btn.main:hover { background: #234fa5; }
+.door .help { margin-top: 16px; font-size: 14px; }
+.door .notices { padding: 0 0 16px; }
+.door :focus-visible { outline-color: #fff; }
+.door .foot { color: #b9c3cc; text-align: left; max-width: 440px; width: 100%; margin-inline: auto; padding-inline: 0; }
+
+/* ---------- 8 my leagues ---------- */
+.lgs { display: grid; gap: 12px; padding: 12px 8px 0; }
+.lg {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 14px; align-items: center; min-height: 92px; padding: 14px 16px;
+  position: relative; isolation: isolate; overflow: hidden; border-radius: var(--r-panel); background: var(--c); color: #fff; box-shadow: var(--lift);
+}
+a.lg:hover { text-decoration: none; }
+a.lg:hover h2 { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 2px; }
+.lg::before { content: ""; position: absolute; z-index: -1; inset: 0; background: color-mix(in srgb, var(--c) 66%, var(--night)); clip-path: polygon(calc(72% + 22px) 0, 100% 0, 100% 100%, calc(72% - 10px) 100%); }
+.lg p { margin-top: 3px; font-size: 14px; line-height: 1.35; }
+.lg .state { font-weight: 700; text-align: right; }
+.lg.over { background: color-mix(in srgb, var(--c) 52%, var(--night)); }
+
+/* ---------- 9 wide screens ---------- */
+@media (min-width: 740px) {
+  :root { --nav: 0px; --side: max(24px, calc((100vw - 1160px) / 2)); }
+  .top-in { height: 60px; padding: 0 24px; }
+  .wm { font-size: 20px; }
+  .switch { margin-left: 12px; padding-left: 16px; }
+  .nav { position: static; padding: 0; background: none; margin-left: 12px; }
+  .nav ul { display: flex; height: 60px; gap: 4px; }
+  .nav .i { display: none; }
+  .nav a { padding: 0 12px; font-size: var(--t3); color: #dfe5ea; }
+  .nav [aria-current] { color: #fff; }
+  .nav [aria-current]::before { top: auto; bottom: 0; left: 12px; right: 12px; width: auto; height: 3px; margin: 0; border-radius: 3px 3px 0 0; background: #fff; }
+  .sub ul { padding-inline: calc(var(--side) - 14px); }
+  .sub a { padding: 0 14px; font-size: var(--t3); }
+  .sub [aria-current]::after { inset-inline: 14px; }
+  .has-nav .foot { padding-bottom: 28px; }
+
+  .wrap, .narrow { width: calc(100% - 48px); }
+  .panel { margin: 16px 0 0; padding: 22px 24px 24px; }
+  .notices { padding: 16px 0 0; }
+  .acts > * { flex: none; }
+  dialog { width: 480px; margin: auto; border-radius: 16px; }
+  .bd { padding-bottom: 24px; }
+  #toast { bottom: 28px; }
+
+  .ph { min-height: 232px; }
+  .ph-t { width: 46%; padding-block: 26px; }
+  .ph h1 { font-size: min(60px, 4.7vw); }
+  .ph p { max-width: 440px; margin-top: 10px; font-size: var(--t4); line-height: 23px; }
+  .ph-a, .ph::before { left: 44%; }
+  .ph::before { clip-path: polygon(78px 0, 100% 0, 100% 100%, 0 100%); }
+  .ph-a { clip-path: polygon(85px 0, 100% 0, 100% 100%, 7px 100%); }
+  .ph-a .crest { left: 52%; width: 330px; height: 363px; }
+
+  .door main { flex-direction: row; min-height: 100svh; }
+  .faces { flex: 1.5; height: auto; clip-path: polygon(0 0, 100% 0, calc(100% - 90px) 100%, 0 100%); }
+  .face .crest { height: auto; width: 34%; }
+  .face.a .crest { left: 8%; }
+  .face.b .crest { right: 12%; }
+  .faces .code { font-size: min(21vw, 320px); }
+  .door-in { flex: 1; align-self: center; max-width: none; margin: 0; padding: 40px clamp(24px, 5vw, 90px) 40px 24px; }
+  .door-in form, .door-in .say, .door-in .foot { max-width: 400px; }
+  .door .mark .wm { font-size: 48px; }
+  .door h1 { margin-top: 34px; font-size: 40px; }
+  .door .foot { margin: 28px 0 0; padding: 0; }
+
+  .lgs { padding: 16px 0 0; }
+  .lg { min-height: 124px; padding: 20px 24px; gap: 22px; }
+  .lg .crest { width: 64px; height: 70px; }
+  .lg h2 { font-size: 27px; }
+  .lg p { font-size: 16px; }
+  .lg .state { font-size: 16px; }
+}
+@media (min-width: 960px) {
+  .nav { margin-left: 28px; }
+  .nav a { padding: 0 14px; }
+  .nav [aria-current]::before { left: 14px; right: 14px; }
+  .top .tool { padding: 0 10px; }
+  .tool .lbl { display: inline; font-weight: 500; }
+  .count { position: static; }
+}
+/* a phone on its side */
+@media (max-height: 480px) and (max-width: 939px) {
+  .door main { flex-direction: row; }
+  .faces { flex: 1; height: auto; }
+  .door-in { flex: 1.4; padding-block: 14px; }
+}
+/* somebody who asked for less movement gets none */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after, *::backdrop { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}

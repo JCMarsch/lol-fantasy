@@ -1,0 +1,85 @@
+// Small things every page needs. Pages can be read, and every form can be sent, without it.
+// Other scripts use what is at the end: Rifty.send(), Rifty.toast(), Rifty.applyVars().
+(function () {
+  "use strict";
+
+  // The security rules forbid style="..." in a page. A page that needs a worked-out number for its
+  // layout writes data-vars="--ln:12;--h:40" instead, and this puts the values on the element.
+  function applyVars(root) {
+    root.querySelectorAll("[data-vars]").forEach(function (element) {
+      element.dataset.vars.split(";").forEach(function (pair) {
+        const colon = pair.indexOf(":");
+        if (colon > 0) {
+          element.style.setProperty(pair.slice(0, colon).trim(), pair.slice(colon + 1).trim());
+        }
+      });
+    });
+  }
+
+  let toastTimer;
+  function toast(message) {
+    const box = document.getElementById("toast");
+    if (!box) return;
+    box.textContent = message;               // never innerHTML: a message can contain a team's name
+    box.classList.add("on");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { box.classList.remove("on"); }, 4000);
+  }
+
+  // Sends one change to the server and gives back its answer as an object. If the server refuses, or
+  // cannot be reached, it throws an Error with a sentence for the user in .message and the number in .status.
+  async function send(address, data) {
+    let answer;
+    try {
+      answer = await fetch(address, {
+        method: "POST",
+        headers: {
+          "Accept": "application/json",
+          "Content-Type": "application/json",
+          "X-CSRFToken": document.querySelector('meta[name="csrf-token"]').content
+        },
+        body: JSON.stringify(data || {})
+      });
+    } catch (problem) {
+      throw withStatus("No connection. Nothing was saved.", 0);
+    }
+    const content = await answer.json().catch(function () { return {}; });
+    if (!answer.ok) throw withStatus(content.error || "That didn't work. Try again.", answer.status);
+    return content;
+  }
+
+  function withStatus(message, status) {
+    const error = new Error(message);
+    error.status = status;
+    return error;
+  }
+
+  // <button data-open="leagues"> opens <dialog id="leagues">. data-close closes the dialog it is in.
+  document.addEventListener("click", function (event) {
+    const opener = event.target.closest("[data-open]");
+    if (opener) {
+      document.getElementById(opener.dataset.open).showModal();
+      return;
+    }
+    const closer = event.target.closest("[data-close]");
+    if (closer) {
+      closer.closest("dialog").close();
+      return;
+    }
+    if (event.target.tagName === "DIALOG") closeIfOutside(event);
+  });
+
+  function closeIfOutside(event) {
+    const box = event.target.getBoundingClientRect();
+    const inside = event.clientX >= box.left && event.clientX <= box.right &&
+                   event.clientY >= box.top && event.clientY <= box.bottom;
+    if (!inside) event.target.close();
+  }
+
+  applyVars(document);
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/static/sw.js").catch(function () {});   // only a small speed-up, so no message
+  }
+
+  window.Rifty = { send: send, toast: toast, applyVars: applyVars };
+})();

@@ -1,0 +1,33 @@
+{# My leagues. `leagues` is users.leagues_of(...). Package L takes this template over with its page. #}
+{% extends "base.html" %}
+{% block title %}My leagues{% endblock %}
+{% block content %}
+{% call ui.strip("My leagues", "Each has its own teams, rules and draft." if leagues else "You're not in one yet.") %}
+  {% if page_url("leagues.new") %}<a class="btn white" href="{{ page_url('leagues.new') }}">Create a league</a>{% endif %}
+{% endcall %}
+<div class="narrow">
+  {% if leagues %}
+  <ul class="lgs">
+    {% for league in leagues %}
+    {% set worn = kit_at(league.team_place) %}
+    {% set address = page_url("week.index", league_id=league.id) %}
+    {% set tag = "a" if address else "div" %}
+    <li><{{ tag }} class="lg on-colour kit-{{ worn[0] }}{{ ' over' if league.status == 'complete' }}"{% if address %} href="{{ address }}"{% endif %}>
+      {{ crest(worn, 48) }}
+      <div>
+        <h2>{{ league.name }}</h2>
+        <p>{{ league.season_label }}, {{ league.teams }} team{{ "s" if league.teams != 1 }}</p>
+        <p>{% if league.team_name %}{{ league.team_name }}{% else %}You have no team here{% endif %}{% if league.role == "commissioner" %}. You run it{% endif %}</p>
+      </div>
+      <p class="state">{{ {"setup": "Not started", "drafting": "Drafting", "active": "Playing", "complete": "Finished"}[league.status] }}</p>
+    </{{ tag }}></li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <section class="panel empty">
+    <b>Waiting for an invite?</b>
+    <p>A friend who runs a league can send you a link. Open it here, name your team, and you're in.</p>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

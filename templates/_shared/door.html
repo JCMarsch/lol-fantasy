@@ -1,0 +1,24 @@
+{# Sign-in and error pages: two teams either side of the line, and words beside them. It asks the database
+   nothing, because an error page has to work when the database does not. #}
+{% import "_shared/ui.html" as ui with context %}
+<!doctype html>
+<html lang="en-GB">
+<head>
+{{ ui.head("#10171f") }}
+<title>{% block title %}{% endblock %} | Rifty</title>
+</head>
+<body class="door kit-blue">
+<main id="main">
+  <div class="faces" aria-hidden="true">
+    <span class="face a kit-blue">{% block left %}{{ crest(("blue", "bolt"), 220) }}{% endblock %}</span>
+    <span class="face b kit-clay">{% block right %}{{ crest(("clay", "flame"), 220) }}{% endblock %}</span>
+    {% block over %}{% endblock %}
+  </div>
+  <div class="door-in">
+    <p class="mark">{{ ui.mark(44) }}</p>
+    {% block words %}{% endblock %}
+    {{ ui.small_print() }}
+  </div>
+</main>
+</body>
+</html>

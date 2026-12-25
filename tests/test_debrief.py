@@ -132,10 +132,9 @@ def test_build_narrative_tie_skips_winner_lines():
     assert "defeated" not in joined
 
 
-def test_build_debrief_returns_none_for_non_completed(app_client):
+def test_build_debrief_returns_none_for_non_completed(in_memory_db):
     # End-to-end on the route already covers completed; here verify the
     # early-return guard for a pending matchup.
-    client, _ = app_client
     matchup = {
         "status": "pending",
         "home_points": None, "away_points": None,
@@ -144,3 +143,15 @@ def test_build_debrief_returns_none_for_non_completed(app_client):
         "home_team_name": "A", "away_team_name": "B",
     }
     assert debrief.build_debrief(matchup, [], [], {}, week_num=1) is None
+
+
+def test_build_debrief_of_a_finished_matchup(old_seeded_db):
+    """The page that showed this is gone; the builder is checked on the same matchup here."""
+    db = old_seeded_db
+    row = db.get_db().execute(
+        """SELECT m.*, h.team_name AS home_team_name, a.team_name AS away_team_name
+           FROM matchups m JOIN fantasy_teams h ON h.id = m.home_team_id
+                           JOIN fantasy_teams a ON a.id = m.away_team_id WHERE m.id = 1""").fetchone()
+    out = debrief.build_debrief(dict(row), [], [], {}, week_num=1)
+    text = " ".join(str(value) for value in out.values())
+    assert "Blast Zone" in text and "Dragon Soul" in text
