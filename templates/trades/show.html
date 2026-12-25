@@ -1,0 +1,131 @@
+{# One trade: who goes where, what it does to both teams, and what you can do about it. Data: blueprints/trades.py #}
+{% extends "base.html" %}
+{% import "_shared/bands.html" as bands with context %}
+{% import "_shared/forms.html" as forms with context %}
+{% import "moves/_words.html" as words with context %}
+{% set tab = "team" %}
+{% block title %}{{ "Trade offer" if trade.status == "offered" else "Trade" }}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/moves.css') }}">{% endblock %}
+
+{% set asked = g.team and g.team.id == trade.to_team_id %}
+{% set offered = trade.status == "offered" %}
+{% set first = effect.weeks[0] if effect.weeks else None %}
+{% set later = effect.weeks[1:]|sum(attribute="change") %}
+{% set them = words.person(right) %}
+
+{# The headline: for the two managers what it does to them, for the others who is in it. #}
+{% set heading %}
+{%- if trade.status == "completed" %}This trade went through
+{%- elif trade.status == "vetoed" %}This trade was cancelled
+{%- elif trade.status == "declined" %}{{ "You declined this offer" if asked else words.person(trade.to_team_id) ~ " declined this offer" }}
+{%- elif trade.status == "withdrawn" %}{{ "This offer was withdrawn" if asked else "You withdrew this offer" }}
+{%- elif trade.status == "failed" %}This trade didn't go through
+{%- elif not situation %}This trade never went through
+{%- elif is_mine and first %}{% if first.change|round(1) > 0 %}Better for you in {{ first.label }}{{ ", worse after that" if later|round(1) < 0 }}{% elif first.change|round(1) < 0 %}Worse for you in {{ first.label }}{{ ", better after that" if later|round(1) > 0 }}{% else %}Even for you in {{ first.label }}{% endif %}
+{%- else %}{{ words.person(trade.from_team_id) }} and {{ words.person(trade.to_team_id, true) }} {{ "want to trade" if offered else "have agreed a trade" }}
+{%- endif -%}
+{% endset %}
+
+{% block content %}
+{% set say %}
+{%- if offered %}{{ "Offer from " ~ words.person(trade.from_team_id) if asked else "Your offer to " ~ words.person(trade.to_team_id) }}, {{ trade.offered_at|when }}
+{%- elif trade.status == "accepted" and situation %}Agreed. It goes through {{ trade.completes_at|when }}
+{%- elif trade.resolved_at %}{{ trade.resolved_at|when }}{% endif -%}
+{% endset %}
+{{ ui.strip(heading|trim, say|trim, team_kit=kit(trade.from_team_id)) }}
+<div class="narrow">
+{% if problem %}<p class="notice error alone" role="alert">{{ icon("x", 20) }}<span>{{ problem }}</span></p>{% endif %}
+
+<section class="panel flush">
+  <ul class="fx">
+    {{ bands.fixture({"kit": kit(left), "name": "You give" if is_mine else words.person(left) ~ " gives", "manager": names[left], "points": totals[left]},
+                     {"kit": kit(right), "name": "You get" if is_mine else words.person(right) ~ " gives", "manager": names[right], "points": totals[right]}) }}
+  </ul>
+  <ul class="lu">
+    {% for pair in pairs %}
+    {% set empty_left = {"kit": kit(left), "name": "", "points": None} %}{% set empty_right = {"kit": kit(right), "name": "", "points": None} %}
+    <li>{{ bands.pair(dict(pair.left, kit=kit(left)) if pair.left else empty_left, dict(pair.right, kit=kit(right)) if pair.right else empty_right, pair.slot) }}</li>
+    {% endfor %}
+  </ul>
+  {% if first %}<div class="phd"><p>The numbers are projected points in {{ first.label }}, the first week it would count for.</p></div>{% endif %}
+</section>
+
+{% if trade.note or trade.reason or whats_wrong %}
+<section class="panel">
+  {% if trade.note %}<p class="quote">“{{ trade.note }}”</p><p class="note">{{ words.person(trade.from_team_id) }}, with the offer</p>{% endif %}
+  {% if trade.reason %}<p class="fitline">{{ icon("info", 20) }}<span>{{ "Put through by the league's admin: " if trade.status in ("accepted", "completed") }}{{ trade.reason }}</span></p>{% endif %}
+  {% if whats_wrong %}<p class="fitline bad">{{ icon("warn", 20) }}<span>It can't be accepted as things stand. {{ whats_wrong }}</span></p>{% endif %}
+</section>
+{% endif %}
+
+{% if effect.weeks %}
+{% macro table(title, side, sign) %}
+<table class="kv ahead"><thead><tr><th scope="col">{{ title }}</th><th scope="col">Now</th><th scope="col">After</th><th scope="col">Change</th></tr></thead><tbody>
+  {% for week in effect.weeks %}<tr><th scope="row">{{ week.label }}</th><td>{{ week[side][0]|pts }}</td><td>{{ week[side][1]|pts }}</td><td>{{ ui.diff(week.change * sign, loss=True) }}</td></tr>{% endfor %}
+</tbody></table>
+{% endmacro %}
+<section class="panel">
+  <h2>What it does to both teams</h2>
+  <p class="note">Projected points for the whole team.{% if effect.weeks|selectattr("kind", "equalto", "playoff")|list %} Playoff weeks only count for teams that get there.{% endif %}</p>
+  {{ table("Your team" if is_mine else words.person(left), "first", 1) }}
+  {{ table(words.person(right), "second", -1) }}
+  {% if offered and not whats_wrong %}<p class="fitline">{{ icon("check", 20) }}<span>It fits both teams.</span></p>{% endif %}
+</section>
+{% endif %}
+
+{% if offered and terms %}
+<section class="panel">
+  <h2>What happens {{ "if you accept" if asked else "if they accept" }}</h2>
+  <ul class="facts">
+    {% if terms.who_can_object == "managers" %}<li><b>At once</b>Everybody sees the trade. The {{ terms.voters }} manager{{ "s" if terms.voters != 1 }} who {{ "are" if terms.voters != 1 else "is" }} not in it can object. {{ terms.votes_needed }} objection{{ "s cancel" if terms.votes_needed != 1 else " cancels" }} it.</li>
+    {% elif terms.who_can_object == "commissioner" %}<li><b>At once</b>Everybody sees the trade, and the league's admin can stop it.</li>{% endif %}
+    <li><b>{{ terms.completes_at|when }}, if it is accepted now</b>The players swap. Accepted later, it can also be later.</li>
+    {% if terms.deadline %}<li><b>{{ terms.deadline|when }}</b>The last moment at which a trade can go through.</li>{% endif %}
+  </ul>
+  <p class="note">Until it is accepted, only the two of you can see it.</p>
+</section>
+{% endif %}
+
+{% if trade.status == "accepted" and terms and not trade.reason %}
+<section class="panel">
+  {% if terms.who_can_object == "managers" %}
+  <h2>Objections: {{ objectors|length }} of {{ terms.votes_needed }}</h2>
+  <p class="note">The {{ terms.voters }} manager{{ "s" if terms.voters != 1 }} who {{ "are" if terms.voters != 1 else "is" }} not in the trade can object until {{ trade.completes_at|when }}. {{ terms.votes_needed }} cancel{{ "s" if terms.votes_needed == 1 }} it. Nobody sees who objected.</p>
+  {% if g.team and not is_mine %}
+  <form class="votes" method="post" action="{{ url_for('trades.vote', trade_id=trade.id) }}">{{ ui.csrf() }}
+    {% if g.team.id in objectors %}<p>You object to this trade.</p><button class="btn plain" name="objects" value="0">Take it back</button>
+    {% else %}<p>Only object if it looks unfair on the league.</p><button class="btn danger" name="objects" value="1">Object</button>{% endif %}
+  </form>
+  {% endif %}
+  {% elif terms.who_can_object == "commissioner" %}
+  <h2>Waiting for {{ trade.completes_at|when }}</h2><p class="note">Until then the league's admin can stop it.</p>
+  {% else %}
+  <h2>Waiting for {{ trade.completes_at|when }}</h2><p class="note">The players swap when rosters open.</p>
+  {% endif %}
+  {% if g.member.role == "commissioner" %}
+  {% set can_stop = terms.who_can_object == "commissioner" %}
+  {% call forms.more("For the admin", "Put it through now, or stop it" if can_stop else "Put it through without waiting for objections") %}
+  <form class="admin-only" method="post" action="{{ url_for('trades.force', trade_id=trade.id) }}">{{ ui.csrf() }}
+    {{ ui.field("Why?", "why", help="Everybody in the league can read it in the history.", maxlength=200, required=true, autocomplete="off") }}
+    <div class="acts"><button class="btn main">Put it through</button>{% if can_stop %}<button class="btn danger" formaction="{{ url_for('trades.stop', trade_id=trade.id) }}">Stop the trade</button>{% endif %}</div>
+  </form>
+  {% endcall %}
+  {% endif %}
+</section>
+{% endif %}
+
+{% if offered and situation and asked %}
+<form method="post" action="{{ url_for('trades.answer', trade_id=trade.id) }}">{{ ui.csrf() }}
+  {% call forms.save_bar("", "Once you accept, you can't take it back.") %}
+  <button class="btn plain" name="yes" value="0">Decline</button>
+  <a class="btn plain" href="{{ url_for('trades.new', answers=trade.id) }}">Counter</a>
+  <button class="btn main" name="yes" value="1"{% if whats_wrong %} disabled{% endif %}>Accept trade</button>
+  {% endcall %}
+</form>
+{% elif offered and situation %}
+<form method="post" action="{{ url_for('trades.withdraw', trade_id=trade.id) }}">{{ ui.csrf() }}
+  {% call forms.save_bar("", "Waiting for " ~ them ~ ".") %}<button class="btn plain">Withdraw offer</button>{% endcall %}
+</form>
+{% else %}<p class="morel"><a class="btn plain" href="{{ url_for('moves.index') }}">All moves</a></p>{% endif %}
+</div>
+{% endblock %}

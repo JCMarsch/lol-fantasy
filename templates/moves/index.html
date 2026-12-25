@@ -1,0 +1,106 @@
+{# What you have asked for, trades, who is on waivers, and what happened lately. The data comes from blueprints/moves.py #}
+{% extends "base.html" %}
+{% import "_shared/bands.html" as bands with context %}
+{% import "moves/_words.html" as words with context %}
+{% set tab = "team" %}
+{% block title %}Moves{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/moves.css') }}">{% endblock %}
+{% set in_order = situation and situation.mode != "first_come" %}
+{% block content %}
+{% set star = (mine or news)|first %}{% set star = (star.add or star.arrives) if star %}
+{{ ui.strip("Moves", words.rosters_are(situation), champion=looks()[star].champion if star in looks() else "") }}
+<div class="{{ "cols wrap" if situation else "wrap" }}"><div>
+
+{% if g.team and situation %}
+<section class="panel flush" id="mine">
+  <div class="phd"><h2>What you've asked for</h2>{% if mine %}<p>Tried in this order. Only you can see it.</p>{% endif %}</div>
+  {% if mine %}
+  <ul class="rows">
+    {% for one in mine %}
+    <li>
+      {% set about %}{% if one.kind == "claim" %}Claim, settled {{ one.settled_at|when }}{% elif situation.locked_until %}Tried when rosters open, {{ situation.locked_until|when }}{% else %}Any minute now{% endif %}{% endset %}
+      {{ ui.who(one.add or one.drop, one.add_name ~ (" for " ~ one.drop_name if one.drop else "") if one.add else "Drop " ~ one.drop_name, about) }}
+      <span class="ops">
+        {% set what %}<input type="hidden" name="item" value="{{ (one.add or one.drop)|join("-") }}">{% endset %}
+        {% if one.place > 1 and (in_order or one.status == "waiting") %}<form method="post" action="{{ url_for('moves.earlier', move_id=one.id) }}">{{ ui.csrf() }}{{ what }}<button class="tool" aria-label="Try {{ one.add_name or one.drop_name }} earlier">{{ icon("up", 20) }}</button></form>{% endif %}
+        <form method="post" action="{{ url_for('moves.cancel', move_id=one.id) }}">{{ ui.csrf() }}{{ what }}<button class="btn plain">Cancel<span class="sr"> {{ one.add_name or one.drop_name }}</span></button></form>
+      </span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  {% call ui.empty("Nothing waiting", "Claims, and moves you make while rosters are locked, wait here until they are settled.") %}
+    {% if page_url("players.index") %}<a class="btn" href="{{ page_url('players.index') }}">Find a player</a>{% endif %}
+  {% endcall %}
+  {% endif %}
+  {% if missed %}
+  <h3 class="inh">Didn't work out this week</h3>
+  <ul class="rows">{% for one in missed %}<li>{{ ui.who(one.add or one.drop, one.add_name or one.drop_name, one.reason or "") }}<small class="note">{{ one.resolved_at|when }}</small></li>{% endfor %}</ul>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if situation and situation.rules.trades.veto != "no_trades" and (g.team or agreed) %}
+<section class="panel flush">
+  <div class="phd"><h2>Trades</h2>{% if g.team %}<a href="{{ url_for('trades.new') }}">Offer a trade</a>{% endif %}</div>
+  {% if offers or agreed %}
+  <ul class="rows">{% for line in offers + agreed %}{{ words.trade_row(line) }}{% endfor %}</ul>
+  {% else %}{{ ui.empty("No open trades", "An offer stays between the two of you until it is accepted.") }}{% endif %}
+</section>
+{% endif %}
+
+{% if waivers and situation %}
+<section class="panel flush">
+  <div class="phd"><h2>On waivers</h2><p>Dropped not long ago. Everybody gets a chance to claim them.</p></div>
+  <ul class="rows">
+    {% for one in waivers %}
+    <li>{{ ui.who(one.item, one.name, "Dropped by " ~ words.person(one.dropped_by, true) ~ ". Claims are settled " ~ one.settled_at|when) }}
+      {% if g.team %}<a class="btn" href="{{ url_for('moves.new', add=one.item[0] ~ '-' ~ one.item[1]) }}">Claim<span class="sr"> {{ one.name }}</span></a>{% endif %}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<section class="panel flush">
+  <div class="phd"><h2>{{ "Last moves of the season" if g.league.status == "complete" else "Lately in the league" }}</h2></div>
+  {% if news %}
+  <ul class="moves">
+    {% for one in news %}
+    {% if one.kind == "trade" %}
+    {% call bands.move(kit(one.from_team_id), one.resolved_at|when, one.arrives) %}<a href="{{ url_for('trades.show', trade_id=one.id) }}"><b>{{ words.person(one.from_team_id) }}</b> traded {{ one.gives }} to <b>{{ words.person(one.to_team_id, true) }}</b> for {{ one.gets }}</a>{% endcall %}
+    {% else %}
+    {% call bands.move(kit(one.fantasy_team_id), one.resolved_at|when, one.add or one.drop) %}<b>{{ words.person(one.fantasy_team_id) }}</b> {% if one.add %}{{ "claimed" if one.kind == "claim" else "added" }} {{ one.add_name }}{% if one.drop %} and dropped {{ one.drop_name }}{% endif %}{% else %}dropped {{ one.drop_name }}{% endif %}{% endcall %}
+    {% endif %}
+    {% endfor %}
+  </ul>
+  {% if more %}<p class="morel"><a class="btn plain" href="{{ url_for('moves.index', show=more) }}">Show more</a></p>{% endif %}
+  {% else %}{{ ui.empty("No moves were made" if g.league.status == "complete" else "Nothing yet", "Adds, claims, drops and trades show up here.") }}{% endif %}
+</section>
+</div>
+
+{% if situation %}
+<aside class="rail">
+  {% if in_order and order %}
+  <section>
+    <h2>Waiver order</h2>
+    <p class="note">Who gets a player when two managers want the same one.
+      {{ "Winning a claim or adding anybody" if situation.rules.waivers.free_add_costs_place else "Winning a claim" }} sends you to the back.
+      {% if situation.rules.waivers.reset_weekly %}After each week the bottom team is first again.{% endif %}</p>
+    <ol class="order">
+      {% for team_id in order %}<li{% if g.team and g.team.id == team_id %} class="me" aria-current="true"{% endif %}><b>{{ loop.index }}</b>{{ crest(kit(team_id), 22) }}<span>{{ words.person(team_id) }}</span></li>{% endfor %}
+    </ol>
+  </section>
+  {% endif %}
+  <section>
+    <h2>How adding works</h2>
+    <ul class="facts">
+      <li><b>Free players</b>{% if situation.locked_until %}Rosters are locked. What you ask for now is tried {{ situation.locked_until|when }}{{ ", in waiver order, so it doesn't matter who asked first" if in_order else ", in the order people asked" }}.{% else %}Join you at once{{ ", until " ~ situation.locks_at|when if situation.locks_at }}.{% endif %}</li>
+      {% if situation.mode == "weekly_run" %}<li><b>Dropped players</b>Wait for the next claims.{% if situation.claims_at %} Those are settled {{ situation.claims_at|when }}, in waiver order.{% endif %}</li>
+      {% elif situation.mode == "rolling" %}<li><b>Dropped players</b>Can be claimed for {{ situation.rules.waivers.hours }} hours. Then the claims are settled in waiver order.</li>
+      {% else %}<li><b>Dropped players</b>Are free at once. The first to ask gets them.</li>{% endif %}
+    </ul>
+  </section>
+</aside>
+{% endif %}
+</div>
+{% endblock %}

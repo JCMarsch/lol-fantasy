@@ -1,155 +1,102 @@
-"""Database access: trades domain.
+"""SQL for trades, what is in them, and the objections. Only SQL here: the rules are in services/trades.py."""
 
-Extracted from database/__init__.py. Re-exported by database/__init__.py
-so callers still write `import database as db; db.fn(...)`.
-"""
-
-from datetime import timedelta
-
-import clock
-
-from ._connection import get_db
-from ._common import _SLOT_ORDER_CASE
+from database import connection as db
+from database.moves import columns
 
 
-def insert_trade(offering_team_id, receiving_team_id, offered_at):
-    conn = get_db()
-    try:
-        conn.execute(
-            "INSERT INTO trades (offering_team_id, receiving_team_id, offered_at) VALUES (?, ?, ?)",
-            (offering_team_id, receiving_team_id, offered_at),
-        )
-        trade_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
-        conn.commit()
-    finally:
-        conn.close()
+def trade(league_id, trade_id):
+    return db.one("SELECT * FROM trades WHERE league_id = ? AND id = ?", (league_id, trade_id))
+
+
+def items(league_id, trade_id):
+    """What changes hands, one row each: giver_id, player_id or pro_team_id, and the name."""
+    return db.query("""SELECT i.*, COALESCE(p.name, t.name) AS name FROM trade_items i
+                       LEFT JOIN players p ON p.id = i.player_id
+                       LEFT JOIN pro_teams t ON t.id = i.pro_team_id
+                       WHERE i.league_id = ? AND i.trade_id = ? ORDER BY i.rowid""", (league_id, trade_id))
+
+
+def add_trade(league_id, from_team, to_team, note, gives, gets, now):
+    """gives and gets are lists of items, seen from the team that makes the offer. Returns the id."""
+    trade_id = db.one("""INSERT INTO trades (league_id, from_team_id, to_team_id, note, offered_at)
+                         VALUES (?, ?, ?, ?, ?) RETURNING id""", (league_id, from_team, to_team, note, now))["id"]
+    for giver, given in ((from_team, gives), (to_team, gets)):
+        for item in given:
+            db.query("INSERT INTO trade_items (league_id, trade_id, giver_id, player_id, pro_team_id) VALUES (?, ?, ?, ?, ?)",
+                     (league_id, trade_id, giver, *columns(item)))
     return trade_id
 
 
-def insert_trade_player(trade_id, player_id, direction, team_pick=None):
-    conn = get_db()
-    try:
-        conn.execute(
-            "INSERT INTO trade_players (trade_id, player_id, team_pick, direction) VALUES (?, ?, ?, ?)",
-            (trade_id, player_id, team_pick, direction),
-        )
-        conn.commit()
-    finally:
-        conn.close()
+def with_status(league_id, status):
+    """All trades of the league that stand like this, the oldest first."""
+    return db.query("SELECT * FROM trades WHERE league_id = ? AND status = ? ORDER BY id", (league_id, status))
 
 
-def get_trade_by_id(trade_id):
-    conn = get_db()
-    row = conn.execute(
-        """
-        SELECT t.*,
-               ot.team_name AS offering_team_name, ot.owner_name AS offering_owner,
-               rt.team_name AS receiving_team_name, rt.owner_name AS receiving_owner
-        FROM trades t
-        JOIN fantasy_teams ot ON t.offering_team_id = ot.id
-        JOIN fantasy_teams rt ON t.receiving_team_id = rt.id
-        WHERE t.id = ?
-        """,
-        (trade_id,),
-    ).fetchone()
-    conn.close()
-    return row
+def due(league_id, now):
+    """Agreed trades whose time has come."""
+    return db.query("""SELECT * FROM trades WHERE league_id = ? AND status = 'accepted' AND completes_at <= ?
+                       ORDER BY completes_at, id""", (league_id, now))
 
 
-def get_trade_players(trade_id):
-    """Items (players or team picks) in a trade with direction and display info."""
-    conn = get_db()
-    rows = conn.execute(
-        """
-        SELECT tp.direction, tp.team_pick,
-               p.id AS player_id, p.player_name, p.team_name AS pro_team,
-               COALESCE(p.player_name, tp.team_pick) AS display_name,
-               COALESCE(p.role, 'Team')              AS role
-        FROM trade_players tp
-        LEFT JOIN players p ON tp.player_id = p.id
-        WHERE tp.trade_id = ?
-        ORDER BY tp.direction, display_name
-        """,
-        (trade_id,),
-    ).fetchall()
-    conn.close()
-    return rows
+def offers_of(league_id, team_id):
+    """Offers to and from this team that nobody has answered yet, the newest first."""
+    return db.query("""SELECT * FROM trades
+                       WHERE league_id = ? AND status = 'offered' AND (from_team_id = ? OR to_team_id = ?)
+                       ORDER BY id DESC""", (league_id, team_id, team_id))
 
 
-def update_trade_status(trade_id, status, resolved_at=None):
-    conn = get_db()
-    try:
-        conn.execute(
-            "UPDATE trades SET status = ?, resolved_at = ? WHERE id = ?",
-            (status, resolved_at, trade_id),
-        )
-        conn.commit()
-    finally:
-        conn.close()
+def completed(league_id, how_many):
+    return db.query("""SELECT * FROM trades WHERE league_id = ? AND status = 'completed'
+                       ORDER BY resolved_at DESC, id DESC LIMIT ?""", (league_id, how_many))
 
 
-def insert_trade_vote(trade_id, voting_team_id, vote):
-    conn = get_db()
-    try:
-        conn.execute(
-            "INSERT OR REPLACE INTO trade_votes (trade_id, voting_team_id, vote) VALUES (?, ?, ?)",
-            (trade_id, voting_team_id, vote),
-        )
-        conn.commit()
-    finally:
-        conn.close()
+def agree(league_id, trade_id, completes_at):
+    db.query("UPDATE trades SET status = 'accepted', completes_at = ? WHERE league_id = ? AND id = ? AND status = 'offered'",
+             (completes_at, league_id, trade_id))
 
 
-def get_trade_votes(trade_id):
-    conn = get_db()
-    rows = conn.execute(
-        """
-        SELECT tv.vote, ft.team_name, ft.id AS team_id
-        FROM trade_votes tv
-        JOIN fantasy_teams ft ON tv.voting_team_id = ft.id
-        WHERE tv.trade_id = ?
-        """,
-        (trade_id,),
-    ).fetchall()
-    conn.close()
-    return rows
+def move_completion(league_id, trade_id, completes_at):
+    db.query("UPDATE trades SET completes_at = ? WHERE league_id = ? AND id = ? AND status = 'accepted'",
+             (completes_at, league_id, trade_id))
 
 
-def has_voted(trade_id, team_id):
-    conn = get_db()
-    row = conn.execute(
-        "SELECT id FROM trade_votes WHERE trade_id = ? AND voting_team_id = ?",
-        (trade_id, team_id),
-    ).fetchone()
-    conn.close()
-    return row is not None
+def mark_forced(league_id, trade_id, reason):
+    """An agreed trade that already has a reason was put through by the commissioner. Nobody can object any more."""
+    db.query("UPDATE trades SET reason = ? WHERE league_id = ? AND id = ? AND status = 'accepted'",
+             (reason, league_id, trade_id))
 
 
-def get_all_trades():
-    """Summary of all trades ordered by newest first."""
-    conn = get_db()
-    rows = conn.execute(
-        """
-        SELECT t.*,
-               ot.team_name AS offering_team_name,
-               rt.team_name AS receiving_team_name
-        FROM trades t
-        JOIN fantasy_teams ot ON t.offering_team_id = ot.id
-        JOIN fantasy_teams rt ON t.receiving_team_id = rt.id
-        ORDER BY t.offered_at DESC
-        """
-    ).fetchall()
-    conn.close()
-    return rows
+def resolve(league_id, trade_id, status, reason, now):
+    """The end of a trade. A reason that is there already stays if there is no new one."""
+    db.query("""UPDATE trades SET status = ?, reason = COALESCE(?, reason), resolved_at = ?
+                WHERE league_id = ? AND id = ? AND status IN ('offered', 'accepted')""",
+             (status, reason, now, league_id, trade_id))
 
 
-def get_accepted_trades_past_veto_window():
-    """Trades accepted >24 hours ago still in 'accepted' status."""
-    cutoff = (clock.now_utc() - timedelta(hours=24)).isoformat()
-    conn = get_db()
-    rows = conn.execute(
-        "SELECT * FROM trades WHERE status = 'accepted' AND resolved_at <= ?",
-        (cutoff,),
-    ).fetchall()
-    conn.close()
-    return rows
+# ── Objections ───────────────────────────────────────────────────────────────
+
+def save_vote(league_id, trade_id, team_id, objects):
+    db.query("""INSERT INTO trade_votes (league_id, trade_id, fantasy_team_id, veto) VALUES (?, ?, ?, ?)
+                ON CONFLICT DO UPDATE SET veto = excluded.veto""", (league_id, trade_id, team_id, int(objects)))
+
+
+def objectors(league_id, trade_id):
+    """Ids of the teams that object."""
+    rows = db.query("SELECT fantasy_team_id FROM trade_votes WHERE league_id = ? AND trade_id = ? AND veto = 1",
+                    (league_id, trade_id))
+    return [row["fantasy_team_id"] for row in rows]
+
+
+def number_of_teams(league_id):
+    return db.one("SELECT COUNT(*) AS number FROM fantasy_teams WHERE league_id = ?", (league_id,))["number"]
+
+
+# ── The deadline and the log ─────────────────────────────────────────────────
+
+def week(league_id, week_no):
+    return db.one("SELECT * FROM fantasy_weeks WHERE league_id = ? AND week_no = ?", (league_id, week_no))
+
+
+def log(league_id, now, user_id, action, message):
+    db.query("INSERT INTO league_log (league_id, at, user_id, action, message) VALUES (?, ?, ?, ?, ?)",
+             (league_id, now, user_id, action, message))

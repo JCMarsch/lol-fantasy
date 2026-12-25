@@ -1,0 +1,72 @@
+{# Who comes, who goes, what it costs and when it happens. The data comes from blueprints/moves.py #}
+{% extends "base.html" %}
+{% import "moves/_words.html" as words with context %}
+{% set tab = "team" %}
+{% set in_order = situation and situation.mode != "first_come" %}
+{% set star = names[add or drop] %}
+{% set verb = "Drop" if not add else "Claim" if kind == "claim" or (situation and situation.locked_until and in_order) else "Add" %}
+{% block title %}{{ star if owner or not situation else verb ~ " " ~ star }}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/moves.css') }}">{% endblock %}
+{% block content %}
+{% set known = looks().get(add or drop) %}
+{{ ui.strip(star if owner or not situation else verb ~ " " ~ star, words.rosters_are(situation), champion=known.champion if known else "") }}
+<div class="narrow">
+{% if problem %}<p class="notice error alone" role="alert">{{ icon("x", 20) }}<span>{{ problem }}</span></p>{% endif %}
+{% if not situation %}
+<section class="panel">{{ ui.empty("Not now", words.rosters_are(situation)) }}</section>
+{% elif add and owner %}
+<section class="panel">
+  {% call ui.empty(star ~ (" is on your team" if owner == g.team.id else " is on " ~ words.person(owner) ~ "'s team"), "" if owner == g.team.id else "You can offer a trade.") %}
+  {% if owner != g.team.id and situation.rules.trades.veto != "no_trades" %}<a class="btn main" href="{{ url_for('trades.new', get=add[0] ~ '-' ~ add[1], **{'with': owner}) }}">Offer a trade</a>{% endif %}
+  {% endcall %}
+</section>
+{% elif add and not in_pool %}
+<section class="panel">{{ ui.empty(star ~ " can't be added", "Only players in a team's line-up, in a pro team that is still in the competition, can join a team.") }}</section>
+{% elif add and not could_go and not fits_already %}
+<section class="panel">{{ ui.empty("No place for " ~ star, "Whoever you could drop is part of a trade that is about to go through, or the role doesn't fit your line-up.") }}</section>
+{% elif not add and drop not in roster %}
+<section class="panel">{{ ui.empty(star ~ " isn't on your team") }}</section>
+{% else %}
+<form method="post" action="{{ url_for('moves.create') }}">
+  {{ ui.csrf() }}
+  {% if add %}<input type="hidden" name="add" value="{{ add[0] }}-{{ add[1] }}">{% endif %}
+  <section class="panel flush">
+    {% if add %}
+    <div class="phd"><h2>Who goes?</h2>{% if situation.week %}<p>Projected points in {{ situation.week.label }}, and the difference {{ star }} makes.</p>{% endif %}</div>
+    <ul class="rows picks">
+      {% if fits_already %}<li><label><input type="radio" name="drop" value=""{% if not drop %} checked{% endif %}><span class="who"><span class="t"><b class="name">Nobody</b><small>You have a free place for {{ star }}.</small></span></span>{% if add in expected %}<span class="n"><b class="big">{{ expected[add]|pts }}</b></span>{% endif %}</label></li>{% endif %}
+      {% for item in could_go %}
+      <li><label><input type="radio" name="drop" value="{{ item[0] }}-{{ item[1] }}"{% if item == drop %} checked{% endif %}>
+        {{ ui.who(item, roster[item].name, roster[item].role|role_name) }}
+        {% if item in expected %}<span class="n"><b class="big">{{ expected[item]|pts }}</b>{{ ui.diff(expected[add] - expected[item], loss=True) }}</span>{% endif %}
+      </label></li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <input type="hidden" name="drop" value="{{ drop[0] }}-{{ drop[1] }}">
+    <ul class="rows"><li>{{ ui.who(drop, star, roster[drop].role|role_name) }}{% if drop in expected %}<span class="n"><b class="big">{{ expected[drop]|pts }}</b><small>in {{ situation.week.label }}</small></span>{% endif %}</li></ul>
+    {% endif %}
+  </section>
+  <section class="panel">
+    <h2>What happens</h2>
+    <ul class="facts">
+      {% if kind == "claim" %}
+      <li><b>When</b>{{ star }} is on waivers. Claims are settled {{ settled_at|when }}, in waiver order. Only you can see yours.</li>
+      {% elif settled_at %}
+      <li><b>When</b>Rosters are locked, so this is tried when they open, {{ settled_at|when }}. {% if add %}{{ "It doesn't matter who asked first: the waiver order decides." if in_order else "Whoever asked first goes first." }}{% endif %}</li>
+      {% else %}
+      {# With a lock ahead, no match is on while rosters are open. Without one, today's matches may have begun. #}
+      {% set counts = "" if situation.locks_at else " It counts for matches from " ~ situation.counts_from|day ~ "." %}
+      <li><b>When</b>At once.{{ counts }}{{ " You have an empty place until you add somebody." if not add }}</li>{% endif %}
+      {% if add and in_order %}
+      <li><b>What it costs</b>{% if not costs_place %}Nothing.{% elif place == last_place %}Nothing. You are last in the waiver order already.{% else %}{{ "If you win it, you" if kind == "claim" or settled_at else "You" }} go from {{ place|ordinal }} to {{ last_place|ordinal }} in the waiver order.{% endif %}</li>
+      {% endif %}
+      <li><b>Whoever goes</b>{{ "Goes on waivers, so anybody can claim them." if in_order else "Is free for anybody at once." }}</li>
+      {% if add and (kind == "claim" or settled_at) %}<li><b>If you miss out</b>Everybody stays where they are, and you get a message.</li>{% endif %}
+    </ul>
+    <div class="acts"><a class="btn plain" href="{{ page_url('players.index') or url_for('moves.index') }}">Not now</a><button class="btn {{ 'main' if add else 'danger' }}">{{ verb }} {{ star }}</button></div>
+  </section>
+</form>
+{% endif %}
+</div>
+{% endblock %}

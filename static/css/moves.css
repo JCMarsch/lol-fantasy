@@ -1,0 +1,65 @@
+/* Moves and trades: what these pages need besides pieces.css. */
+
+/* buttons at the end of a row */
+.ops { display: flex; align-items: center; gap: 2px; }
+.ops .tool { color: var(--accent); }
+.inh { padding: 14px 16px 4px; border-top: 1px solid var(--line); }
+.phd > a { display: inline-flex; align-items: center; min-height: 44px; margin: -10px 0; font-weight: 600; }
+.moves a { color: #fff; }
+.moves a::after { content: ""; position: absolute; inset: 0; }              /* the whole band is the link */
+.moves a:focus-visible { outline: 0; }
+.moves a:focus-visible::after { outline: 3px solid #fff; outline-offset: -4px; }
+.morel { padding: 14px 16px 18px; text-align: center; }
+.notice.alone { margin: 12px 8px 0; }
+
+/* choosing people: the whole row can be tapped */
+.panel.flush .rows.picks li { padding: 0; }
+.picks label { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 8px 16px; cursor: pointer; }
+.picks label:hover { background: var(--sunken); }
+.picks label:has(:checked) { background: var(--you); box-shadow: inset 4px 0 0 var(--fill); }
+.picks label:has(:focus-visible) { outline: 3px solid var(--accent); outline-offset: -3px; }
+.picks input:focus-visible { outline: 0; }
+.picks input { flex: none; }
+.rows .n { display: grid; justify-items: end; line-height: 1.25; }
+.rows .n small { color: var(--text-2); }
+
+/* the waiver order */
+.order { margin-top: 12px; }
+.order li { display: grid; grid-template-columns: 20px 22px minmax(0, 1fr); align-items: center; gap: 10px; min-height: 40px; padding: 0 8px; border-top: 1px solid var(--line); }
+.order li:first-child { border-top: 0; }
+.order b { font-stretch: 112%; text-align: right; }
+.order .me { background: var(--you); border-radius: 8px; font-weight: 700; }
+
+/* short facts, each with a word in front */
+.facts li { padding: 10px 0; border-top: 1px solid var(--line); text-wrap: pretty; }
+.facts li:first-child { border-top: 0; }
+.facts b { display: block; }
+
+/* a trade */
+.trade-with { display: flex; align-items: end; gap: 8px; flex-wrap: wrap; }
+.trade-with .field { flex: 1; min-width: 0; }
+.two { display: grid; }
+.two fieldset { min-width: 0; }
+.two legend { padding: 16px 16px 6px; font-size: 18px; font-weight: 800; font-stretch: 112%; }
+.two .pic.tile { width: 46px; height: 38px; }
+.quote { font-size: var(--t4); font-weight: 560; overflow-wrap: anywhere; }
+.fitline { display: flex; gap: 8px; align-items: flex-start; margin-top: 12px; font-weight: 550; }
+.fitline .i { flex: none; margin-top: 1px; color: var(--win); }
+.fitline.bad .i { color: var(--loss); }
+.ahead thead th { padding: 0 0 6px; color: var(--text-2); font-size: var(--t2); }
+.ahead :is(td, thead th:not(:first-child)) { padding-left: 12px; text-align: right; }
+.note + .ahead { margin-top: 16px; }
+.ahead + .ahead { margin-top: 22px; }
+.votes { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 14px; }
+.note + details { margin-top: 14px; }
+.admin-only { display: grid; gap: 14px; margin-top: 14px; }
+
+@media (min-width: 740px) {
+  .notice.alone { margin: 16px 0 0; }
+  .picks label { padding-inline: 24px; }
+  .inh { padding-inline: 24px; }
+  .two { grid-template-columns: 1fr 1fr; }
+  .two fieldset + fieldset { border-left: 1px solid var(--line); }
+  .two legend { padding-inline: 24px; }
+  .two .pic.tile { width: 58px; height: 44px; }
+}
