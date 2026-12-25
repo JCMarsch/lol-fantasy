@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 import pytest
 
 from helpers import (
-    _champ_key,
+    champ_key,
     _sort_roster,
     _week_range,
     is_roster_locked,
@@ -12,37 +12,37 @@ from helpers import (
 
 class TestChampKey:
     def test_empty_returns_empty(self):
-        assert _champ_key("") == ""
-        assert _champ_key(None) == ""
+        assert champ_key("") == ""
+        assert champ_key(None) == ""
 
     def test_plain_name_unchanged(self):
-        assert _champ_key("Ahri") == "Ahri"
-        assert _champ_key("Zed") == "Zed"
+        assert champ_key("Ahri") == "Ahri"
+        assert champ_key("Zed") == "Zed"
 
     def test_wukong_maps_to_monkeyking(self):
-        assert _champ_key("Wukong") == "MonkeyKing"
+        assert champ_key("Wukong") == "MonkeyKing"
 
     def test_renata_glasc_maps_to_renata(self):
-        assert _champ_key("Renata Glasc") == "Renata"
-        assert _champ_key("RenataGlasc") == "Renata"
+        assert champ_key("Renata Glasc") == "Renata"
+        assert champ_key("RenataGlasc") == "Renata"
 
     def test_nunu_willump_maps_to_nunu(self):
-        assert _champ_key("Nunu & Willump") == "Nunu"
-        assert _champ_key("Nunu&Willump") == "Nunu"
+        assert champ_key("Nunu & Willump") == "Nunu"
+        assert champ_key("Nunu&Willump") == "Nunu"
 
     def test_fiddlesticks_casing(self):
-        assert _champ_key("Fiddlesticks") == "FiddleSticks"
+        assert champ_key("Fiddlesticks") == "FiddleSticks"
 
     def test_apostrophe_stripped(self):
-        assert _champ_key("Kai'Sa") == "KaiSa"
-        assert _champ_key("Cho'Gath") == "ChoGath"
+        assert champ_key("Kai'Sa") == "KaiSa"
+        assert champ_key("Cho'Gath") == "ChoGath"
 
     def test_spaces_stripped(self):
-        assert _champ_key("Lee Sin") == "LeeSin"
-        assert _champ_key("Master Yi") == "MasterYi"
+        assert champ_key("Lee Sin") == "LeeSin"
+        assert champ_key("Master Yi") == "MasterYi"
 
     def test_dots_stripped(self):
-        assert _champ_key("Dr. Mundo") == "DrMundo"
+        assert champ_key("Dr. Mundo") == "DrMundo"
 
 
 class TestSortRoster:

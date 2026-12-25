@@ -1,0 +1,14 @@
+{% extends "_shared/door.html" %}
+{% block title %}Sign in{% endblock %}
+{% block words %}
+<h1>Sign in</h1>
+<p class="say">Fantasy pro League of Legends, against your friends.</p>
+{{ ui.notices() }}
+<form method="post">
+  {{ ui.csrf() }}
+  {{ ui.field("Username", "username", username, autocomplete="username", autocapitalize="none", spellcheck="false", required=true) }}
+  {{ ui.field("Password", "password", type="password", autocomplete="current-password", required=true) }}
+  <button class="btn main">Sign in</button>
+</form>
+<p class="help">Forgotten your password? Ask your league's admin.</p>
+{% endblock %}

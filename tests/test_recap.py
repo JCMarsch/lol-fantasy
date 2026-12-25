@@ -6,9 +6,8 @@ silently drop a key from the render_template context.
 """
 
 
-def test_compute_team_awards_structure(seeded_client):
+def test_compute_team_awards_structure(old_seeded_db):
     """Must return every key the template expects, even when awards resolve to None."""
-    _, _ = seeded_client
     from services import recap
     out = recap.compute_team_awards()
     for key in ("champ_row", "consistent_team_name", "consistent_stdev",
@@ -20,8 +19,7 @@ def test_compute_team_awards_structure(seeded_client):
     assert out["champ_row"]["team_name"] == "Blast Zone"
 
 
-def test_compute_player_awards_structure(seeded_client):
-    _, _ = seeded_client
+def test_compute_player_awards_structure(old_seeded_db):
     from services import recap
     out = recap.compute_player_awards()
     for key in ("best_game_player", "best_game_pts", "best_game_date",
@@ -31,8 +29,7 @@ def test_compute_player_awards_structure(seeded_client):
         assert key in out
 
 
-def test_compute_fun_stats_structure(seeded_client):
-    _, _ = seeded_client
+def test_compute_fun_stats_structure(old_seeded_db):
     from services import recap
     out = recap.compute_fun_stats()
     for key in ("closest_matchup", "biggest_blowout", "highest_week", "lowest_week"):

@@ -1,24 +1,14 @@
 {
   "name": "Rifty Fantasy",
   "short_name": "Rifty",
-  "description": "LCK Fantasy League",
+  "description": "Fantasy leagues for pro League of Legends",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#09090f",
-  "theme_color": "#09090f",
-  "orientation": "portrait-primary",
+  "background_color": "#10171f",
+  "theme_color": "#141c26",
   "icons": [
-    {
-      "src": "/static/icons/icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "/static/icons/icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any maskable"
-    }
+    { "src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/static/icons/icon-512-full.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

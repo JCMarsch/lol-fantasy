@@ -1,0 +1,48 @@
+{# Pieces that many pages use. In a template: {% import "_shared/ui.html" as ui %} #}
+
+{# Every <form method="post"> needs this line, or the server refuses it. #}
+{% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endmacro %}
+
+{# The top of a page: its name on a team's colour, a white line, and past it a champion or the team's badge.
+   say: one sentence under the name. champion: a Data Dragon name, shown only if art is switched on.
+   With {% call ui.strip(...) %}...{% endcall %} you can put a button under the sentence. #}
+{% macro strip(title, say="", team_kit=None, champion="") %}
+{% set worn = team_kit or my_kit() %}
+<header class="ph kit-{{ worn[0] }}">
+  <div class="ph-a">{{ crest(worn, 200) }}{% if champion %}{{ art("champions", champion) }}{% endif %}</div>
+  <div class="ph-t"><h1>{{ title }}</h1>{% if say %}<p>{{ say }}</p>{% endif %}{% if caller is defined %}{{ caller() }}{% endif %}</div>
+</header>
+{% endmacro %}
+
+{# A labelled field. help is a line under it. Anything else becomes an attribute of the <input>. #}
+{% macro field(label, name, value="", type="text", help="") %}
+<label class="field"><b>{{ label }}</b>
+  <input type="{{ type }}" name="{{ name }}" value="{{ value }}"{{ kwargs|xmlattr }}>
+  {% if help %}<small>{{ help }}</small>{% endif %}
+</label>
+{% endmacro %}
+
+{# Messages from flash(). flash("Saved.") is good news, flash("...", "error") and flash("...", "warn") are not. #}
+{% macro notices() %}
+{% set signs = {"error": "x", "warn": "warn"} %}
+{% with messages = get_flashed_messages(with_categories=true) %}
+{% if messages %}<div class="notices wrap" role="status">
+  {% for kind, message in messages %}<p class="notice {{ kind }}">{{ icon(signs.get(kind, "check"), 20) }}<span>{{ message }}</span></p>{% endfor %}
+</div>{% endif %}
+{% endwith %}
+{% endmacro %}
+
+{% macro mark(size=28) %}<img src="{{ url_for('static', filename='img/rifty-icon.svg') }}" width="{{ size }}" height="{{ size }}" alt=""><span class="wm">Rifty</span>{% endmacro %}
+
+{% macro head(theme="#141c26") %}
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="{{ theme }}">
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/rifty-icon.svg') }}">
+<link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/apple-touch-icon.png') }}">
+<link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/base.css') }}">
+{% endmacro %}
+
+{% macro small_print() %}<footer class="foot">Rifty is a fan project. It isn't endorsed by Riot Games.</footer>{% endmacro %}

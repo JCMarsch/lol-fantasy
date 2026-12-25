@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Your account{% endblock %}
+{% block content %}
+{{ ui.strip(g.user.display_name, "Your account, the same in every league.") }}
+<div class="narrow">
+  <section class="panel">
+    <h2>Details</h2>
+    <form class="form" method="post" action="{{ url_for('auth.save_details') }}">
+      {{ ui.csrf() }}
+      {{ ui.field("Name", "display_name", g.user.display_name, help="What the others see.", maxlength=40, required=true) }}
+      {{ ui.field("Username", "username", g.user.username, help="What you sign in with.", maxlength=40, autocapitalize="none", spellcheck="false", required=true) }}
+      <label class="field"><b>Time zone</b>
+        <select name="time_zone">
+          {% for zone in zones %}<option value="{{ zone }}"{% if zone == g.user.time_zone %} selected{% endif %}>{{ zone.replace("_", " ") }}</option>{% endfor %}
+        </select>
+        <small>All times on the site are shown in it.</small>
+      </label>
+      <button class="btn main">Save</button>
+    </form>
+  </section>
+  <section class="panel">
+    <h2>Password</h2>
+    <p class="note">Changing it signs out your other devices.</p>
+    <form class="form" method="post" action="{{ url_for('auth.change_password') }}">
+      {{ ui.csrf() }}
+      <input type="text" name="username" value="{{ g.user.username }}" autocomplete="username" hidden>
+      {{ ui.field("Current password", "current_password", type="password", autocomplete="current-password", required=true) }}
+      {{ ui.field("New password", "new_password", type="password", help="At least 8 characters.", minlength=8, autocomplete="new-password", required=true) }}
+      {{ ui.field("New password again", "new_password_again", type="password", minlength=8, autocomplete="new-password", required=true) }}
+      <button class="btn main">Change password</button>
+    </form>
+  </section>
+  <section class="panel">
+    <h2>Sign out</h2>
+    <p class="note">On this device only.</p>
+    <form method="post" action="{{ url_for('auth.logout') }}">{{ ui.csrf() }}<button class="btn plain">Sign out</button></form>
+  </section>
+</div>
+{% endblock %}

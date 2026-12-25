@@ -1,0 +1,10 @@
+{% extends "_shared/door.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block left %}{% endblock %}
+{% block right %}{% endblock %}
+{% block over %}<span class="code">{{ code }}</span>{% endblock %}
+{% block words %}
+<h1>{{ title }}</h1>
+<p class="say">{{ text }}</p>
+<a class="btn main" href="/">Back to your leagues</a>
+{% endblock %}
