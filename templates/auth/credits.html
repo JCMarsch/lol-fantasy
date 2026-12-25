@@ -1,0 +1,13 @@
+{% extends "_shared/door.html" %}
+{% block title %}Notices and thanks{% endblock %}
+{% block words %}
+<h1>Notices and thanks</h1>
+<div class="words">
+  <p>Rifty isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games and all associated properties are trademarks or registered trademarks of Riot Games, Inc.</p>
+  <h2>Where the numbers come from</h2>
+  <p>Fixtures, results and statistics come from <a href="https://lol.fandom.com/">Leaguepedia</a>, written by its volunteers and shared under <a href="https://www.fandom.com/licensing">CC BY-SA</a>. We add them up into fantasy points.</p>
+  <p>Some statistics come from <a href="https://oracleselixir.com/">Oracle's Elixir</a>.</p>
+  <p>Champion art comes from Riot's Data Dragon and belongs to Riot Games.</p>
+</div>
+<p class="acts"><a class="btn plain" href="{{ url_for('auth.home') }}">Back to Rifty</a></p>
+{% endblock %}

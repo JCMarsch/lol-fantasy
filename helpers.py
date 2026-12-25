@@ -1,6 +1,5 @@
 """Small functions that many pages use. The ones in TEMPLATE_HELPERS can be called in every template."""
 
-import os
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -8,7 +7,8 @@ from flask import current_app, g, url_for
 from markupsafe import Markup
 
 import clock
-from database import site, users
+from database import users
+from pictures import art, champ_key, find_picture, looks, pic, pro_colour, show_art
 
 
 # ── Addresses and tabs ───────────────────────────────────────────────────────
@@ -110,38 +110,64 @@ def icon(name, size=20):
                   '<use href="{1}#i-{2}"/></svg>').format(size, icons, name)
 
 
-# ── Pictures ─────────────────────────────────────────────────────────────────
-# Champion art, player photos and team logos are not in the repository. They are shown only when the site
-# setting show_art is "1" and the file is there. Otherwise every page gets a plain field of colour, so a
-# page has to look right without them.
+# ── Two sides of a matchup ───────────────────────────────────────────────────
+# The line between two teams leans over whoever is behind. The numbers go into data-vars, the CSS does the rest.
 
-ART_FOLDERS = ("champions", "players", "teams")
-
-
-def art_folder():
-    """Where the pictures are, or "" if there are none. It lies outside the repository, on the volume."""
-    return os.environ.get("ART_FOLDER", "")
+def lean(ours, theirs):
+    """How far the line leans, in per cent of the width: 1 for every 3 points, 15 at most. 0 = upright."""
+    if ours is None or theirs is None:
+        return 0
+    return round(max(-15, min(15, (ours - theirs) / 3)), 2)
 
 
-def show_art():
-    if "show_art" not in g:
-        g.show_art = bool(art_folder()) and site.setting("show_art", "0") == "1"
-    return g.show_art
+def push(gap):
+    """How far the better one of a pair comes past the middle of the row: 1 per cent for every 5 points, 6 at most.
+    Below 0 it is the right side that comes across."""
+    return round(max(-6, min(6, (gap or 0) / 5)), 2)
 
 
-def art(kind, name, x=50, y=30):
-    """A picture that fills the box around it, or a plain field of colour if there is none.
+def form_bars(last, average):
+    """His last games as small bars, above the line if they were better than his average and below if not.
+    `last` and `average` are what projections.details() gives."""
+    if not last or not average or average <= 0:
+        return ""
+    bars = Markup("")
+    for number, points in enumerate(last):
+        better = points >= average
+        height = max(1.5, min(10.5, abs(points / average - 1) * 16))
+        bars += Markup('<path class="{}" d="M{} 11V{}"/>').format(
+            "u" if better else "d", 4 + number * 8, round(11 - height if better else 11 + height, 1))
+    said = f"Last {len(last)} games: {', '.join(pts(points) for points in last)}. Average {pts(average)}"
+    return Markup('<svg class="tk" viewBox="0 0 {} 22" role="img" aria-label="{}"><path class="b" d="M0 11H{}"/>{}</svg>').format(
+        len(last) * 8, said, len(last) * 8, bars)
 
-    kind is one of ART_FOLDERS. name is the file name without .webp, for a champion his Data Dragon
-    name (champ_key). x and y say where the face is, in per cent of the picture.
-    """
-    if kind not in ART_FOLDERS:
-        raise ValueError(f"Unknown kind of picture: {kind}")
-    file_name = f"{name}.webp"
-    if not show_art() or not os.path.isfile(os.path.join(art_folder(), kind, file_name)):
-        return Markup('<span class="art plain" aria-hidden="true"></span>')
-    return Markup('<span class="art" data-vars="--fx:{};--fy:{}" aria-hidden="true"><img src="{}" alt=""></span>').format(
-        x, y, url_for("auth.art_file", kind=kind, file_name=file_name))
+
+# ── Numbers and words ────────────────────────────────────────────────────────
+
+def pts(points):
+    """81.25 -> "81.3". Always one figure after the point, and nothing at all if there is no number."""
+    if points is None:
+        return ""
+    return f"{round(points, 1) + 0.0:.1f}".replace("-", "\u2212")    # + 0.0 turns "-0.0" into "0.0". \u2212 is a real minus
+
+
+def signed(points):
+    """12.34 -> "+12.3", for a difference."""
+    if points is None:
+        return ""
+    return ("+" if round(points, 1) > 0 else "") + pts(points)
+
+
+def ordinal(number):
+    """3 -> "3rd"."""
+    if number % 100 in (11, 12, 13):
+        return f"{number}th"
+    return f"{number}{ {1: 'st', 2: 'nd', 3: 'rd'}.get(number % 10, 'th') }"
+
+
+def role_name(role):
+    """What people call the roles. In the database they are ADC and Team."""
+    return {"ADC": "Bot", "Team": "Pro team"}.get(role, role)
 
 
 # ── Times ────────────────────────────────────────────────────────────────────
@@ -169,29 +195,9 @@ def utc_text(moment):
     return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-_CHAMP_ALIASES = {
-    "Nunu & Willump":  "Nunu",
-    "Nunu&Willump":    "Nunu",
-    "Wukong":          "MonkeyKing",
-    "Renata Glasc":    "Renata",
-    "RenataGlasc":     "Renata",
-    "Fiddlesticks":    "FiddleSticks",
-}
-
-
-def champ_key(name):
-    """A champion's name as Data Dragon writes it in file names."""
-    if not name:
-        return ""
-    if name in _CHAMP_ALIASES:
-        return _CHAMP_ALIASES[name]
-    key = name.replace("'", "").replace(" ", "").replace(".", "").replace("&", "")
-    return _CHAMP_ALIASES.get(key, key)
-
-
 TEMPLATE_HELPERS = [page_url, tabs, league_pages, my_leagues, unread, kit, kit_at, my_kit, crest, icon, show_art,
-                    art, champ_key]
-TEMPLATE_FILTERS = [when, day]
+                    art, champ_key, find_picture, looks, pic, pro_colour, lean, push, form_bars]
+TEMPLATE_FILTERS = [when, day, pts, signed, ordinal, role_name]
 
 
 # ── From the 2026 app ────────────────────────────────────────────────────────

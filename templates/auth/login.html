@@ -1,5 +1,8 @@
 {% extends "_shared/door.html" %}
 {% block title %}Sign in{% endblock %}
+{# Anybody can open this page, so it shows champions only: never a player's photo or a team's logo. #}
+{% block left %}{{ super() }}{{ art("champions", "Jhin") }}{% endblock %}
+{% block right %}{{ super() }}{{ art("champions", "Ezreal") }}{% endblock %}
 {% block words %}
 <h1>Sign in</h1>
 <p class="say">Fantasy pro League of Legends, against your friends.</p>

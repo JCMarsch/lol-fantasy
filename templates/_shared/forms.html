@@ -1,0 +1,55 @@
+{# Rows of a form: the question on the left, the answer on the right. In a template:
+     {% import "_shared/forms.html" as forms with context %}
+   A field with words to type in is ui.field(). Every form still needs {{ ui.csrf() }}.
+   error: a sentence about what is wrong with this field, shown under it. #}
+
+{% macro _error(name, error) %}{% if error %}<p class="ferr" id="err-{{ name }}">{{ error }}</p>{% endif %}{% endmacro %}
+{% macro _label(name, label, help) %}<label for="f-{{ name }}"><b>{{ label }}</b>{% if help %}<small>{{ help }}</small>{% endif %}</label>{% endmacro %}
+{% macro _points_at(name, error) %}{% if error %} aria-invalid="true" aria-describedby="err-{{ name }}"{% endif %}{% endmacro %}
+
+{# A number with a button on either side. Without JavaScript it is an ordinary field. #}
+{% macro stepper(name, label, value, low, high, step=1, help="", error="") %}
+<div class="frow">{{ _label(name, label, help) }}
+  <span class="stepper"><button type="button" data-step="-{{ step }}" aria-label="Less: {{ label }}">{{ icon("minus", 18) }}</button>
+    <input id="f-{{ name }}" name="{{ name }}" type="text" inputmode="decimal" value="{{ value }}" data-low="{{ low }}" data-high="{{ high }}" autocomplete="off"{{ _points_at(name, error) }}>
+    <button type="button" data-step="{{ step }}" aria-label="More: {{ label }}">{{ icon("plus", 18) }}</button></span>
+  {{ _error(name, error) }}
+</div>
+{% endmacro %}
+
+{# options: [(value, "Words"), ...] #}
+{% macro select(name, label, options, value, help="", error="") %}
+<div class="frow">{{ _label(name, label, help) }}
+  <select id="f-{{ name }}" name="{{ name }}"{{ _points_at(name, error) }}>{% for one, words in options %}<option value="{{ one }}"{% if one|string == value|string %} selected{% endif %}>{{ words }}</option>{% endfor %}</select>
+  {{ _error(name, error) }}
+</div>
+{% endmacro %}
+
+{# On or off. A box that is off sends nothing at all, so ask for it with request.form.get(name) == "1". #}
+{% macro toggle(name, label, on, help="") %}
+<div class="frow">{{ _label(name, label, help) }}<input type="checkbox" role="switch" class="switchbox" id="f-{{ name }}" name="{{ name }}" value="1"{% if on %} checked{% endif %}></div>
+{% endmacro %}
+
+{# A few answers that each need a line of explanation. options: [(value, "Words", "What it means"), ...] #}
+{% macro choice(name, question, options, value, help="", error="") %}
+<fieldset class="choice"><legend>{{ question }}</legend>{% if help %}<p class="note">{{ help }}</p>{% endif %}
+  {% for one, words, meaning in options %}<label><input type="radio" name="{{ name }}" value="{{ one }}"{% if one|string == value|string %} checked{% endif %}><span><b>{{ words }}</b>{% if meaning %}<small>{{ meaning }}</small>{% endif %}</span></label>{% endfor %}
+  {{ _error(name, error) }}
+</fieldset>
+{% endmacro %}
+
+{# What few people change. now: how it stands, in a few words, so that nobody has to open it to know. #}
+{% macro more(title, now="") %}
+<details class="morer"><summary><span><b>{{ title }}</b>{% if now %}<small>{{ now }}</small>{% endif %}</span>{{ icon("down", 20) }}</summary>{{ caller() }}</details>
+{% endmacro %}
+
+{# The bar at the foot of a long form. Put it last inside the <form>, with its buttons between call and endcall. #}
+{% macro save_bar(title="", say="") %}
+<div class="savebar">{% if title or say %}<p>{% if title %}<b>{{ title }}</b>{% endif %}{{ say }}</p>{% endif %}{{ caller() }}</div>
+{% endmacro %}
+
+{# Two or three views of one page: views([("next", "Now and next", "/l/2/fixtures"), ...], "next", "Which weeks")
+   With style="chips" they are smaller and there can be many. #}
+{% macro views(links, current, label, style="seg") %}
+<nav class="{{ style }}" aria-label="{{ label }}">{% for key, words, address in links %}<a href="{{ address }}"{% if key == current %} aria-current="page"{% endif %}>{{ words }}</a>{% endfor %}</nav>
+{% endmacro %}

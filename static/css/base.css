@@ -3,7 +3,8 @@
    6 art and the strip on top of a page  7 sign-in and error pages  8 my leagues  9 wide screens
 
    The one idea: two managers' colours meet on a slanted line. Colour runs to the edges of the screen, white
-   paper starts where the reading starts. A screen that needs more has its own file, for example draft.css. */
+   paper starts where the reading starts. Bands, list rows and forms are in pieces.css. A screen that needs
+   more has its own file, for example draft.css. */
 
 /* ---------- 1 type and tokens ---------- */
 /* Mona Sans is one file with every weight and width (OFL, see fonts/OFL-mona-sans.txt) */
@@ -155,6 +156,7 @@ main:focus { outline: 0; }
   content: ""; position: absolute; inset: auto 7px 0; height: 4px; background: color-mix(in srgb, var(--me-c) 62%, #fff);
 }
 
+.foot a { display: inline-block; padding: 12px 0; margin: -12px 0; text-decoration: underline; text-underline-offset: 3px; }
 .foot { padding: 20px var(--side); color: var(--text-2); font-size: var(--t2); text-align: center; text-wrap: balance; }
 
 /* ---------- 5 pieces every page may use ---------- */
@@ -243,23 +245,34 @@ dialog[open]::backdrop { animation: fade .2s ease; }
 #toast.on { opacity: 1; visibility: visible; }
 
 /* ---------- 6 art and the strip on top of a page ---------- */
-/* A painting that covers its box. --fx and --fy say where the face is, in per cent. Without art it is empty,
-   and the ground and the badge underneath are what you see */
-.art { position: absolute; inset: 0; overflow: hidden; }
-.art img { width: 100%; height: 100%; object-fit: cover; object-position: calc(var(--fx, 50) * 1%) calc(var(--fy, 30) * 1%); }
+/* A champion's painting. The face, at --fx --fy per cent of the picture, lands at --tx --ty of the box (0 to 1),
+   and --z says how much taller than the box the picture is drawn. It never leaves an edge of the box uncovered.
+   1.6946 is the shape of every painting, 1215 by 717. pictures.py knows where the faces are.
+   Without art it is empty, and the ground and the badge underneath are what you see. */
+.art { position: absolute; inset: 0; overflow: hidden; container-type: size; }
+.art:not(.plain) { background: var(--k, var(--ink)); }
+.art img {
+  --h: max(calc(var(--z, 1.5) * 100cqh), 59.2cqw);
+  --w: calc(var(--h) * 1.6946);
+  position: absolute; height: var(--h); width: var(--w); max-width: none;
+  left: max(calc(100cqw - (1 - var(--fx, 55) / 100) * var(--w)), min(calc(var(--tx, .3) * 100cqw), calc(var(--fx, 55) / 100 * var(--w))));
+  top: max(calc(100cqh - (1 - var(--fy, 28) / 100) * var(--h)), min(calc(var(--ty, .4) * 100cqh), calc(var(--fy, 28) / 100 * var(--h))));
+  transform: translate(calc(var(--fx, 55) * -1%), calc(var(--fy, 28) * -1%));
+}
 
 .crest { fill: var(--c); }
 :is(.top, .ph, .faces, .on-colour) .crest > path { stroke: rgba(255, 255, 255, .85); stroke-width: 2; }
 
-/* The page's name on a team's colour, a white line, and past it the art or the team's badge */
+/* The page's name on a team's colour, a white line, and past it a champion or the team's badge */
 .ph { position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: flex-end; min-height: 132px; background: var(--c); color: #fff; }
-.ph-t { width: 56%; padding: 16px 0 14px var(--side); }
+.ph-t { width: 50%; padding: 16px 14px 14px var(--side); }
 .ph h1 { font-size: 30px; line-height: 1; font-weight: 900; font-stretch: 125%; }
 .ph p { margin-top: 6px; font-size: 13.5px; line-height: 18px; font-weight: 560; text-wrap: pretty; }
-.ph .btn { margin-top: 10px; }
-.ph-a, .ph::before { position: absolute; z-index: -1; inset: 0 0 0 52%; }
+.ph .btn { margin-top: 10px; background: #fff; color: var(--ink); }
+.ph-a, .ph::before { position: absolute; z-index: -1; inset: 0 0 0 46%; }
 .ph::before { content: ""; background: #fff; clip-path: polygon(40px 0, 100% 0, 100% 100%, 0 100%); }
 .ph-a { overflow: hidden; background: var(--ground); clip-path: polygon(45px 0, 100% 0, 100% 100%, 5px 100%); }
+.ph-a .art { --tx: .56; --ty: .42; --z: 1.9; }
 .ph-a .crest { position: absolute; left: 58%; top: 50%; width: 190px; height: 209px; transform: translate(-50%, -46%) rotate(8deg); }
 /* the ground behind a badge: the team's colour in slabs, each cut with the slope of the line */
 .ph, .faces { --ground: linear-gradient(107deg,
@@ -286,6 +299,9 @@ dialog[open]::backdrop { animation: fade .2s ease; }
 .face .crest { position: absolute; top: 50%; height: 78%; width: auto; aspect-ratio: 40 / 44; transform: translateY(-50%); filter: drop-shadow(0 10px 18px rgba(16, 23, 31, .45)); }
 .face.a .crest { left: 8%; }
 .face.b .crest { right: 8%; }
+.face .art { --ty: .42; --z: clamp(1, calc(.34 / var(--fs, .2)), 2.2); }     /* both faces about the same size */
+.face.a .art { --tx: .24; right: 42%; }
+.face.b .art { --tx: .62; left: 42%; }
 .faces .code {
   position: absolute; inset: 0; z-index: 1; display: grid; place-items: center;
   font-size: clamp(120px, 38vw, 170px); font-weight: 900; font-stretch: 125%; line-height: 1; letter-spacing: -.02em;
@@ -304,6 +320,10 @@ dialog[open]::backdrop { animation: fade .2s ease; }
 .door .help { margin-top: 16px; font-size: 14px; }
 .door .notices { padding: 0 0 16px; }
 .door :focus-visible { outline-color: #fff; }
+.door .foot a { color: #fff; }
+.door .words { display: grid; gap: 10px; margin-top: 12px; }
+.door .words h2 { margin-top: 14px; font-size: var(--t5); }
+.door .words a { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
 .door .foot { color: #b9c3cc; text-align: left; max-width: 440px; width: 100%; margin-inline: auto; padding-inline: 0; }
 
 /* ---------- 8 my leagues ---------- */
@@ -351,6 +371,7 @@ a.lg:hover h2 { text-decoration: underline; text-underline-offset: 4px; text-dec
   .ph-a, .ph::before { left: 44%; }
   .ph::before { clip-path: polygon(78px 0, 100% 0, 100% 100%, 0 100%); }
   .ph-a { clip-path: polygon(85px 0, 100% 0, 100% 100%, 7px 100%); }
+  .ph-a .art { --tx: .5; --ty: .4; --z: 2.3; }
   .ph-a .crest { left: 52%; width: 330px; height: 363px; }
 
   .door main { flex-direction: row; min-height: 100svh; }

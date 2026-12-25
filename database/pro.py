@@ -121,6 +121,10 @@ def team(pro_team_id):
     return db.one("SELECT * FROM pro_teams WHERE id = ?", (pro_team_id,))
 
 
+def teams():
+    return db.query("SELECT * FROM pro_teams ORDER BY name, id")
+
+
 def player(player_id_):
     return db.one("SELECT * FROM players WHERE id = ?", (player_id_,))
 
@@ -347,3 +351,53 @@ def save_setting(key, value):
 
 def settings_starting(prefix):
     return db.query("SELECT key, value FROM site_settings WHERE key LIKE ? ORDER BY key", (prefix + "%",))
+
+
+# ── What a page needs for its pictures ───────────────────────────────────────
+
+def looks(league_id, since):
+    """{("player", 7): {"name", "pro_team", "champion", "shares_name"}, ("team", 3): {...}} for everybody in the
+    competitions of a league. champion = the one he has played most since that day, "" if he has not played.
+    shares_name = another player on the site has the same name."""
+    found = {}
+    for row in db.query("""SELECT DISTINCT t.id, t.name, t.short_name
+                           FROM league_competitions lc
+                           JOIN competition_teams ct ON ct.competition_id = lc.competition_id
+                           JOIN pro_teams t ON t.id = ct.pro_team_id
+                           WHERE lc.league_id = ?""", (league_id,)):
+        found["team", row["id"]] = {"name": row["name"], "pro_team": row["short_name"], "champion": "", "shares_name": False}
+
+    # In the order of the competitions, so that his newest pro team stays.
+    for row in db.query("""SELECT p.id, p.name, t.short_name,
+                                  (SELECT COUNT(*) FROM players other WHERE other.name = p.name COLLATE NOCASE) AS called_that
+                           FROM league_competitions lc
+                           JOIN competition_players cp ON cp.competition_id = lc.competition_id
+                           JOIN players p ON p.id = cp.player_id
+                           JOIN pro_teams t ON t.id = cp.pro_team_id
+                           WHERE lc.league_id = ? ORDER BY lc.position""", (league_id,)):
+        found["player", row["id"]] = {"name": row["name"], "pro_team": row["short_name"], "champion": "",
+                                      "shares_name": row["called_that"] > 1}
+
+    # Rarest first, so that the last one written, and kept, is the one he plays most.
+    for row in db.query("""SELECT x.player_id, x.champion
+                           FROM player_games x
+                           JOIN pro_games g ON g.id = x.game_id
+                           JOIN pro_series s ON s.id = g.series_id
+                           WHERE s.match_date >= ? AND x.champion <> ''
+                             AND x.player_id IN (SELECT cp.player_id FROM league_competitions lc
+                                                 JOIN competition_players cp ON cp.competition_id = lc.competition_id
+                                                 WHERE lc.league_id = ?)
+                           GROUP BY x.player_id, x.champion
+                           ORDER BY COUNT(*), MAX(g.id)""", (since, league_id)):
+        found["player", row["player_id"]]["champion"] = row["champion"]
+    return found
+
+
+def names_and_teams():
+    """Every player on the site with his newest pro team's short name, and how many players have the same name."""
+    return db.query("""SELECT p.name, (SELECT COUNT(*) FROM players other WHERE other.name = p.name COLLATE NOCASE) AS called_that,
+                              (SELECT t.short_name FROM competition_players cp
+                               JOIN competitions c ON c.id = cp.competition_id
+                               JOIN pro_teams t ON t.id = cp.pro_team_id
+                               WHERE cp.player_id = p.id ORDER BY c.year DESC, c.starts_on DESC LIMIT 1) AS pro_team
+                       FROM players p ORDER BY p.id""")

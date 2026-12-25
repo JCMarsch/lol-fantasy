@@ -11,6 +11,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 import clock
 import helpers
+import pictures
 from blueprints._league import ask_to_sign_in, login_required, open_to_all
 from database import users
 
@@ -196,6 +197,15 @@ def change_password():
     return redirect(url_for("auth.account"))
 
 
+# ── The small print ──────────────────────────────────────────────────────────
+
+@bp.get("/credits")
+@open_to_all
+def credits():
+    """Who Rifty is not, and whose work it stands on. Every page links to it, the sign-in page too."""
+    return render_template("auth/credits.html")
+
+
 # ── Pictures ─────────────────────────────────────────────────────────────────
 
 @bp.get("/art/<kind>/<file_name>")
@@ -205,13 +215,13 @@ def art_file(kind, file_name):
 
     Two parts, each without a slash: as one path, champions/../players/x would count as a champion.
     """
-    if not helpers.show_art() or kind not in helpers.ART_FOLDERS:
+    if not pictures.show_art() or kind not in pictures.ART_FOLDERS:
         abort(404)
     if kind != "champions" and not g.user:
         return ask_to_sign_in()
-    picture = send_from_directory(os.path.join(helpers.art_folder(), kind), file_name, max_age=7 * 24 * 3600)
+    picture = send_from_directory(os.path.join(pictures.art_folder(), kind), file_name, max_age=7 * 24 * 3600)
     if kind != "champions":
         # Flask writes "public", and then a server in between may keep a copy and give it to anybody.
         picture.cache_control.public = False
-        picture.cache_control.private = True         # only his own browser keeps it
+        picture.cache_control.private = True         # only their own browser keeps it
     return picture

@@ -4,7 +4,8 @@
 {% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endmacro %}
 
 {# The top of a page: its name on a team's colour, a white line, and past it a champion or the team's badge.
-   say: one sentence under the name. champion: a Data Dragon name, shown only if art is switched on.
+   say: one sentence under the name. champion: any champion's name, for example the one the best player of your team
+   plays most: looks()[item].champion. Without art the badge is there instead.
    With {% call ui.strip(...) %}...{% endcall %} you can put a button under the sentence. #}
 {% macro strip(title, say="", team_kit=None, champion="") %}
 {% set worn = team_kit or my_kit() %}
@@ -20,6 +21,23 @@
   <input type="{{ type }}" name="{{ name }}" value="{{ value }}"{{ kwargs|xmlattr }}>
   {% if help %}<small>{{ help }}</small>{% endif %}
 </label>
+{% endmacro %}
+
+{# Who a row of a list is about: a small picture, the name, and a line under it. For <ul class="rows">.
+   item is ("player", 7) or ("team", 3), or None for no picture. #}
+{% macro who(item, name, say="", href=None) %}
+<{{ "a" if href else "span" }} class="who"{% if href %} href="{{ href }}"{% endif %}>{% if item %}{{ pic(item, "tile") }}{% endif %}<span class="t"><b class="name">{{ name }}</b>{% if say %}<small>{{ say }}</small>{% endif %}</span></{{ "a" if href else "span" }}>
+{% endmacro %}
+
+{# +12.3 in green. A smaller number than yours is not bad news, so it stays grey. loss=True where a drop hurts. #}
+{% macro diff(points, loss=False) %}<span class="diff{{ ' up' if points > 0 else ' down' if points < 0 and loss }}">{{ points|signed }}</span>{% endmacro %}
+
+{# Where a week is. word is what weeks.state() says: open, locked, in play, provisional or final. #}
+{% macro week_state(word) %}<span class="state {{ word|replace(' ', '-') }}">{{ icon({"open": "unlock", "locked": "lock", "in play": "live", "provisional": "prov", "final": "check"}[word], 15) }}{{ word|capitalize }}</span>{% endmacro %}
+
+{# A list with nothing in it: what will be here, and one sentence on how. A button can go between call and endcall. #}
+{% macro empty(title, say="") %}
+<div class="empty"><b>{{ title }}</b>{% if say %}<p>{{ say }}</p>{% endif %}{% if caller is defined %}{{ caller() }}{% endif %}</div>
 {% endmacro %}
 
 {# Messages from flash(). flash("Saved.") is good news, flash("...", "error") and flash("...", "warn") are not. #}
@@ -43,6 +61,7 @@
 <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/apple-touch-icon.png') }}">
 <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/base.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/pieces.css') }}">
 {% endmacro %}
 
-{% macro small_print() %}<footer class="foot">Rifty is a fan project. It isn't endorsed by Riot Games.</footer>{% endmacro %}
+{% macro small_print() %}<footer class="foot">Rifty is a fan project. It isn't endorsed by Riot Games. <a href="{{ url_for('auth.credits') }}">Notices and thanks</a></footer>{% endmacro %}

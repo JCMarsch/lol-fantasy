@@ -79,6 +79,17 @@
     if (!inside) event.target.close();
   }
 
+  // The buttons beside a number in a form: data-step="0.5" adds that much, data-step="-0.5" takes it off.
+  document.addEventListener("click", function (event) {
+    const button = event.target.closest(".stepper [data-step]");
+    if (!button) return;
+    const field = button.parentNode.querySelector("input");
+    const wanted = (Number(field.value.replace(",", ".")) || 0) + Number(button.dataset.step);
+    const allowed = Math.min(Number(field.dataset.high), Math.max(Number(field.dataset.low), wanted));
+    field.value = Number(allowed.toFixed(2));          // 0.1 + 0.2 is not quite 0.3 for a computer
+    field.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+
   applyVars(document);
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/static/sw.js").catch(function () {});   // nothing depends on it, so no message

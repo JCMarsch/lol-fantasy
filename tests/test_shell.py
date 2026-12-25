@@ -438,11 +438,12 @@ def art_html(app, *args):
         return str(helpers.art(*args))
 
 
-def test_art_is_off_until_somebody_switches_it_on(app, pictures, client):
+def test_art_is_on_until_somebody_switches_it_off(app, pictures, client):
     sign_in(client, STRANGER)
+    switch_art(False)
     assert "<img" not in art_html(app, "champions", "Jhin") and "plain" in art_html(app, "champions", "Jhin")
     assert client.get("/art/champions/Jhin.webp").status_code == 404
-    switch_art(True)
+    db.query("DELETE FROM site_settings WHERE key = 'show_art'")
     assert 'src="/art/champions/Jhin.webp"' in art_html(app, "champions", "Jhin", 58, 24)
     assert 'data-vars="--fx:58;--fy:24"' in art_html(app, "champions", "Jhin", 58, 24)
     assert "<img" not in art_html(app, "champions", "Nobody")        # no such file: the plain field

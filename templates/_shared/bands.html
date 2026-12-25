@@ -1,0 +1,63 @@
+{# Rows of colour. In a template: {% import "_shared/bands.html" as bands with context %}   CSS: static/css/pieces.css
+
+   A side of a row is a dict. Only what is there is shown:
+     {"kit": kit(team.id), "item": ("player", 7), "name": "Faker", "points": 75.2, "say": "148.7 proj", "next": "Sun v NS"}
+   next is left out on a phone, where a row has no room for it.
+   Two sides side by side: the one with more points gets the strong colour and the heavy number. #}
+
+{% macro _place(ours, theirs) %}{% if ours is not none and theirs is not none %}{{ "hi" if ours > theirs else "lo" if ours < theirs else "hi" }}{% endif %}{% endmacro %}
+
+{# Two players in the same place of the line-up. Put these inside <ul class="lu">, each in its own <li>.
+     slot: "Mid". number: which key holds the number that counts, "points" or for example "projected".
+     href: where the row leads. Without it the row is not a link. attrs: anything else for the row. #}
+{% macro pair(left, right, slot, number="points", href=None) %}
+{% set a = left.get(number) %}{% set b = right.get(number) %}{% set gap = (a or 0) - (b or 0) %}
+<{{ "a" if href else "div" }} class="pair"{% if href %} href="{{ href }}"{% endif %} data-vars="--p:{{ push(gap) }}"{{ kwargs|xmlattr }}>
+  {{ _half(left, "a", a, _place(a or 0, b or 0)) }}
+  <span class="slt">{{ slot }}{% if gap|round(1) %}<b><span class="sr">{{ (left if gap > 0 else right).name }} ahead by </span>{{ gap|abs|signed }}</b>{% endif %}</span>
+  {{ _half(right, "b", b, _place(b or 0, a or 0)) }}
+</{{ "a" if href else "div" }}>
+{% endmacro %}
+
+{% macro _half(side, which, number, place) %}
+<span class="hf {{ which }} {{ place }} kit-{{ side.kit[0] }}">{{ pic(side.item) if side.item }}<span class="tx">
+  <span class="name">{{ side.name or "Nobody" }}</span>
+  {% if number is not none %}<span class="num">{{ number|pts }}</span>{% endif %}
+  {% if side.say %}<span class="sb">{{ side.say }}</span>{% endif %}
+  {% if side.next %}<span class="sb nx">{{ side.next }}</span>{% endif %}
+</span></span>
+{% endmacro %}
+
+{# Two fantasy teams, for <ul class="fx">. A side here: {"kit", "name", "manager", "points"}. points None: not played yet.
+   mine: your own matchup, with a white edge. #}
+{% macro fixture(home, away, href=None, mine=False) %}
+<li><{{ "a" if href else "div" }}{% if href %} href="{{ href }}"{% endif %}{% if mine %} class="mine"{% endif %}>
+  {{ _side(home, "a", _place(home.get("points"), away.get("points"))) }}<span class="sr"> against </span>{{ _side(away, "b", _place(away.get("points"), home.get("points"))) }}
+</{{ "a" if href else "div" }}></li>
+{% endmacro %}
+
+{% macro _side(side, which, place) %}
+<span class="fs {{ which }} {{ place }}{% if side.kit %} kit-{{ side.kit[0] }}{% endif %}">{% if side.kit %}{{ crest(side.kit, 24) }}{% endif %}<span class="ft"><b>{{ side.name }}</b>{% if side.manager %}<small>{{ side.manager }}</small>{% endif %}</span>{% if side.get("points") is not none %}<strong>{{ side.points|pts }}</strong>{% endif %}</span>
+{% endmacro %}
+
+{# Two pro teams, for <ul class="px">. A side here: {"short", "name", "wins"}. wins None: not played yet, and then
+   `middle` stands on the line, for example the time. What is between {% call %} and {% endcall %} goes under it. #}
+{% macro pro_match(a, b, middle="v") %}
+<li data-vars="--ta:{{ pro_colour(a.short) }};--tb:{{ pro_colour(b.short) }}">
+  <span class="ps {{ _place(a.wins, b.wins) }}">{{ a.name }}</span>
+  <span class="sc">{% if a.wins is none %}<small>{{ middle }}</small>{% else %}<span class="{{ _place(a.wins, b.wins) }}">{{ a.wins }}</span><span class="{{ _place(b.wins, a.wins) }}">{{ b.wins }}</span>{% endif %}</span>
+  <span class="ps b {{ _place(b.wins, a.wins) }}">{{ b.name }}</span>
+  {% if caller is defined %}<div class="under">{{ caller() }}</div>{% endif %}
+</li>
+{% endmacro %}
+
+{# A line of news in a team's colour, for <ul class="moves">. What it says goes between {% call %} and {% endcall %}. #}
+{% macro move(team_kit, when_text, item=None) %}
+<li class="mvb kit-{{ team_kit[0] }}">{% if item %}{{ pic(item) }}{% endif %}{{ crest(team_kit, 26) }}<time>{{ when_text }}</time><span>{{ caller() }}</span></li>
+{% endmacro %}
+
+{# Won and lost, the newest at the end: results(["W", "L", "W"]) #}
+{% macro results(letters) %}
+{% set words = {"W": "won", "L": "lost", "D": "drew"} %}
+<span class="wl5" role="img" aria-label="{% for letter in letters %}{{ words[letter] }}{{ ', ' if not loop.last }}{% endfor %}">{% for letter in letters %}<i{% if letter == "W" %} class="won"{% endif %} aria-hidden="true">{{ letter }}</i>{% endfor %}</span>
+{% endmacro %}

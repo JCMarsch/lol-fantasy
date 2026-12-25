@@ -1,0 +1,378 @@
+/* Pieces that several pages share. Each has a macro, so nobody has to write this markup by hand:
+   templates/_shared/bands.html (2 to 5), ui.html (1, 6) and forms.html (7).
+   1 pictures  2 a row of two sides  3 fixtures  4 the table  5 pro matches  6 lists  7 forms  8 wide screens
+
+   A band is a full row of colour. In 2 and 3 two teams share it and meet on a slanted line. --c is the team's
+   colour (from its kit- class), --g the ground it stands on: strong for the side that is ahead, dark for the
+   other. The number of the side that is ahead is wide and heavy as well, so it never hangs on colour alone. */
+
+/* ---------- 1 pictures ---------- */
+/* pic(item) in pictures.py: a champion and, in front of him, the player cut out of his photo.
+   --H the height of the player's head, --X where its middle is, --hair where the top of the hair is.
+   Never stretch, turn, tint or cover a face. */
+.pic { position: relative; display: block; flex: none; overflow: hidden; isolation: isolate; container-type: size; --H: 58cqh; --X: 62cqw; --hair: 7cqh; }
+.pic .art { --tx: .24; --ty: .3; --z: 1.55; }
+.fig { position: absolute; inset: 0; z-index: 2; display: block; pointer-events: none; }
+.fig img {
+  position: absolute; max-width: none; height: auto; width: calc(var(--H) * var(--iw, 1.93));
+  left: calc(var(--X) - var(--H) * var(--cx, .96)); top: max(var(--hair, 12px), calc(100cqh - var(--H) * var(--ih, 1.73)));
+  filter: drop-shadow(0 2px 7px rgb(16 23 31 / .6));
+}
+.pic.no-photo > .art.art { --tx: .5; --ty: .44; --z: min(calc(.6 / var(--fs, .2)), 2.6); }      /* the champion alone, larger */
+.pic.club { background: linear-gradient(var(--team), color-mix(in srgb, var(--team) 72%, var(--night))); }
+.logo { object-fit: contain; }
+.code { font-weight: 800; font-stretch: 108%; color: #fff; }
+
+/* a small one in front of a name in a list */
+.pic.tile { width: 58px; height: 44px; border-radius: 7px; background: var(--ink); }
+.pic.tile.club { display: grid; place-items: center; background: var(--team); }
+.pic.tile .logo { width: 100%; height: 100%; padding: 4px 6px; background: #fff; }
+.pic.tile .code { font-size: 14px; }
+
+/* ---------- 2 a row of two sides ---------- */
+/* .lu is a list of .pair. --p on a pair: how far the winner of the row comes past the middle, from push().
+   --ln on the list or something around it: how far the line leans, from lean(). Without it the line is upright. */
+.lu { display: grid; gap: 2px; background: var(--night); overflow-x: clip; --r: calc(var(--ln, 0) * -1.25px); --sk: clamp(-14deg, calc(var(--ln, 0) * -1.3deg), 14deg); }
+.pair { --m: calc(50% + var(--p, 0) * 1%); display: block; position: relative; width: 100%; height: var(--rh, 56px); color: #fff; }
+.pair:hover { text-decoration: none; }
+.hf { position: absolute; inset: 0 auto 0 0; width: var(--m); display: block; --g: color-mix(in srgb, var(--c) 52%, var(--night)); }
+.hf.b { left: var(--m); right: 0; width: auto; text-align: right; }
+.hf.hi { z-index: 2; --g: color-mix(in srgb, var(--c) 95%, var(--night)); }
+.hf::before { content: ""; position: absolute; inset: 0 -30px 0 0; background: var(--g); clip-path: polygon(0 0, calc(100% - 29.5px - var(--r) / 2) 0, calc(100% - 29.5px + var(--r) / 2) 100%, 0 100%); }
+.hf.b::before { inset: 0 0 0 -30px; clip-path: polygon(calc(30px - var(--r) / 2) 0, 100% 0, 100% 100%, calc(30px + var(--r) / 2) 100%); }
+
+/* the picture at the outer end. It may stand out of the row at the top, over the row above */
+.hf .pic { --x0: 60px; --x1: 24px; --H: 47px; --X: var(--x0); --hair: -8px; position: absolute; inset: 0 auto 0 0; width: min(100%, var(--pw, 128px)); overflow: visible; background: none; clip-path: inset(-14px 0 0 0); }
+.hf.b .pic { inset: 0 0 0 auto; --X: calc(100cqw - var(--x0)); }
+.hf .pic .art { background: none; --tx: .17; --ty: .5; --z: 3.4; mask-image: linear-gradient(90deg, #000 76%, transparent 98%); }
+.hf.b .pic .art { --tx: .83; mask-image: linear-gradient(270deg, #000 76%, transparent 98%); }
+.hf .pic .art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent 46%, color-mix(in srgb, var(--g) 80%, transparent) 66%, var(--g) 80%); }
+.hf.b .pic .art::after { background: linear-gradient(270deg, transparent 46%, color-mix(in srgb, var(--g) 80%, transparent) 66%, var(--g) 80%); }
+.hf .fig img, .pic.run .fig img { mask-image: linear-gradient(90deg, transparent, #000 9%, #000 80%, transparent 97%); }
+.hf.b .fig img { mask-image: linear-gradient(270deg, transparent, #000 9%, #000 80%, transparent 97%); }
+/* a shoulder ends softly before the words begin */
+.hf .pic:not(.club)::after { content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none; background: linear-gradient(90deg, transparent calc(var(--x0) + var(--x1)), var(--g) calc(var(--x0) + var(--x1) + 14px)); }
+.hf.b .pic:not(.club)::after { background: linear-gradient(270deg, transparent calc(var(--x0) + var(--x1)), var(--g) calc(var(--x0) + var(--x1) + 14px)); }
+.hf .pic.club .logo { position: absolute; left: 24px; top: 50%; width: 50px; height: 44px; margin-top: -22px; padding: 4px 6px; background: #fff; border-radius: 6px; }
+.hf.b .pic.club .logo { left: auto; right: 24px; }
+.hf .pic.club .code { position: absolute; left: 46px; top: 50%; transform: translate(-50%, -50%); font-size: 20px; }
+.hf.b .pic.club .code { left: auto; right: 46px; transform: translate(50%, -50%); }
+
+.hf .tx { position: absolute; inset: 0 25px 0 92px; z-index: 3; min-width: 0; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; }
+.hf.b .tx { inset: 0 92px 0 25px; align-items: flex-end; }
+.hf .name { max-width: 100%; font-size: 13.5px; line-height: 15px; font-weight: 720; letter-spacing: -.015em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hf .num { font-size: 22px; line-height: 22px; font-weight: 720; font-stretch: 78%; letter-spacing: -.008em; }
+.hf.hi .num { font-weight: 900; font-stretch: 116%; letter-spacing: 0; }
+.hf .nx { display: none; }                               /* when they play: only where a row is tall enough */
+.hf .sb { font-size: 12px; line-height: 14px; font-weight: 500; font-stretch: 90%; white-space: nowrap; }
+
+/* the white chip on the line: the place, and how far ahead the better one is */
+.slt { position: absolute; z-index: 4; left: calc(var(--m) - var(--p, 0) * 1.2px); top: 50%; transform: translate(-50%, -50%); isolation: isolate; min-width: 46px; padding: 3px 7px 4px; color: var(--ink); font-size: 12px; line-height: 13px; font-weight: 600; text-align: center; white-space: nowrap; }
+.slt::before { content: ""; position: absolute; inset: 0; z-index: -1; background: #fff; border-radius: 3px; transform: skewX(var(--sk)); }
+.slt b { display: block; font-size: 14px; line-height: 15px; font-weight: 800; font-stretch: 104%; letter-spacing: .015em; }
+:is(a, button).pair:focus-visible { outline: 3px solid #fff; outline-offset: -3px; z-index: 6; }
+@media (hover: hover) { :is(a, button).pair:hover .hf.hi::before { filter: brightness(1.1); } }
+
+/* ---------- 3 fixtures ---------- */
+/* Two fantasy teams and their scores. --g works as above. Before the week has begun both sides are strong. */
+.fx { display: grid; gap: 2px; background: var(--night); }
+.fx li > * { display: grid; grid-template-columns: 1fr 1fr; min-height: 64px; position: relative; isolation: isolate; overflow: hidden; color: #fff; }
+.fx a:hover { text-decoration: none; }
+.fx a:hover .fs::before { filter: brightness(1.1); }
+.fx a:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.fx a:focus-visible { outline: 3px solid #fff; outline-offset: -3px; border-radius: 0; }
+.fs { position: relative; display: flex; align-items: center; gap: 7px; min-width: 0; padding: 8px 10px 8px 12px; --g: #33445a; }
+.fs[class*=kit-] { --g: var(--c); }
+.fs.b { flex-direction: row-reverse; padding: 8px 12px 8px 10px; text-align: right; }
+.fs.lo[class*=kit-] { --g: color-mix(in srgb, var(--c) 52%, var(--night)); }
+.fs::before { content: ""; position: absolute; z-index: -1; inset: 0 -9px 0 0; background: var(--g); clip-path: polygon(0 0, 100% 0, calc(100% - 20px) 100%, 0 100%); }
+.fs.b::before { inset: 0 0 0 -9px; clip-path: polygon(20px 0, 100% 0, 100% 100%, 0 100%); }
+.fs .ft { flex: 1; min-width: 0; }
+.fs b { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-size: 13px; line-height: 1.2; font-weight: 720; letter-spacing: -.01em; overflow-wrap: anywhere; text-wrap: balance; }
+.fs small { font-size: 12px; }
+.fs strong { font-size: 18px; font-weight: 720; font-stretch: 78%; }
+.fs.hi strong { font-weight: 900; font-stretch: 120%; }
+.fs .crest { width: 24px; height: 26px; }
+:is(.fx, .mvb, .mgr) .crest > path { stroke: rgb(255 255 255 / .85); stroke-width: 2; }
+.fx .mine { z-index: 1; box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--night); }
+.fx .mine .fs::before { inset-block: 0; }
+
+/* a day or a week above a list of bands */
+.dayh { padding: 8px 16px; background: var(--ink); color: #fff; font-size: var(--t3); font-weight: 800; font-stretch: 112%; }
+.dayh.dayh + *, .phd.phd + * { margin-top: 0; }
+
+/* ---------- 4 the table ---------- */
+/* A real table on a dark ground, one band for each team. The band of your own team is larger and has a white edge */
+.lgd { background: var(--ink); color: #fff; overflow-x: clip; }
+.lgd table { border-collapse: separate; border-spacing: 0 2px; }
+.lgd thead th { padding: 0 6px; font-size: 12px; font-weight: 500; line-height: 14px; color: #c4cdd5; }
+.lgd :is(th, td).r { text-align: right; }
+.lgd :is(td, th):last-child { padding-right: 14px; }
+.band { position: relative; color: #fff; --g: color-mix(in srgb, var(--c) 90%, var(--night)); background: var(--g); }
+.band.low { --g: color-mix(in srgb, var(--c) 74%, var(--night)); }           /* below the playoff line */
+.band.mine { --g: var(--c); z-index: 3; box-shadow: 0 0 0 3px #fff, 0 4px 9px rgb(0 0 0 / .4); }
+.band td { height: 54px; padding: 0 6px; position: relative; z-index: 1; }
+.band.mine td { height: 70px; }
+.band .pos { width: 36px; min-width: 36px; padding: 0; font-size: 24px; font-weight: 900; font-stretch: 112%; letter-spacing: -.012em; text-align: center; }
+.band.mine .pos { font-size: 32px; }
+.band td:is(.pics, .l) { position: static; }
+.band .pics { padding: 0; }
+.band .l { width: 99%; padding-left: 10px; }
+.band .row-link { display: block; color: #fff; }
+.band .row-link > * { position: relative; z-index: 1; display: block; }
+.band .row-link::after { content: ""; position: absolute; inset: 0; }        /* the whole band is the link */
+.band a.row-link:hover { text-decoration: none; }
+.band a.row-link:hover .name { text-decoration: underline; text-underline-offset: 3px; }
+.band .row-link:focus-visible { outline: 0; }
+.band .row-link:focus-visible::after { outline: 3px solid #fff; outline-offset: -4px; z-index: 4; }
+.band .name { font-size: 14px; font-weight: 720; line-height: 1.1; letter-spacing: -.02em; text-wrap: balance; overflow-wrap: anywhere; }
+.band.mine .name { font-size: 16px; font-weight: 820; }
+.band small { font-size: 12px; line-height: 15px; }
+.band .big { font-size: 18px; font-weight: 880; font-stretch: 125%; white-space: nowrap; }
+.band.mine .big { font-size: 20px; }
+.band .pt { font-size: 14px; font-weight: 600; white-space: nowrap; }
+.lgd .w { display: none; }                               /* columns there is only room for on a wide screen */
+.pic.run { position: absolute; left: 36px; top: 0; bottom: 0; width: 240px; overflow: visible; background: none; clip-path: inset(-13px 0 0 0); --H: 46px; --X: 58px; --hair: -8px; z-index: 0; }
+.pic.run .art { right: auto; width: 136px; background: none; --tx: .17; --ty: .5; --z: 3.3; mask-image: linear-gradient(90deg, transparent, #000 5%); }
+.pic.run .art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent 52%, color-mix(in srgb, var(--g) 80%, transparent) 78%, var(--g) 97%); }
+.pic.run.club { width: 84px; background: none; }
+.pic.run.club .code { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-size: 20px; }
+.pic.run.club .logo { position: absolute; left: 10px; top: 50%; width: 52px; height: 40px; margin-top: -20px; padding: 4px 6px; background: #fff; border-radius: 6px; }
+.pics:has(.run)::after { content: ""; display: block; width: 74px; }         /* keeps the words clear of the picture */
+.band.mine .pic.run { --H: 60px; --hair: -13px; clip-path: inset(-17px 0 0 0); }
+.cutline td { padding: 2px 14px 3px; font-size: 12px; font-weight: 600; }
+.cutline span { display: flex; align-items: center; gap: 10px; }
+.cutline span::after { content: ""; flex: 1; border-top: 2px dashed rgb(255 255 255 / .6); }
+
+/* won and lost, as five small letters */
+.wl5 { display: inline-flex; gap: 3px; vertical-align: middle; }
+.wl5 i { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 5px; background: var(--sunken); color: var(--text-2); font-size: var(--t1); font-style: normal; font-weight: 700; }
+.wl5 .won { background: var(--win-bg); color: var(--win); }
+
+/* ---------- 5 pro matches ---------- */
+/* Two pro teams in their own colours, --ta and --tb from pro_colour() */
+.px { display: grid; gap: 2px; background: var(--surface); }
+.px li { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; position: relative; isolation: isolate; }
+.ps { --g: var(--ta); margin-right: -8px; clip-path: polygon(0 0, 100% 0, calc(100% - 18px) 100%, 0 100%); display: flex; align-items: center; min-height: 58px; padding: 8px 34px 8px 12px; background: var(--g); color: #fff; font-weight: 640; }
+.ps.b { --g: var(--tb); margin: 0 0 0 -8px; clip-path: polygon(18px 0, 100% 0, 100% 100%, 0 100%); justify-content: flex-end; padding: 8px 12px 8px 34px; text-align: right; }
+.ps.hi { font-weight: 820; }
+.ps.lo { background: color-mix(in srgb, var(--g) 45%, var(--night)); }
+.px .sc { display: flex; gap: 5px; justify-content: center; min-width: 46px; margin: 0 -26px; padding: 3px 9px; position: relative; z-index: 1; color: var(--ink); font-size: 20px; line-height: 24px; font-weight: 560; font-stretch: 84%; }
+.px .sc::before { content: ""; position: absolute; inset: 0; z-index: -1; background: #fff; border-radius: 3px; transform: skewX(-9deg); }
+.px .sc .hi { font-weight: 900; font-stretch: 122%; }
+.px .sc small { line-height: 24px; font-stretch: 100%; font-weight: 600; }
+.px .under { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 2px 14px; padding: 8px 12px 10px; font-size: var(--t2); color: var(--text-2); }
+.px time { color: var(--text); font-weight: 700; }
+
+/* ---------- 6 lists ---------- */
+/* .rows: a list on paper. In each row a picture, a name with a line under it, and then a number or a button */
+.rows li { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 16px; border-top: 1px solid var(--line); }
+.rows li:first-child { border-top: 0; }
+:is(.rail, .panel:not(.flush)) .rows li { padding-inline: 0; }           /* these have their own space at the sides */
+.who { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; min-height: 48px; color: var(--text); }
+.who .t { min-width: 0; }
+.who .name { display: block; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.who small { display: block; color: var(--text-2); line-height: 1.35; }
+a.who:hover { text-decoration: none; }
+a.who:hover .name { text-decoration: underline; text-underline-offset: 3px; }
+.rows .big { font-size: var(--t4); font-weight: 760; font-stretch: 112%; white-space: nowrap; }
+
+.diff, .trend { font-weight: 600; white-space: nowrap; }
+.trend { display: inline-flex; align-items: center; gap: 5px; color: var(--text-2); font-weight: 500; }
+:is(.diff, .trend).up { color: var(--win); }
+:is(.diff, .trend).down { color: var(--loss); }
+
+/* form_bars(): the last games against his own average. Dark and up is better, a line and down is worse */
+.tk { width: 44px; height: auto; flex: none; }
+.tk path { fill: none; stroke-width: 5; }
+.tk .b { stroke: var(--text-2); stroke-width: 1; }
+.tk .u { stroke: var(--text); }
+.tk .d { stroke: var(--accent); }
+
+/* moves and other news as bands in the colour of the team, and the managers of a league */
+.moves, .mgr { display: grid; gap: 2px; }
+.mvb { --g: color-mix(in srgb, var(--c) 92%, var(--night)); display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 0 11px; align-content: center; position: relative; isolation: isolate; overflow-x: clip; min-height: 66px; padding: 9px 104px 9px 16px; background: var(--g); color: #fff; line-height: 1.28; }
+.mvb .crest { grid-row: 1 / 3; align-self: center; width: 26px; height: 29px; }
+.mvb time { font-size: 12.5px; font-weight: 560; }
+.mvb .pic { position: absolute; inset: 0 0 0 auto; width: 190px; z-index: -1; overflow: visible; background: none; clip-path: inset(-12px 0 0 0); --H: 56px; --X: calc(100cqw - 66px); --hair: -8px; }
+.mvb .pic .art { background: none; --tx: .87; --ty: .45; --z: 3; }
+.mvb .pic .art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(270deg, transparent 40%, color-mix(in srgb, var(--g) 80%, transparent) 58%, var(--g) 74%); }
+.mvb .pic.club :is(.logo, .code) { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); }
+.mvb .pic.club .logo { width: 62px; height: 44px; padding: 4px 6px; background: #fff; border-radius: 6px; }
+.mgr li { display: flex; align-items: center; gap: 12px; min-height: 62px; padding: 8px 16px; background: var(--c); color: #fff; line-height: 1.3; }
+.mgr .t { flex: 1; min-width: 0; }
+.mgr b, .mgr small { display: block; }
+.mgr b { font-weight: 740; }
+.mgr .btn { background: #fff; color: var(--ink); }
+
+/* the state of a week: a word with a sign */
+.state { display: inline-flex; align-items: center; gap: 4px; padding: 5px 8px 5px 6px; border-radius: 6px; background: var(--sunken); color: var(--text-2); font-size: var(--t2); font-weight: 600; line-height: 1; }
+.state.open { background: var(--due-bg); color: var(--due); }
+.state.final { background: var(--text); color: var(--surface); }
+
+/* facts in two columns: what it is, and the answer */
+.kv :is(th, td) { padding: 10px 0; border-top: 1px solid var(--line); vertical-align: top; }
+.kv tr:first-child :is(th, td) { border-top: 0; }
+.kv td { padding-left: 16px; text-align: right; font-weight: 500; }
+.kv small { display: block; color: var(--text-2); font-weight: 400; }
+.kv caption { padding-bottom: 4px; text-align: left; font-weight: 600; }
+
+/* a page of reading: the long part, and beside it on a wide screen a narrow one */
+.rail { margin: 12px 8px 0; padding: 0 16px; background: var(--surface); border-radius: var(--r-panel); box-shadow: var(--lift); }
+.rail section { padding: 20px 0; }
+.rail section + section { border-top: 1px solid var(--line); }
+.rail h2 + * { margin-top: 8px; }
+.panel.flush { padding: 0; margin-inline: 0; border-radius: 0; overflow: hidden; }      /* bands and rows run to its edges, on a phone to those of the screen */
+.phd { padding: 16px 16px 10px; }
+.phd p { color: var(--text-2); font-size: var(--t2); }
+.phd > h2 + p { margin-top: 2px; }
+
+/* ---------- 7 forms ---------- */
+/* .frow: the question on the left, the answer on the right */
+.frow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; align-items: center; min-height: 62px; padding: 8px 0; border-top: 1px solid var(--line); }
+:is(h2, h3, legend) + .frow, .frow:first-child { border-top: 0; }
+.frow b { display: block; font-weight: 500; }
+.frow small, .choice small { display: block; color: var(--text-2); line-height: 1.35; }
+.frow select, .frow > input:not(.switchbox) {
+  max-width: 190px; min-height: 44px; padding: 0 12px; font-size: var(--t4);
+  border: 1px solid var(--line-strong); border-radius: var(--r-ctl); background: var(--surface);
+}
+/* beside or under the field that is wrong */
+.ferr { grid-column: 1 / -1; padding: 8px 12px; border-radius: var(--r-ctl); background: var(--loss-bg); color: var(--loss); font-weight: 500; }
+
+.stepper { display: grid; grid-template-columns: 44px 56px 44px; border: 1px solid var(--line-strong); border-radius: var(--r-ctl); overflow: hidden; }
+.stepper button { display: grid; place-items: center; height: 44px; color: var(--accent); }
+.stepper button:hover { background: var(--you); }
+.stepper button:disabled { color: var(--line-strong); cursor: default; background: none; }
+.stepper input { min-width: 0; padding: 0; border: 0; border-inline: 1px solid var(--line); background: none; font-size: var(--t4); font-weight: 700; text-align: center; }
+.stepper :focus-visible { outline-offset: -3px; }
+
+input.switchbox { appearance: none; position: relative; width: 48px; height: 28px; margin: 8px 0; border-radius: 14px; background: var(--line-strong); cursor: pointer; transition: background .15s; }
+.switchbox::after { content: ""; position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.switchbox:checked { background: var(--fill); }
+.switchbox:checked::after { transform: translateX(20px); }
+
+.choice { padding: 12px 0; border-top: 1px solid var(--line); }
+.choice legend { float: left; width: 100%; font-weight: 600; margin-bottom: 2px; }      /* float: or the line above goes through it */
+.choice legend ~ * { clear: both; }
+.choice label { display: grid; grid-template-columns: 20px 1fr; gap: 12px; align-items: start; min-height: 44px; padding: 12px 0; border-top: 1px solid var(--line); cursor: pointer; }
+.choice :is(legend, .note) + label { border-top: 0; }
+.choice b { display: block; font-weight: 600; }
+
+/* two or three views of one page, or a filter. Links with aria-current, or buttons with aria-pressed */
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin: 12px 16px; padding: 3px; border-radius: 11px; background: var(--line); }
+.seg > * { display: grid; place-items: center; min-height: 44px; padding: 0 12px; border-radius: 8px; color: var(--text-2); font-weight: 600; text-align: center; }
+.seg > :hover { text-decoration: none; color: var(--text); }
+.seg > :is([aria-current], [aria-pressed=true]) { background: var(--ink); color: #fff; }
+.chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; overscroll-behavior: contain; }
+.chips > * { display: grid; place-items: center; flex: none; height: 44px; padding: 0 13px; border-radius: var(--r-ctl); background: var(--sunken); color: var(--text); font-weight: 600; white-space: nowrap; }
+.chips > :hover { text-decoration: none; }
+.chips > :is([aria-current], [aria-pressed=true]) { background: var(--text); color: var(--surface); }
+
+/* what few people change waits behind a line that says how it stands now */
+.morer { border-top: 1px solid var(--line); }
+.morer summary { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 60px; padding: 8px 0; cursor: pointer; list-style: none; }
+.morer summary::-webkit-details-marker { display: none; }
+.morer summary b { display: block; font-weight: 600; color: var(--accent); }
+.morer summary small { display: block; color: var(--text-2); }
+.morer[open] summary .i { transform: rotate(180deg); }
+.morer[open] summary small { display: none; }
+
+/* a bar at the foot of the screen that keeps the button of a long form in reach */
+.savebar { position: sticky; bottom: calc(var(--nav) + env(safe-area-inset-bottom)); z-index: 18; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; padding: 12px 16px; background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 -8px 24px rgb(16 20 26 / .1); }
+.savebar p { flex: 1 1 100%; color: var(--text-2); font-size: var(--t2); }
+.savebar p b { display: block; color: var(--text); font-size: var(--t3); }
+.savebar .btn { flex: 1; }
+
+/* ---------- 8 wide screens ---------- */
+@media (max-width: 380px) {
+  .hf .tx { inset: 0 25px 0 74px; }
+  .hf.b .tx { inset: 0 74px 0 25px; }
+  .hf .pic { --x0: 49px; --x1: 21px; --pw: 112px; }
+  .hf .pic.club .logo { left: 14px; }
+  .hf.b .pic.club .logo { right: 14px; }
+  .hf .pic.club .code { left: 37px; }
+  .hf.b .pic.club .code { right: 37px; }
+  .band .name { font-size: 13px; }
+  .band td { padding: 0 4px; }
+  .pic.run { --X: 48px; width: 210px; }
+}
+@media (min-width: 740px) {
+  .hf .name { font-size: 17px; line-height: 20px; font-stretch: 105%; }
+  .hf .num { font-size: 30px; line-height: 29px; }
+  .hf .sb { font-size: 13px; line-height: 16px; font-stretch: 100%; }
+  .hf .pic { --H: 78px; --x0: 112px; --x1: 36px; --pw: 230px; --hair: -13px; clip-path: inset(-18px 0 0 0); }
+  .hf .pic .art { --tx: .2; --z: 3; }
+  .hf.b .pic .art { --tx: .8; }
+  .hf .tx { inset: 0 44px 0 166px; }
+  .hf.b .tx { inset: 0 166px 0 44px; }
+  .hf .pic.club .logo { left: 64px; width: 78px; height: 66px; margin-top: -33px; padding: 7px 9px; border-radius: 8px; }
+  .hf.b .pic.club .logo { right: 64px; }
+  .hf .pic.club .code { left: 103px; font-size: 32px; }
+  .hf.b .pic.club .code { right: 103px; }
+  .hf .nx { display: block; }
+  .lu { gap: 3px; --rh: 88px; }
+  .slt { padding: 5px 11px 6px; font-size: 13px; line-height: 15px; }
+  .slt b { font-size: 18px; line-height: 19px; }
+
+  .fx li > * { min-height: 78px; }
+  .fs { gap: 12px; padding: 10px 22px 10px 24px; }
+  .fs.b { padding: 10px 24px 10px 22px; }
+  .fs b { font-size: 16px; }
+  .fs small { font-size: var(--t2); }
+  .fs strong { font-size: 27px; }
+  .fs .crest { width: 40px; height: 44px; }
+  .dayh { padding-inline: 24px; }
+
+  .lgd { --pad: max(24px, calc((100vw - 1160px) / 2)); }
+  .lgd thead th { padding: 0 12px 4px; font-size: 13px; }
+  .lgd .w { display: table-cell; }
+  .band td { height: 62px; padding: 0 12px; }
+  .band.mine td { height: 84px; }
+  .band .pos { width: calc(var(--pad) + 62px); min-width: calc(var(--pad) + 62px); padding-left: var(--pad); font-size: 30px; text-align: left; }
+  .band.mine .pos { font-size: 44px; }
+  .band .name { font-size: 18px; }
+  .band.mine .name { font-size: 25px; letter-spacing: -.01em; }
+  .band small { font-size: 13px; }
+  .band .big { font-size: 23px; }
+  .band.mine .big { font-size: 29px; }
+  .band .pt { font-size: 17px; }
+  .lgd :is(td, th):last-child { padding-right: var(--pad); }
+  .cutline td { padding-left: var(--pad); }
+  .pic.run { left: calc(var(--pad) + 56px); width: 520px; --H: 54px; --X: 132px; --hair: -9px; }
+  .pic.run .art { width: 240px; --tx: .27; --z: 3.6; }
+  .pic.run.club { width: 160px; }
+  .pic.run.club .code { left: 40px; font-size: 26px; }
+  .pic.run.club .logo { left: 40px; width: 70px; height: 48px; margin-top: -24px; }
+  .pics:has(.run)::after { width: 176px; }
+  .band.mine .pic.run { --H: 74px; --hair: -15px; }
+
+  .ps { min-height: 62px; padding-inline: 24px 44px; font-size: 16px; }
+  .ps.b { padding-inline: 44px 24px; }
+  .px .under { padding-inline: 24px; }
+
+  .panel.flush .rows li { padding-inline: 24px; }
+  .pic.tile { width: 66px; height: 48px; }
+  .mvb { min-height: 78px; padding: 9px 200px 9px 24px; grid-template-columns: 32px minmax(0, 1fr); gap: 0 14px; font-size: 17px; }
+  .mvb .crest { width: 32px; height: 35px; }
+  .mvb .pic { width: 320px; --H: 70px; --X: calc(100cqw - 132px); }
+  .mvb .pic.club :is(.logo, .code) { right: 101px; }
+  .mgr li { padding-inline: 24px; }
+
+  .rail { margin: 16px 0 0; padding: 2px 22px; }
+  .panel.flush { border-radius: var(--r-panel); }
+  .phd { display: flex; justify-content: space-between; align-items: baseline; padding: 20px 24px 12px; }
+  .seg { width: fit-content; min-width: 280px; margin: 16px 0 0; }
+  .savebar { width: fit-content; min-width: min(720px, 100%); margin: 16px auto 0; bottom: 20px; border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); }
+  .savebar p { flex: 1; }
+  .savebar .btn { flex: none; }
+  .chips { flex-wrap: wrap; }
+}
+@media (min-width: 960px) {
+  .cols { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 0 24px; align-items: start; }
+}
+@media (min-width: 740px) and (max-width: 1100px) {
+  .pic.run { left: calc(var(--pad) + 40px); width: 380px; }
+  .band .pos { width: calc(var(--pad) + 44px); min-width: 0; }
+  .band td { padding: 0 8px; }
+}
