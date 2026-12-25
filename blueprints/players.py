@@ -144,7 +144,7 @@ def change_list():
             flash("That player can't be drafted in this league.", "error")
         else:
             flash("Your list is saved.")
-    return redirect(_page_of(item) if request.form.get("from") == "player" and item else url_for("players.index") + "#your-list")
+    return redirect(helpers.player_url(item) if request.form.get("from") == "player" and item else url_for("players.index") + "#your-list")
 
 
 def _changed(items, item, what):
@@ -158,12 +158,6 @@ def _changed(items, item, what):
     if what == "remove":
         return others
     return items
-
-
-def _page_of(item):
-    if item[0] == "player":
-        return url_for("players.show", player_id=item[1])
-    return url_for("players.pro_team", pro_team_id=item[1])
 
 
 # ── One player or pro team ───────────────────────────────────────────────────
@@ -197,6 +191,7 @@ def _show(item):
             "figures": player_facts.season_figures(league_id, item, person["role"], story["games"], now()) if story["games"] else None,
             "verdict": _verdict(person), "colleagues": colleagues, "champion": _most_played(story["games"]),
             "weeks": _log(story["matches"]), "weeks_shown": WEEKS_SHOWN, "history": _history(league_id, item, season),
+            "was_dropped": screens.was_dropped(league_id, item),
             "next_matches": _next_matches(season, person), "this_week": _this_week(season, story),
         }
     page["painted"] = helpers.card_look(item, lead=colleagues[0]["item"] if colleagues else None)

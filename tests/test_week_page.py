@@ -7,6 +7,7 @@ import html
 import re
 
 import pytest
+from flask import g
 
 from database import connection as db
 from services import matchups, scoring, week_facts
@@ -99,6 +100,14 @@ def test_the_other_side_reads_the_opposite(season_app):
     matchup = db.one("SELECT id FROM matchups WHERE league_id = 2 AND week_no = 6 AND 200 IN (home_team_id, away_team_id)")["id"]
     assert big(client, PRIYA, f"/l/2/week/6/{matchup}")[0] == "Alex leads by 68.0 and is projected to win by 180.4"
     assert "trade offer" not in read(client, PRIYA, f"/l/2/week/6/{matchup}")                # that is for Alex to see
+
+
+def test_the_next_week_while_rosters_are_still_locked(season_app):
+    """On a Friday the lock of week 6 is on. Week 7 can't say yet that rosters are open, or that a move waits for its own unlock."""
+    client = season_app.test_client()
+    assert big(client, ALEX, "/l/2/week/7")[1].startswith("Rosters open again Sun 23:00 and lock Tue 23:00.")
+    text = read(client, ALEX, "/l/2/week/7")
+    assert "Happens when rosters open again, Sun 16 May, 23:00" in text
 
 
 def test_before_the_lock(_season_files, season_tuesday):
@@ -323,3 +332,17 @@ def test_a_long_team_name_gives_way_to_its_short_one():
     from blueprints.week import _short
     assert _short({"full_name": "KT Rolster", "name": "KT"}) == "KT"        # it ran into the number beside it on a phone
     assert _short({"full_name": "Gen.G", "name": "GEN"}) == "Gen.G"
+
+
+def test_when_they_play_fits_beside_a_player(season_app):
+    """A whole week ahead the dates of two matches ran into the player on the other side."""
+    from blueprints.week import _when_they_play
+    client = season_app.test_client()
+    page = read(client, ALEX, f"/l/{RUNNING}/week/7")                              # next week
+    beside = re.findall(r'<span class="sb nx">([^<]+)</span>', client.get(f"/l/{RUNNING}/week/7").text)
+    assert beside and max(len(one) for one in beside) <= len("Wed 11:00, Sat 11:00") and "Rosters open again" in page
+    with season_app.test_request_context():
+        g.user = {"time_zone": "Europe/London"}
+        three = [f"2027-06-0{day}T10:00:00Z" for day in (2, 4, 6)]
+        assert _when_they_play(three) == "Wed, Fri, Sun" and _when_they_play(three[:2]) == "Wed 11:00, Fri 11:00"
+        assert _when_they_play(three[:1]) == "Wed 2 Jun, 11:00" and _when_they_play([]) == ""

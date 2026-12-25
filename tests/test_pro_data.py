@@ -562,9 +562,9 @@ def test_standings_are_added_up_from_the_series_group_by_group(imported, wiki):
     table = competitions.standings(imported)
     assert [row["group"] for row in table] == ["Group Baron"] * 5 + ["Group Elder"] * 5
     by_name = {row["short_name"]: row for row in table}
-    hanwha = by_name["Hanwha Life Esports"]
+    hanwha = by_name["HLE"]
     assert (hanwha["series_won"], hanwha["series_lost"], hanwha["games_won"], hanwha["games_lost"]) == (1, 1, 2, 2)
-    kt = by_name["KT Rolster"]
+    kt = by_name["KT"]
     assert (kt["series_won"], kt["series_lost"], kt["games_won"], kt["games_lost"]) == (2, 0, 4, 1)
     assert sum(row["series_won"] for row in table) == sum(row["series_lost"] for row in table) == 10
     assert competitions.standings(imported, stage="Road to MSI")[0]["series_won"] == 0
@@ -572,7 +572,7 @@ def test_standings_are_added_up_from_the_series_group_by_group(imported, wiki):
 
 def test_the_matches_page_has_what_it_needs(imported):
     week = competitions.matches(imported, "2026-04-01", "2026-04-02")
-    assert len(week) == 4 and week[0]["short_a"] == "Hanwha Life Esports"
+    assert len(week) == 4 and week[0]["short_a"] == "HLE"
     detail = competitions.match_detail(week[0]["id"])
     assert [g["game"]["game_no"] for g in detail["games"]] == [1, 2]
     assert len(detail["games"][0]["players"]) == 10 and len(detail["games"][0]["teams"]) == 2

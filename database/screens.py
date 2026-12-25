@@ -359,6 +359,12 @@ def ownership(league_id, item):
                         WHERE r.league_id = ? AND r.{who} = ? ORDER BY r.from_date, r.id""", (league_id, item[1]))
 
 
+def was_dropped(league_id, item):
+    """True if some team of this league has let them go. Somebody who comes and goes on one day leaves no spell behind."""
+    who = "drop_player_id" if item[0] == "player" else "drop_pro_team_id"
+    return bool(db.one(f"SELECT 1 FROM roster_moves WHERE league_id = ? AND {who} = ? AND status = 'done'", (league_id, item[1])))
+
+
 # ── One fantasy team ─────────────────────────────────────────────────────────
 
 def points_by_slot(league_id, team_id):

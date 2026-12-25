@@ -17,7 +17,7 @@ from tests.website import (COMMISSIONER, MANAGER, NEW_COMMISSIONER, SITE_ADMIN, 
 
 PAGES = ["", "competitions", "competitions/2", "competitions/2/matches", "competitions/2/players", "competitions/2/players/12",
          "matches/131", "games/328/players/12", "names", "people", "leagues", "pictures", "jobs", "backups"]
-FORMS = ["competitions", "labels", "competitions/2/dates", "competitions/2/teams/1", "competitions/2/fetch", "upload", "names",
+FORMS = ["competitions", "labels", "competitions/2/dates", "competitions/2/teams/1", "competitions/2/short-names", "competitions/2/fetch", "upload", "names",
          "games/328/players/12", "games/328/winner", "competitions/2/players/12", "corrections/1/undo",
          "names/all", "people/3/reset", "leagues/reopen", "pictures", "jobs/results", "jobs/backup"]
 
@@ -129,6 +129,21 @@ def test_a_team_is_knocked_out_and_comes_back(admin):
 # ── A file with results ──────────────────────────────────────────────────────
 
 HEAD = "gameid,league,year,split,date,game,position,teamname,result,playername,kills,deaths,assists,total cs,champion\n"
+
+
+def test_the_short_names_of_the_pro_teams(admin):
+    """Logos, team colours and cards go by them, and a team that no list knows arrives with its full name only."""
+    db.query("UPDATE pro_teams SET short_name = name WHERE short_name = 'HLE'")
+    team = db.one("SELECT id FROM pro_teams WHERE name = 'Hanwha Life Esports'")["id"]
+    now = lambda: db.one("SELECT short_name FROM pro_teams WHERE id = ?", (team,))["short_name"]
+    page = admin.get("/site/competitions/2").text
+    assert re.search(rf'name="short-{team}" value=""', page) and 'value="GEN"' in page
+    path = "competitions/2/short-names"
+    assert "are saved" in send(admin, path, **{f"short-{team}": ""}) and now() == "Hanwha Life Esports"
+    for wrong, sentence in (("gen", "Another pro team is called GEN"), ("H L", "1 to 5 letters"), ("HANWHA", "1 to 5 letters")):
+        assert sentence in send(admin, path, **{f"short-{team}": wrong}) and now() == "Hanwha Life Esports"
+    assert "are saved" in send(admin, path, **{f"short-{team}": " hle "}) and now() == "HLE"
+    assert admin.post("/site/competitions/99/short-names").status_code == 404
 
 
 def upload(browser, content, name="games.csv"):  # noqa: F811

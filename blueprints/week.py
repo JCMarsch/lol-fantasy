@@ -3,10 +3,11 @@
 from flask import abort, g, render_template
 
 from blueprints._league import league_blueprint
-from blueprints._reading import bout, day_and_time, face, figure, is_last_match, my_season, now, progress, said, soon
+from blueprints._reading import (bout, day_and_time, face, figure, is_last_match, local_time, my_season, now, progress, said,
+                                 soon)
 from database import screens
 from helpers import kit, lean, page_url
-from services import draft, headlines, matchups, week_facts
+from services import draft, headlines, matchups, moves, week_facts
 
 bp = league_blueprint("week", __name__)
 
@@ -86,8 +87,9 @@ def _more(season, week, left, right):
     # A team without any score is not in season["points"], and it was beaten all the same.
     others = [season["points"].get((week["week_no"], row["team_id"]), {"points": 0.0})["points"] for row in season["table"]
               if row["team_id"] not in (left["team_id"], right["team_id"])]
+    locked = moves.locked_until(g.league["id"], now())      # by the week before, if this one has not begun
     return headlines.matchup_more(
-        week["state"], left, right, {**week, "waiting": waiting, "next": next_match}, soon,
+        week["state"], left, right, {**week, "waiting": waiting, "next": next_match, "opens_at": locked}, soon,
         others=others, gaps=left["is_partial"] or right["is_partial"])
 
 
@@ -124,6 +126,14 @@ def _row(state, ours, theirs, left, right):
             "players": ours["players"] + theirs["players"]}
 
 
+def _when_they_play(starts):
+    """"Wed 11:00, Sat 09:00". There is little room beside a player, so with three matches only the days stand here.
+    No dates either: the page says which week it is, and what opens under the row gives both."""
+    if len(starts) == 1:
+        return soon(starts[0])
+    return ", ".join(f"{local_time(start):%a %H:%M}" if len(starts) == 2 else f"{local_time(start):%a}" for start in starts)
+
+
 def _half(state, slot, one_side):
     """One player in the shape that bands.pair() wants."""
     half = {"kit": kit(one_side["team_id"]), "item": None, "name": "Nobody", "points": None, "projected": None, "say": ""}
@@ -138,7 +148,7 @@ def _half(state, slot, one_side):
     if state in week_facts.BEFORE:
         nothing = "Not in a line-up" if player["benched"] else "No match this week"
         half["say"] = "v " + ", ".join(match["against"] for match in upcoming) if upcoming else nothing
-        half["next"] = ", ".join(soon(match["starts_at"]) for match in upcoming if match["starts_at"])
+        half["next"] = _when_they_play([match["starts_at"] for match in upcoming if match["starts_at"]])
     elif upcoming and state == "in play":
         half["say"] = f"{slot['projected']:.1f} proj"
         half["next"] = ", ".join(f"{soon(match['starts_at'])[:3]} v {match['against']}".strip() for match in upcoming)
@@ -180,11 +190,12 @@ def _waiting(season, left):
                        "who": season["managers"].get(trade["from_team_id"]) or trade["from_name"],
                        "gives": headlines.listing(names.get(trade["from_team_id"], []), 4),
                        "gets": headlines.listing(names.get(g.team["id"], []), 4)})
-    moves = []
+    lined_up = []
     for move in screens.moves_waiting(g.league["id"], g.team["id"]):
         item = ("player", move["add_player_id"]) if move["add_player_id"] else ("team", move["add_pro_team_id"])
-        moves.append({**move, "item": item})
-    return {"offers": offers, "moves": moves}
+        lined_up.append({**move, "item": item})
+    return {"offers": offers, "moves": lined_up, "opens_at": moves.locked_until(g.league["id"], now()),
+            "claims_at": moves.next_claims(g.league["id"], now())}
 
 
 # ── One team, or none ────────────────────────────────────────────────────────

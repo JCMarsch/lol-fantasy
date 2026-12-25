@@ -48,7 +48,7 @@
   {%- for match in row.upcoming %}<span class="full">{{ match.at }} v {{ match.against }}</span>{% endfor %}<span class="brief">v {{ row.upcoming|map(attribute="against")|join(", ") }}</span>{% endif %}
 {% endset %}
 <li class="card-slot{{ ' weak' if tip and tip.yours == row['item'] and is_before }}">
-  <a href="{{ about.address(row['item']) }}">{{ cards.card(card_look(row["item"]), row.number|pts or "–", " projected" if is_before else " points", form_bars(row.facts["last"], row.facts.average) if row.facts else "", row.slot|role_name if row.slot != "Team" else "Team", note, row.facts and form_of(row.facts) == "up") }}</a>
+  <a href="{{ player_url(row['item']) }}">{{ cards.card(card_look(row["item"]), row.number|pts or "–", " projected" if is_before else " points", form_bars(row.facts["last"], row.facts.average) if row.facts else "", row.slot|role_name if row.slot != "Team" else "Team", note, row.facts and form_of(row.facts) == "up") }}</a>
   {% if is_mine and situation %}<a class="swapb" href="{{ url_for('players.index', **{'for': about.code(row['item'])}) }}"><i>{{ icon("swap", 18) }}</i><span class="sr">Swap {{ row.name }}{{ " from " ~ next_week.label if situation.locked_until and next_week }}</span></a>{% endif %}
 </li>
 {% else %}
@@ -63,7 +63,7 @@
 <section class="tip" data-vars="--n:{{ place.index(tip.slot) if tip.slot in place else 0 }};--of:{{ rows|length }}">
   <h2>{% if yours %}Better than {{ yours.name }}{% else %}For your empty place{% endif %}{% if next_week %} <small>in {{ next_week.label|lower }}</small>{% endif %}</h2>
   <ul>{% for one in tip.options %}
-    <li>{{ cards.mini(card_look(one["item"])) }}<span class="t"><a href="{{ about.address(one['item']) }}"><b>{{ one.name }}</b></a><span>{{ one.gain|signed }} points</span></span>
+    <li>{{ cards.mini(card_look(one["item"])) }}<span class="t"><a href="{{ player_url(one['item']) }}"><b>{{ one.name }}</b></a><span>{{ one.gain|signed }} points</span></span>
       <a class="btn white" href="{{ url_for('moves.new', add=about.code(one['item']), drop=about.code(tip.yours) if tip.yours else none) }}">{{ about.verb(one, situation) }}<span class="sr"> {{ one.name }}</span></a></li>
   {% endfor %}</ul>
 </section>

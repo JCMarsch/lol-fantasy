@@ -93,6 +93,7 @@ def after(state, ours=side("You", 90), theirs=side("Tom", 80), others=(), gaps=F
 
 def test_before_the_first_match():
     assert after("open") == "Rosters lock Sat 09:00. First series Sat 09:00."
+    assert after("open", opens_at="z") == "Rosters open again Sat 09:00 and lock Sat 09:00. First series Sat 09:00."
     assert after("open", locks_at=None) == "Nothing played yet. First series Sat 09:00."
     assert after("locked") == "Rosters are locked. First series Sat 09:00."
     assert after("locked", first_start=None) == "Rosters are locked. The times are not known yet."

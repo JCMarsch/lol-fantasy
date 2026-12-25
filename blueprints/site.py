@@ -197,6 +197,19 @@ def save_team_out(competition_id, pro_team_id):
     return _back("competition", "Saved.", competition_id=competition_id)
 
 
+@bp.post("/competitions/<int:competition_id>/short-names")
+@site_admin_required
+def save_short_names(competition_id):
+    competition_or_404(competition_id)
+    wanted = {team["pro_team_id"]: request.form.get(f"short-{team['pro_team_id']}", team["short_name"])
+              for team in pro.competition_teams(competition_id)}
+    try:
+        competitions.set_short_names(wanted)
+    except competitions.CompetitionError as error:
+        return _back("competition", str(error), "error", competition_id=competition_id)
+    return _back("competition", "The short names are saved.", competition_id=competition_id)
+
+
 @bp.post("/competitions/<int:competition_id>/fetch")
 @site_admin_required
 def fetch(competition_id):

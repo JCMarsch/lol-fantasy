@@ -205,6 +205,7 @@ a.todo-l:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .protable tr.out th { color: var(--text-2); }
 .stats { overflow-x: auto; }
 .stats .kit-t th { padding: 8px 16px; background: var(--team); color: #fff; font-weight: 760; text-align: left; }
+.stats .kit-t a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .stats :is(td, th):first-child { padding-left: 16px; text-align: left; }
 .stats :is(td, th):last-child { padding-right: 16px; }
 

@@ -1,7 +1,7 @@
 {# What opens under a slot: every game of everybody who held it this week, and who is still to be played. #}
 {% macro games(player) %}
 <div>
-  <h3>{{ player.full_name }}</h3>
+  <h3><a href="{{ player_url(player.item) }}">{{ player.full_name }}</a></h3>
   {% if player.lines %}
   {% set is_team = player.item[0] == "team" %}
   <table class="games"><thead><tr><th scope="col">Game</th>

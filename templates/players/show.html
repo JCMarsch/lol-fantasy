@@ -90,9 +90,9 @@
   {% if next_matches %}<ul class="plain-l">{% for match in next_matches %}<li><b>v {{ match.against }}</b><span>{{ match.at }}, best of {{ match.best_of }}</span></li>{% endfor %}</ul>
   {% elif next_matches is none %}<p class="note">{{ person.name }} can't be added at the moment: not in a line-up, or the pro team is out.</p>
   {% else %}<p class="note">No match is planned.</p>{% endif %}</section>{% endif %}
-{% if colleagues %}<section class="panel"><h2>Line-up</h2><ul class="rows">{% for one in colleagues %}<li>{{ cards.who(card_look(one["item"]), one.role|role_name ~ (", " ~ one.average|pts ~ " a game" if one.average else ""), about.address(one["item"])) }}</li>{% endfor %}</ul></section>{% endif %}
+{% if colleagues %}<section class="panel"><h2>Line-up</h2><ul class="rows">{% for one in colleagues %}<li>{{ cards.who(card_look(one["item"]), one.role|role_name ~ (", " ~ one.average|pts ~ " a game" if one.average else ""), player_url(one["item"])) }}</li>{% endfor %}</ul></section>{% endif %}
 <section class="panel"><h2>In this league</h2>
   {% if history %}<ul class="plain-l hist">{% for one in history %}<li><time>{{ one.day|day }}</time><span>{{ one.text }}</span></li>{% endfor %}</ul>
-  {% else %}<p class="note">Nobody has had {{ "this pro team" if is_team else "them" }} yet.</p>{% endif %}</section>
+  {% else %}<p class="note">{% if was_dropped %}Dropped again before they could score for anybody.{% else %}Nobody has had {{ "this pro team" if is_team else "them" }} yet.{% endif %}</p>{% endif %}</section>
 </div></div>
 {% endblock %}

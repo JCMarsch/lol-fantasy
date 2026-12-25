@@ -2,7 +2,6 @@
 {% extends "base.html" %}
 {% import "_shared/cards.html" as cards with context %}
 {% import "team/_pieces.html" as pieces with context %}
-{% import "players/_words.html" as about with context %}
 {% set tab = "team" if is_mine else "league" %}
 {% set page = "table" %}
 {% set worn = kit(team.id) %}
@@ -19,7 +18,7 @@
 <p class="sofar"><span>Points in the season <b>{{ total|pts }}</b></span></p>
 {% if rows %}
 <ul class="hand{{ ' seven' if rows|length > 6 }}" aria-label="Last line-up">{% for row in rows %}
-  <li class="card-slot"><a href="{{ about.address(row['item']) }}">{{ cards.card(card_look(row["item"]), row.number|pts, " points for this team in the season", role=row.slot|role_name if row.slot != "Team" else "Team") }}</a></li>
+  <li class="card-slot"><a href="{{ player_url(row['item']) }}">{{ cards.card(card_look(row["item"]), row.number|pts, " points for this team in the season", role=row.slot|role_name if row.slot != "Team" else "Team") }}</a></li>
 {% endfor %}</ul>
 <p class="keyline">The last line-up. Big numbers are the points each one scored for this team in the whole season.</p>
 {% endif %}

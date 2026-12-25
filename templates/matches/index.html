@@ -37,7 +37,7 @@
 <aside class="rail">{% for one in tables %}
   <section><h2>{{ one.title }}</h2>
   <table class="kv protable"><thead><tr><td></td><th scope="col" class="l">Team</th><th scope="col">Series</th><th scope="col">Games</th></tr></thead><tbody>
-    {% for row in one.rows %}<tr{% if row.out_since %} class="out"{% endif %}><td>{{ loop.index }}</td><th scope="row">{{ pic(("team", row.pro_team_id), "badge") }}<span>{{ row.name }}{% if row.out_since %}<small>Out</small>{% endif %}</span></th>
+    {% for row in one.rows %}<tr{% if row.out_since %} class="out"{% endif %}><td>{{ loop.index }}</td><th scope="row">{{ pic(("team", row.pro_team_id), "badge") }}<span><a href="{{ player_url(("team", row.pro_team_id)) }}">{{ row.name }}</a>{% if row.out_since %}<small>Out</small>{% endif %}</span></th>
       <td>{{ row.won }}–{{ row.lost }}{% if row.drawn %}–{{ row.drawn }}{% endif %}</td><td class="mute">{{ row.games_won }}–{{ row.games_lost }}</td></tr>{% endfor %}</tbody></table></section>{% endfor %}
 </aside>
 {% endif %}

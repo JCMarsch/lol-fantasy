@@ -19,7 +19,7 @@
     {% for one in mine %}
     <li>
       {% set about %}{% if one.kind == "claim" %}Claim, settled {{ one.settled_at|when }}{% elif situation.locked_until %}Tried when rosters open, {{ situation.locked_until|when }}{% else %}Any minute now{% endif %}{% endset %}
-      {{ ui.who(one.add or one.drop, one.add_name ~ (" for " ~ one.drop_name if one.drop else "") if one.add else "Drop " ~ one.drop_name, about) }}
+      {{ ui.who(one.add or one.drop, one.add_name ~ (" for " ~ one.drop_name if one.drop else "") if one.add else "Drop " ~ one.drop_name, about, player_url(one.add or one.drop)) }}
       <span class="ops">
         {% set what %}<input type="hidden" name="item" value="{{ (one.add or one.drop)|join("-") }}">{% endset %}
         {% if one.place > 1 and (in_order or one.status == "waiting") %}<form method="post" action="{{ url_for('moves.earlier', move_id=one.id) }}">{{ ui.csrf() }}{{ what }}<button class="tool" aria-label="Try {{ one.add_name or one.drop_name }} earlier">{{ icon("up", 20) }}</button></form>{% endif %}
@@ -35,7 +35,7 @@
   {% endif %}
   {% if missed %}
   <h3 class="inh">Didn't work out this week</h3>
-  <ul class="rows">{% for one in missed %}<li>{{ ui.who(one.add or one.drop, one.add_name or one.drop_name, one.reason or "") }}<small class="note">{{ one.resolved_at|when }}</small></li>{% endfor %}</ul>
+  <ul class="rows">{% for one in missed %}<li>{{ ui.who(one.add or one.drop, one.add_name or one.drop_name, one.reason or "", player_url(one.add or one.drop)) }}<small class="note">{{ one.resolved_at|when }}</small></li>{% endfor %}</ul>
   {% endif %}
 </section>
 {% endif %}
@@ -54,7 +54,7 @@
   <div class="phd"><h2>On waivers</h2><p>Dropped not long ago. Everybody gets a chance to claim them.</p></div>
   <ul class="rows">
     {% for one in waivers %}
-    <li>{{ ui.who(one.item, one.name, "Dropped by " ~ words.person(one.dropped_by, true) ~ ". Claims are settled " ~ one.settled_at|when) }}
+    <li>{{ ui.who(one.item, one.name, "Dropped by " ~ words.person(one.dropped_by, true) ~ ". Claims are settled " ~ one.settled_at|when, player_url(one.item)) }}
       {% if g.team %}<a class="btn" href="{{ url_for('moves.new', add=one.item[0] ~ '-' ~ one.item[1]) }}">Claim<span class="sr"> {{ one.name }}</span></a>{% endif %}</li>
     {% endfor %}
   </ul>

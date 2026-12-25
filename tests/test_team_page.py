@@ -136,3 +136,8 @@ def test_a_season_without_weeks(season_app):
     assert "0 of 6 picked" in read(client, NEWCOMER, "/l/3/team")
     db.query("DELETE FROM league_rules WHERE league_id = 3")
     assert "has not set the rules yet" in read(client, NEWCOMER, "/l/3/team")
+
+
+def test_a_week_begins_on_the_same_day_as_on_the_fixtures_page(season_app):
+    client = season_app.test_client()
+    assert "From Wed 19 May" in read(client, ALEX, "/l/2/team") and "Wed 19 May" in read(client, ALEX, "/l/2/fixtures")

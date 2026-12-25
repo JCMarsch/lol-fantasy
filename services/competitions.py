@@ -7,8 +7,10 @@ Permission is checked by the pages that call this, not here.
 """
 
 import json
+import re
 from collections import Counter
 from datetime import date, timedelta
+from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import clock
@@ -19,6 +21,11 @@ from services import rules, scoring
 KINDS = ("league", "cup", "international")
 PLAYER_NUMBERS = ("kills", "deaths", "assists", "cs", "win", "champion")
 TEAM_NUMBERS = ("win", "deaths", "barons", "dragons")
+
+# {"hanwha life esports": "HLE"}. No source tells us these, and logos, team colours and cards all go by them.
+_FILE = Path(__file__).resolve().parents[1] / "data" / "pro_team_short_names.json"
+SHORT_NAMES = {name.lower(): short for name, short in json.loads(_FILE.read_text(encoding="utf-8")).items()}
+SHORT_NAME = re.compile(r"[A-Z0-9]{1,5}")
 
 # After this, a result that has not come is left to the daily fetch. A forfeited match never gets statistics.
 DAYS_TO_ASK_OFTEN = 4
@@ -155,13 +162,33 @@ def map_player(source, key, player_id):
 
 
 def new_team(source, name, short_name=None):
-    """A team we have never had. Returns its id."""
+    """A team we have never had. Returns its id. Without a short name it gets the one we know, or its full name."""
     with db.transaction():
         if pro.teams_spelled(name):
             raise CompetitionError(f"There is already a team written {name!r}. Match the name to it instead.")
-        number = pro.add_team(name, short_name or name)
+        short_name = short_name or SHORT_NAMES.get(name.lower())
+        if short_name is None or pro.team_called(short_name):
+            short_name = name                            # never a guess: two teams with one short name would be mixed up
+        number = pro.add_team(name, short_name)
         pro.set_team_name(source, name, number)
     return number
+
+
+def set_short_names(wanted):
+    """wanted = {pro team id: "HLE"}. All of them are saved, or none."""
+    with db.transaction():
+        for team_id, text in wanted.items():
+            short_name = text.strip().upper()
+            team = pro.team(team_id)
+            if team is None:
+                raise CompetitionError("There is no such pro team.")
+            if short_name in ("", team["short_name"].upper()):          # left as it is
+                continue
+            if not SHORT_NAME.fullmatch(short_name):
+                raise CompetitionError(f"The short name of {team['name']} needs 1 to 5 letters or figures. Nothing was saved.")
+            if pro.team_called(short_name):
+                raise CompetitionError(f"Another pro team is called {short_name} already. Nothing was saved.")
+            pro.set_short_name(team_id, short_name)
 
 
 def new_player(source, key, name):

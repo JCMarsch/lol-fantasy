@@ -25,7 +25,7 @@
 {% if slots %}
 <aside class="rail"><section><h2>Your line-up</h2>
   <p class="note">{{ mine[key]|pts }} {{ "projected" if is_before else "points" }}{% if week.state == "in play" %}, {{ mine.projected|pts }} projected in the end{% endif %}</p>
-  <ul class="rows">{% for one in slots %}<li>{{ ui.who(one.item, one.name, one.slot|role_name ~ (", " ~ one.say if one.say else "")) }}{% if one[key] is not none %}<b class="big">{{ one[key]|pts }}</b>{% endif %}</li>{% endfor %}</ul>
+  <ul class="rows">{% for one in slots %}<li>{{ ui.who(one.item, one.name, one.slot|role_name ~ (", " ~ one.say if one.say else ""), player_url(one.item)) }}{% if one[key] is not none %}<b class="big">{{ one[key]|pts }}</b>{% endif %}</li>{% endfor %}</ul>
 </section></aside>
 {% endif %}
 </div>

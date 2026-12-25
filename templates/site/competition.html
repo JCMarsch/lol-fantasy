@@ -51,6 +51,11 @@
       <form method="post" action="{{ url_for('site.save_team_out', competition_id=row.id, pro_team_id=team.pro_team_id) }}">{{ ui.csrf() }}
         {% if team.out_since %}<button class="btn" aria-label="{{ team.name }} is back in">Back in</button>
         {% else %}<input type="hidden" name="out" value="1"><input type="hidden" name="day" value="{{ today }}"><button class="btn plain" aria-label="{{ team.name }} is out">Knocked out</button>{% endif %}</form></li>{% endfor %}
-  </ul>{% endif %}
+  </ul>
+  {% call forms.more("Short names", "Up to five letters, such as HLE. Logos and team colours go by them") %}
+  <form method="post" action="{{ url_for('site.save_short_names', competition_id=row.id) }}">{{ ui.csrf() }}
+    {% for team in teams %}{{ ui.field(team.name, "short-" ~ team.pro_team_id, team.short_name if team.short_name|length <= 5 else "", maxlength=5, placeholder="None yet", autocapitalize="characters", autocomplete="off", spellcheck="false") }}{% endfor %}
+    <div class="acts"><button class="btn">Save the short names</button></div></form>
+  {% endcall %}{% endif %}
 </section>
 {% endblock %}

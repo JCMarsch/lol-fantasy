@@ -18,8 +18,8 @@
   <div class="stats"><table class="games">
     <thead><tr><th scope="col">Player</th><th scope="col">Champion</th><th scope="col"><abbr title="Kills, deaths and assists">K/D/A</abbr></th><th scope="col"><abbr title="Minions and monsters killed">CS</abbr></th><th scope="col">Points</th></tr></thead>
     {% for team_id, lines in game.teams.items() %}
-    <tbody><tr class="kit-t" data-vars="--team:{{ pro_colour(match.short_a if team_id == match.team_a_id else match.short_b) }}"><th colspan="5" scope="rowgroup">{{ a if team_id == match.team_a_id else b }}, {{ "won" if lines[0].win else "lost" }}{% if game.number in winners_by_hand %} (put right by hand){% endif %}</th></tr>
-      {% for line in lines %}<tr><td><b>{{ line.name }}</b><small>{{ line.owner or "Free" }}{% if line.corrected %}, put right by hand{% endif %}</small></td><td>{{ line.champion or "?" }}</td>
+    <tbody><tr class="kit-t" data-vars="--team:{{ pro_colour(match.short_a if team_id == match.team_a_id else match.short_b) }}"><th colspan="5" scope="rowgroup"><a href="{{ player_url(("team", team_id)) }}">{{ a if team_id == match.team_a_id else b }}</a>, {{ "won" if lines[0].win else "lost" }}{% if game.number in winners_by_hand %} (put right by hand){% endif %}</th></tr>
+      {% for line in lines %}<tr><td><b><a href="{{ player_url(("player", line.player_id)) }}">{{ line.name }}</a></b><small>{{ line.owner or "Free" }}{% if line.corrected %}, put right by hand{% endif %}</small></td><td>{{ line.champion or "?" }}</td>
         <td>{{ line.kills if line.kills is not none else "?" }}/{{ line.deaths if line.deaths is not none else "?" }}/{{ line.assists if line.assists is not none else "?" }}</td><td>{{ line.cs if line.cs is not none else "?" }}</td><td>{{ line.points|pts if line.points is not none else "" }}</td></tr>{% endfor %}</tbody>
     {% endfor %}
   </table></div></section>

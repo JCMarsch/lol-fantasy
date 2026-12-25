@@ -5,7 +5,7 @@ import pytest
 from flask import template_rendered
 
 from database import connection as db
-from services import draft, moves, player_facts, projections, scoring
+from services import draft, moves, player_facts, projections, scoring, trades
 from tests import draft_helpers
 from tests.season_2027 import player, pro_team_item
 from tests.test_moves import change_rules
@@ -68,6 +68,19 @@ def test_without_a_lock_a_claim_has_to_be_settled_before_the_matches(no_lock):
     first_match = person["upcoming"][0]["match_date"]
     person["settled_at"] = f"{first_match}T03:00:00Z"
     assert person not in player_facts.swaps(found).get(player("Ruler"), [])
+
+
+def test_without_a_lock_a_trade_moves_only_the_matches_that_are_still_to_begin(no_lock):
+    """Namgung's match of today is on already. Whoever has them now keeps those points, so the trade is not about them."""
+    db.query("UPDATE roster_spots SET player_id = ? WHERE league_id = 2 AND player_id = ? AND to_date IS NULL",
+             (player("Namgung")[1], player("Bluffing")[1]))
+    gives, gets = [player("Namgung")], [player("Career")]
+    found = trades.compare(2, 200, 203, gives, gets, FRIDAY)
+    first = found["weeks"][0]
+    assert first["label"] == "Week 6" and found["each"][gives[0]] == 0 != projections.still_to_come(
+        2, gives, "2027-05-10", "2027-05-16")[gives[0]]
+    assert first["change"] == found["each"][gets[0]]
+    assert first["first"][1] - first["first"][0] == pytest.approx(first["change"])
 
 
 # ── A finished season stays as it was ────────────────────────────────────────

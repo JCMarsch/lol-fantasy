@@ -125,6 +125,15 @@ def teams():
     return db.query("SELECT * FROM pro_teams ORDER BY name, id")
 
 
+def team_called(short_name):
+    """The team with this short name, or None."""
+    return db.one("SELECT * FROM pro_teams WHERE short_name = ? COLLATE NOCASE", (short_name,))
+
+
+def set_short_name(pro_team_id, short_name):
+    db.query("UPDATE pro_teams SET short_name = ? WHERE id = ?", (short_name, pro_team_id))
+
+
 def player(player_id_):
     return db.one("SELECT * FROM players WHERE id = ?", (player_id_,))
 

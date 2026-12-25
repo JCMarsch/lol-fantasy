@@ -23,7 +23,7 @@ def now():
 
 # ── Times ────────────────────────────────────────────────────────────────────
 
-def _local(moment):
+def local_time(moment):
     """UTC text as a time in the zone of the person who is looking."""
     read = datetime.strptime(moment, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
     return read.astimezone(ZoneInfo(g.user["time_zone"]))
@@ -33,25 +33,25 @@ def soon(moment):
     """"Sat 09:00" if it is less than six days away, and with the date if a weekday alone could be mistaken."""
     if not moment:
         return ""
-    away = abs(_local(moment) - clock.now_utc())
-    return f"{_local(moment):%a %H:%M}" if away < timedelta(days=6) else when(moment)
+    away = abs(local_time(moment) - clock.now_utc())
+    return f"{local_time(moment):%a %H:%M}" if away < timedelta(days=6) else when(moment)
 
 
 def clock_time(moment):
-    return f"{_local(moment):%H:%M}" if moment else ""
+    return f"{local_time(moment):%H:%M}" if moment else ""
 
 
 def soon_today(moment):
     """Only the time if it is today: "15:02"."""
-    is_today = _local(moment).date() == _local(now()).date()
-    return f"{_local(moment):%H:%M}" if is_today else soon(moment)
+    is_today = local_time(moment).date() == local_time(now()).date()
+    return f"{local_time(moment):%H:%M}" if is_today else soon(moment)
 
 
 def day_and_time(match):
     """("Sat", "09:00") for the two lines of a list. The date instead of the weekday if it is further away."""
     if not match["starts_at"]:
         return day(match["match_date"]), ""
-    start = _local(match["starts_at"])
+    start = local_time(match["starts_at"])
     near = abs(start - clock.now_utc()) < timedelta(days=6)
     return f"{start:%a}" if near else f"{start.day} {start:%b}", f"{start:%H:%M}"
 
@@ -59,7 +59,7 @@ def day_and_time(match):
 def reader_day(match):
     """The day of a match for this reader: an evening in Seoul can be a morning in London, or the day before in
     Los Angeles. Without a start time it is the day where it is played."""
-    return str(_local(match["starts_at"]).date()) if match["starts_at"] else match["match_date"]
+    return str(local_time(match["starts_at"]).date()) if match["starts_at"] else match["match_date"]
 
 
 # ── Matchups ─────────────────────────────────────────────────────────────────

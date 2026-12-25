@@ -45,7 +45,7 @@
 {% set signs = {"error": "x", "warn": "warn"} %}
 {% with messages = get_flashed_messages(with_categories=true) %}
 {% if messages %}<div class="notices wrap" role="status">
-  {% for kind, message in messages %}<p class="notice {{ kind }}">{{ icon(signs.get(kind, "check"), 20) }}<span>{{ message }}</span></p>{% endfor %}
+  {% for kind, message in messages|unique %}<p class="notice {{ kind }}">{{ icon(signs.get(kind, "check"), 20) }}<span>{{ message }}</span></p>{% endfor %}
 </div>{% endif %}
 {% endwith %}
 {% endmacro %}

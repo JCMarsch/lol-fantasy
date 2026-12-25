@@ -114,10 +114,11 @@ class Website:
 class Room:
     """What a person can see and do in the draft room. Everything goes through the page, as with a finger."""
 
-    def __init__(self, browsers, site, user_id, name=None, phone=True, still=True, width=None, height=None):
+    def __init__(self, browsers, site, user_id, name=None, phone=True, still=True, width=None, height=None,
+                 path="/draft"):
         self.browsers, self.site, self.user_id = browsers, site, user_id
         self.name = name or f"user{user_id}"
-        self.order("open", address=site.address("/draft"), cookie=h.cookie_for(user_id), touch=phone, still=still,
+        self.order("open", address=site.address(path), cookie=h.cookie_for(user_id), touch=phone, still=still,
                    width=width or (390 if phone else 1440), height=height or (844 if phone else 900))
 
     def order(self, what, **details):

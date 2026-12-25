@@ -6,6 +6,7 @@ The pretend Leaguepedia and the ready-made competitions come from test_pro_data.
 import copy
 import json
 import threading
+from pathlib import Path
 
 import pytest
 
@@ -399,3 +400,17 @@ def test_only_leagues_of_this_competition_have_work_to_do(imported, wiki):
     wiki.line("Week 1_1_1", "Zeus")["Kills"] = "6"
     ingest.run(imported, Leaguepedia())
     assert [tuple(row) for row in db.query("SELECT league_id, match_date FROM scores_due")] == [(2, "2026-04-01")]
+
+
+def test_a_new_team_gets_the_short_name_that_we_know(empty):  # noqa: F811
+    short = lambda number: pro.team(number)["short_name"]
+    assert short(competitions.new_team("leaguepedia", "Hanwha Life Esports")) == "HLE"
+    assert short(competitions.new_team("leaguepedia", "gen.g")) == "GEN"
+    assert short(competitions.new_team("leaguepedia", "Someone New")) == "Someone New"          # never a guess
+    assert short(competitions.new_team("leaguepedia", "Gen.G Esports")) == "Gen.G Esports"      # GEN is taken
+    for name in pro_team_colours():
+        assert name in competitions.SHORT_NAMES.values(), f"{name} has colours, but no team gets this short name"
+
+
+def pro_team_colours():
+    return json.loads((Path(__file__).parents[1] / "data" / "pro_team_colours.json").read_text(encoding="utf-8"))

@@ -40,7 +40,7 @@
   {% if one.is_final %}<span class="res{{ ' won' if one.winner == team.id }}">{{ "Draw" if not one.winner else "Won" if one.winner == team.id else "Lost" }}</span><span class="v">{{ one.ours|pts }}–{{ one.theirs|pts }}</span>
   {% elif one.week.state in ("in play", "provisional") %}<span class="res">So far</span><span class="v">{{ one.ours|pts }}–{{ one.theirs|pts }}</span>
   {% elif one.week.state == "locked" or (week and one.week.week_no == week.week_no) %}<span class="mute">This week</span>
-  {% else %}<span class="mute">From {{ one.week.starts_on|day }}</span>{% endif %}</a></li>
+  {% else %}<span class="mute">From {{ one.week.first_day|day }}</span>{% endif %}</a></li>
 {% endfor %}</ul>{% endif %}
 </section>
 {% endmacro %}

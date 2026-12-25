@@ -1,7 +1,6 @@
 {# A team before and during the draft: the places to fill. The data comes from blueprints/team.py #}
 {% extends "base.html" %}
 {% import "_shared/cards.html" as cards with context %}
-{% import "players/_words.html" as about with context %}
 {% set tab = "team" if is_mine else "league" %}
 {% block title %}{{ "My team" if is_mine else team.name }}{% endblock %}
 {% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/card.css') }}">
@@ -12,7 +11,7 @@
   <p>{% if not is_mine %}{{ manager or "Nobody runs this team yet" }}. {% endif %}{{ picked }} of {{ slots|length }} picked</p></div></header>
 {% if slots %}
 <ul class="line-up big">{% for slot in slots %}
-  {% if slot["item"] %}<li class="card-slot"><a href="{{ about.address(slot['item']) }}">{{ cards.card(card_look(slot["item"]), role=slot.slot|role_name) }}</a></li>
+  {% if slot["item"] %}<li class="card-slot"><a href="{{ player_url(slot['item']) }}">{{ cards.card(card_look(slot["item"]), role=slot.slot|role_name) }}</a></li>
   {% else %}<li class="empty-slot"><b>{{ slot.slot|role_name }}</b><small>{{ "Still to pick" if picked else "Empty" }}</small></li>{% endif %}
 {% endfor %}</ul>
 {% else %}<p class="keyline">The league's admin has not set the rules yet, so there are no places to fill.</p>{% endif %}

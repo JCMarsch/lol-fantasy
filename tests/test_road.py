@@ -171,7 +171,7 @@ def test_from_the_wiki_to_two_closed_weeks(spring, wiki, at):
     season.play(7, 8)
     at("2026-04-06T09:00:00Z")
     the_jobs_run()
-    assert weeks.missing(2, 1) == ["T1 v KT Rolster (2026-04-01): 0 of 2 games have stats"]
+    assert weeks.missing(2, 1) == ["T1 v KT (2026-04-01): 0 of 2 games have stats"]
     assert result(2, 1) is None and result(3, 1) is None
 
     season.statistics(2)                                 # they arrive, and the same round closes the week.
@@ -326,7 +326,7 @@ def test_statistics_from_a_file_close_a_week_of_the_wiki(spring, wiki, at, tmp_p
     season.result(9)
     at("2026-04-06T09:00:00Z")
     the_jobs_run()
-    assert weeks.missing(2, 1) == ["Nongshim RedForce v DN SOOPers (2026-04-05): 0 of 2 games have stats"]
+    assert weeks.missing(2, 1) == ["NS v DNS (2026-04-05): 0 of 2 games have stats"]
 
     roles = {"Top": "top", "Jungle": "jng", "Mid": "mid", "Bot": "bot", "Support": "sup"}
     rows = []

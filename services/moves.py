@@ -398,6 +398,18 @@ def tell(league_id, team_ids, kind, text, url):
 
 # ── For the pages ────────────────────────────────────────────────────────────
 
+def locked_until(league_id, now):
+    """When rosters open again, or None if they are open."""
+    locked = stored.lock_at(league_id, now)
+    return locked["unlocks_at"] if locked else None
+
+
+def next_claims(league_id, now):
+    """The next weekly claim run, or None if there is none, or claims are not settled weekly."""
+    league_rules = rules.for_day(league_id, rosters.effective_day(league_id, now))
+    return stored.next_claim_run(league_id, now) if league_rules["waivers"]["mode"] == "weekly_run" else None
+
+
 def situation(league_id, now):
     """How things stand, for the top of a page. None before the draft and after the season.
 
@@ -413,12 +425,10 @@ def situation(league_id, now):
         return None
     first_day = rosters.effective_day(league_id, now)
     league_rules = rules.for_day(league_id, first_day)
-    locked = stored.lock_at(league_id, now)
-    weekly = league_rules["waivers"]["mode"] == "weekly_run"
     return {
-        "locked_until": locked["unlocks_at"] if locked else None,
+        "locked_until": locked_until(league_id, now),
         "locks_at": stored.next_lock(league_id, now),
-        "claims_at": stored.next_claim_run(league_id, now) if weekly else None,
+        "claims_at": next_claims(league_id, now),
         "counts_from": first_day,
         "mode": league_rules["waivers"]["mode"],
         "rules": league_rules,

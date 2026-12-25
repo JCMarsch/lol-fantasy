@@ -7,9 +7,6 @@
 {# "player-7", for an address or a form. #}
 {% macro code(item) %}{{ item[0] }}-{{ item[1] }}{% endmacro %}
 
-{# The page about somebody. #}
-{% macro address(item) %}{{ url_for("players.show", player_id=item[1]) if item[0] == "player" else url_for("players.pro_team", pro_team_id=item[1]) }}{% endmacro %}
-
 {# "Claim" if the waiver order decides who gets them, "Add" if they join at once or the first to ask gets them. #}
 {% macro verb(person, situation) %}{{ "Claim" if person.settled_at or (situation.locked_until and situation.mode != "first_come") else "Add" }}{% endmacro %}
 

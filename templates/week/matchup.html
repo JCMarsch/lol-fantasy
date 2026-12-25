@@ -96,7 +96,7 @@
   <section class="panel"><h2>Lined up</h2>
     <ul>{% for move in waiting.moves %}<li class="lined">{{ pic(move.item, "tile") }}<div>
       <b>{{ move.arrives or move.leaves }}{% if move.arrives and move.leaves %} for {{ move.leaves }}{% endif %}</b>
-      <small>{% if move.status == "queued" %}Happens when rosters open again{% if week.unlocks_at %}, {{ week.unlocks_at|when }}{% endif %}{% elif week.claims_at and week.state == "open" and not week.claims_done_at %}Decided at the claim run, {{ week.claims_at|when }}{% else %}Waits for the next claim run{% endif %}</small></div></li>{% endfor %}</ul></section>
+      <small>{% if move.status == "queued" %}Happens when rosters open again{% if waiting.opens_at %}, {{ waiting.opens_at|when }}{% endif %}{% elif waiting.claims_at and not waiting.opens_at %}Decided at the claim run, {{ waiting.claims_at|when }}{% else %}Waits for the next claim run{% endif %}</small></div></li>{% endfor %}</ul></section>
   {% endif %}
   {% if others %}
   {# One panel above leaves two columns of a wide screen free, and the others stand there. #}

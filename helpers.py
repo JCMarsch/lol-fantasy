@@ -37,6 +37,15 @@ def page_url(endpoint, **values):
     return url_for(endpoint, **values)
 
 
+def player_url(item):
+    """The page about ("player", 7) or ("team", 3), wherever their name stands. None if there is nobody."""
+    if not item:
+        return None
+    if item[0] == "player":
+        return url_for("players.show", player_id=item[1])
+    return url_for("players.pro_team", pro_team_id=item[1])
+
+
 def tabs():
     """The tab bar of the league we are in: [(key, label, address)]."""
     if g.league["status"] in ("setup", "drafting"):
@@ -224,8 +233,8 @@ def utc_text(moment):
     return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-TEMPLATE_HELPERS = [page_url, tabs, league_pages, my_leagues, unread, kit, kit_at, my_kit, crest, icon, show_art,
-                    art, champ_key, find_picture, looks, pic, pro_colour, lean, push, form_bars,
+TEMPLATE_HELPERS = [page_url, player_url, tabs, league_pages, my_leagues, unread, kit, kit_at, my_kit, crest, icon,
+                    show_art, art, champ_key, find_picture, looks, pic, pro_colour, lean, push, form_bars,
                     card_look, champion_look, form_of, mood, moods_of]
 TEMPLATE_FILTERS = [when, day, pts, signed, ordinal, role_name]
 

@@ -103,9 +103,10 @@ def _final(ours, theirs, gap, winner, playoff, last_match):
 def matchup_more(state, ours, theirs, week, say_time, others=(), gaps=False):
     """The sentence under it.
 
-    week      {"first_start", "locks_at", "matches", "waiting", "next"}. waiting = how many series have no result
-              yet. next = the next match for this matchup: {"start", "ours", "theirs", "begun", "games"} with the
-              names of the players in it and how many of its games are counted, or None.
+    week      {"first_start", "locks_at", "matches", "waiting", "next"}, and "opens_at" if rosters are still locked.
+              waiting = how many series have no result yet. next = the next match for this matchup: {"start", "ours",
+              "theirs", "begun", "games"} with the names of the players in it and how many of its games are
+              counted, or None.
     say_time  turns a UTC time into the reader's own
     others    this week's points of all the teams that neither side played
     gaps      True if some statistics are missing
@@ -130,6 +131,8 @@ def _first_match(state, week, say_time):
     first = f"First series {say_time(week['first_start'])}." if week["first_start"] else "The times are not known yet."
     if state == "locked":
         return f"Rosters are locked. {first}"
+    if week["locks_at"] and week.get("opens_at"):
+        return f"Rosters open again {say_time(week['opens_at'])} and lock {say_time(week['locks_at'])}. {first}"
     if week["locks_at"]:
         return f"Rosters lock {say_time(week['locks_at'])}. {first}"
     return f"Nothing played yet. {first}"

@@ -3,7 +3,6 @@
 {% import "_shared/cards.html" as cards with context %}
 {% import "_shared/forms.html" as forms with context %}
 {% import "moves/_words.html" as words with context %}
-{% import "players/_words.html" as about with context %}
 {% set tab = "team" %}
 {% block title %}{{ "Trade offer" if trade.status == "offered" else "Trade" }}{% endblock %}
 {% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/reading.css') }}">
@@ -52,7 +51,7 @@
 {# A card in the trade. who_gives: "you give", for the line under the name. #}
 {% macro offered_card(side, who_gives) %}
 {% set known = facts.get(side["item"]) %}
-<a class="card-slot" href="{{ about.address(side['item']) }}">{{ cards.card(card_look(side["item"]), side.points|pts if side.points is not none else "", " projected",
+<a class="card-slot" href="{{ player_url(side['item']) }}">{{ cards.card(card_look(side["item"]), side.points|pts if side.points is not none else "", " projected",
   form_bars(known["last"], known.average) if known else "", (side.role|role_name ~ ", " if side.role else "") ~ who_gives, known.average|pts ~ " a game" if known and known.average else "", known and form_of(known) == "up") }}</a>
 {% endmacro %}
 

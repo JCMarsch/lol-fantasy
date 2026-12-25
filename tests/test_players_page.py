@@ -226,6 +226,9 @@ def test_somebody_who_has_not_played(season_app):
     text = read(client, ALEX, "/l/2/players/9001")
     assert "No games yet" in text and "Nobody has had them yet" in text and "Points a game" not in text
     assert client.get("/l/2/players").status_code == 200
+    db.query("""INSERT INTO roster_moves (league_id, fantasy_team_id, kind, drop_player_id, status, submitted_at, resolved_at)
+                VALUES (2, 200, 'drop', 9001, 'done', '2027-05-14T10:00:00Z', '2027-05-14T10:00:00Z')""")
+    assert "Dropped again before they could score for anybody." in read(client, ALEX, "/l/2/players/9001")
 
 
 def test_a_pro_team(season_app):

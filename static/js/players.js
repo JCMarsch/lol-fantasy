@@ -77,26 +77,67 @@
   search.addEventListener("input", show);
   search.form.addEventListener("submit", function (event) { event.preventDefault(); search.blur(); });
 
-  // The list for the draft. Sent from here, and then the same page once more: so the search and your place in the
-  // list stay. The buttons wait, because the next press has to know what the list looks like after this one.
+  // The list for the draft. Each press is sent from here, and when all are saved the page is loaded once more: so
+  // the search and your place in the list stay. Presses made while one is being saved wait for their turn.
+  // Each has to say what the list looked like before it. The server refuses it if that is not so.
+  const waiting = [];
+  let list = null;                                         // as it is after all presses that were sent
   let isSending = false;
-  document.addEventListener("submit", async function (event) {
+  let address = "";
+
+  document.addEventListener("submit", function (event) {
     const form = event.target;
     if (!form.elements.before) return;
     event.preventDefault();
-    if (isSending) return;
+    address = form.action;
+    waiting.push(new FormData(form));
+    if (form.elements.do.value !== "earlier") {            // up can be pressed twice, the others make no sense twice
+      form.querySelector("button").disabled = true;
+    }
+    Rifty.toast("Saving your list");
+    if (!isSending) sendAll();
+  });
+
+  async function sendAll() {
     isSending = true;
-    try {
-      const answer = await fetch(form.action, { method: "POST", body: new FormData(form), redirect: "manual" });
-      if (answer.status >= 400) {                        // for example, you have signed in again in another window
-        isSending = false;
-        Rifty.toast("Nothing was saved. Reload the page and try again.");
+    while (waiting.length) {
+      const press = waiting.shift();
+      if (list === null) list = press.get("before").split(",").filter(Boolean);
+      press.set("before", list.join(","));
+      const problem = await sendOne(press);
+      if (problem) {
+        stop(problem);
         return;
       }
-      location.reload();                                 // the server says at the top whether it was saved
-    } catch (problem) {
-      isSending = false;
-      Rifty.toast("No connection. Nothing was saved.");
+      list = afterPress(list, press.get("item"), press.get("do"));
+      if (!waiting.length) await new Promise(function (go) { setTimeout(go, 300); });   // one more press may follow
     }
-  });
+    location.reload();                                     // the server says at the top whether it was saved
+  }
+
+  // What went wrong, as a sentence, or "" if the server has it
+  async function sendOne(press) {
+    try {
+      const answer = await fetch(address, { method: "POST", body: press, redirect: "manual", keepalive: true });
+      return answer.status >= 400 ? "Not saved. Reload the page and try again." : "";   // signed in again elsewhere, for example
+    } catch (problem) {
+      return "No connection. Your last change was not saved.";
+    }
+  }
+
+  function stop(problem) {
+    waiting.length = 0;
+    isSending = false;
+    document.querySelectorAll("form button:disabled").forEach(function (button) { button.disabled = false; });
+    Rifty.toast(problem);
+  }
+
+  // The same as _changed() in blueprints/players.py
+  function afterPress(items, item, what) {
+    const others = items.filter(function (one) { return one !== item; });
+    if (what === "add") return others.concat(item);
+    if (what === "remove") return others;
+    const place = Math.max(0, items.indexOf(item) - 1);
+    return others.slice(0, place).concat(item, others.slice(place));
+  }
 })();
