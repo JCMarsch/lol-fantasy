@@ -105,7 +105,8 @@ def values_for(league_id):
             # the pro world is the same for all leagues
             "player_id": pid("Chovy"), "pro_team_id": 1, "series_id": 1, "competition_id": 2,
             "game_id": 1, "correction_id": 1,
-            "kind": "players", "file_name": "chovy.webp", "champion": "jhin", "job": "results", "notification_id": league_id}
+            "kind": "players", "file_name": "chovy.webp", "champion": "jhin", "job": "results", "notification_id": league_id,
+            "name": "Chovy", "game_name": "LCK_1_1"}
 
 
 def fill_in(rule, values):
