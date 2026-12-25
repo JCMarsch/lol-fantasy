@@ -1,8 +1,9 @@
-{# What an uploaded file has done. reports = [{"name", "say", "unknown", "problems"}] #}
+{# What an uploaded file has done. reports = [{"name", "say", "unknown", "problems"}], began = the league work goes on now #}
 {% extends "site/_frame.html" %}
 {% block title %}Uploaded{% endblock %}
 {% block section_body %}
 <section class="panel"><h2>The file has been read</h2>
+  <p class="note">{% if began %}The points are being worked out now, and weeks that are over close.{% else %}The points follow in a few minutes, because another job is running.{% endif %} The page Jobs shows how it went.</p>
   <ul class="rows">
     {% for one in reports %}<li><span class="who"><span class="t"><b class="name">{{ one.name }}</b><small class="said">{{ one.say }}{% if one.unknown %} {{ one.unknown }} name{{ "s" if one.unknown != 1 }} to match.{% endif %}
 {% for sentence in one.problems %}{{ sentence }}

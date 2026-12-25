@@ -1,0 +1,14 @@
+{# One player in one game: game, match, line, typed (what the fields show), pool [(id, name)], error #}
+{% extends "site/_frame.html" %}
+{% block title %}Correct {{ line.name }}{% endblock %}
+{% block section_body %}
+<section class="panel"><h2>{{ line.name }}, game {{ game.game_no }}</h2>
+  <p class="note"><a href="{{ url_for('corrections.match', series_id=match.id) }}">{{ match.short_a }} v {{ match.short_b }}</a> on {{ match.match_date|day }}. Leave a number empty if nobody knows it. It scores nothing then.</p>
+  {% if error %}<p class="ferr" role="alert">{{ error }}</p>{% endif %}
+  <form method="post">{{ ui.csrf() }}
+    <div class="two">{% for name, label in [("kills", "Kills"), ("deaths", "Deaths"), ("assists", "Assists"), ("cs", "CS")] %}
+      {{ ui.field(label, name, typed.get(name) if typed.get(name) is not none else "", inputmode="numeric", maxlength=4, autocomplete="off") }}{% endfor %}</div>
+    {{ forms.select("played", "Who played", pool, typed.get("played"), "Choose somebody else if the source has the wrong player. The numbers go to them.") }}
+    <div class="acts"><button class="btn main">Save</button><a class="btn plain" href="{{ url_for('corrections.match', series_id=match.id) }}">Cancel</a></div></form>
+</section>
+{% endblock %}

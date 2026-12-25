@@ -15,11 +15,12 @@ import clock
 import helpers
 import pictures
 from blueprints._league import site_admin_required
+from database import corrections, pro, users
 from database import leagues as store
-from database import pro, users
 from integrations.base import SourceError
 from integrations.oracle_csv import OracleCsv
-from services import accounts, backups, competitions, ingest, jobs, leagues, picture_files, scoring
+from services import accounts, backups, competitions, ingest, jobs, leagues, picture_files
+from services.corrections import newest
 
 bp = Blueprint("site", __name__, url_prefix="/site")
 
@@ -33,7 +34,7 @@ def _now():
     return helpers.utc_text(clock.now_utc())
 
 
-def _show(template, section, **values):
+def show(template, section, **values):
     return render_template(f"site/{template}.html", section=section, sections=_sections(), source_words=SOURCES, **values)
 
 
@@ -84,7 +85,7 @@ def index():
     to_do += [(sentence, "", url_for("site.jobs")) for sentence in jobs.problems()]
     to_do += [(f"{job['title']}: the last run had a problem", "", url_for("site.jobs"))
               for job in jobs.overview() if job["problem"]]
-    return _show("index", "index", to_do=to_do)
+    return show("index", "index", to_do=to_do)
 
 
 # ── Competitions ─────────────────────────────────────────────────────────────
@@ -97,7 +98,7 @@ def list_competitions():
 
 def _show_competitions(error):
     rows = [{**dict(row), "source": pro.main_source(row["id"])} for row in pro.competitions()]
-    return _show("competitions", "competitions", rows=rows, form=request.form, error=error, kinds=KIND_WORDS,
+    return show("competitions", "competitions", rows=rows, form=request.form, error=error, kinds=KIND_WORDS,
                  loose=[label for label in pro.labels() if label["competition_id"] is None])
 
 
@@ -118,19 +119,20 @@ def add_competition():
     return _back("competition", "Saved. Now say where its results come from.", competition_id=number)
 
 
-def _competition_or_404(competition_id):
+def competition_or_404(competition_id):
     return pro.competition(competition_id) or abort(404)
 
 
 @bp.get("/competitions/<int:competition_id>")
 @site_admin_required
 def competition(competition_id):
-    row = _competition_or_404(competition_id)
-    return _show("competition", "competitions", row=row, teams=pro.competition_teams(competition_id),
+    row = competition_or_404(competition_id)
+    return show("competition", "competitions", row=row, teams=pro.competition_teams(competition_id),
                  labels=[label for label in pro.labels() if label["competition_id"] == competition_id],
                  loose=[label for label in pro.labels() if label["competition_id"] is None],
                  maybe_out={team["pro_team_id"] for team in competitions.possibly_out(competition_id)},
-                 problems=_import_problems(competition_id), today=_now()[:10], can_fetch=jobs.can_fetch(row))
+                 problems=_import_problems(competition_id), today=_now()[:10], can_fetch=jobs.can_fetch(row),
+                 corrected=corrections.of_competition(competition_id), can_undo=newest(corrections.alive(competition_id)))
 
 
 def _import_problems(competition_id):
@@ -145,7 +147,7 @@ def _import_problems(competition_id):
 @bp.post("/competitions/<int:competition_id>/dates")
 @site_admin_required
 def save_dates(competition_id):
-    _competition_or_404(competition_id)
+    competition_or_404(competition_id)
     try:
         competitions.set_dates(competition_id, request.form.get("starts_on") or None, request.form.get("ends_on") or None,
                                request.form.get("confirmed") == "1")
@@ -180,7 +182,7 @@ def save_label():
 @site_admin_required
 def save_team_out(competition_id, pro_team_id):
     """Knocked out, or back in. The players of a team that is out can't be drafted or added any more."""
-    _competition_or_404(competition_id)
+    competition_or_404(competition_id)
     try:
         if request.form.get("out") == "1":
             competitions.knock_out(competition_id, pro_team_id, request.form.get("day", ""))
@@ -194,7 +196,7 @@ def save_team_out(competition_id, pro_team_id):
 @bp.post("/competitions/<int:competition_id>/fetch")
 @site_admin_required
 def fetch(competition_id):
-    _competition_or_404(competition_id)
+    competition_or_404(competition_id)
     if not jobs.start("results", competition_id):
         return _back("competition", "Something is being fetched already. Try again in a few minutes.", "warn",
                      competition_id=competition_id)
@@ -205,13 +207,13 @@ def fetch(competition_id):
 @bp.post("/upload")
 @site_admin_required
 def upload():
-    """A match data file with Oracle's Elixir's columns, for when no source can be reached."""
+    """A match data file with Oracle's Elixir's columns, for when no source can be reached. How big it may be is said
+    in app.py. The points, and the weeks that can close now, are the work of the background job."""
     path = _uploaded("file")
     if path is None:
         return _back("competitions", "Choose a file first.", "error")
     try:
         reports = ingest.upload(OracleCsv(path))
-        scoring.score_waiting_days()
     except (SourceError, ingest.IngestError) as error:
         return _back("competitions", str(error), "error")
     finally:
@@ -219,7 +221,7 @@ def upload():
     if not reports:
         return _back("competitions", "The file was read, but none of its competitions is known here. Match its labels below, "
                      "then upload it again.", "warn")
-    return _show("uploaded", "competitions", reports=[_in_words(report) for report in reports])
+    return show("uploaded", "competitions", reports=[_in_words(report) for report in reports], began=jobs.start("league_work"))
 
 
 def _in_words(report):
@@ -234,7 +236,7 @@ def _in_words(report):
 @bp.get("/names")
 @site_admin_required
 def names():
-    return _show("names", "names", waiting=competitions.unmapped(), teams=pro.teams(), players=pro.everybody())
+    return show("names", "names", waiting=competitions.unmapped(), teams=pro.teams(), players=pro.everybody())
 
 
 @bp.post("/names")
@@ -277,7 +279,7 @@ def save_names():
 @bp.get("/people")
 @site_admin_required
 def people():
-    return _show("people", "people", everybody=users.everybody(), link=None)
+    return show("people", "people", everybody=users.everybody(), link=None)
 
 
 @bp.post("/people/<int:user_id>/reset")
@@ -286,7 +288,7 @@ def reset_link(user_id):
     """Makes the link and shows it once. We keep only a hash of it, so it can't be shown again."""
     person = users.get(user_id) or abort(404)
     token = accounts.make_reset_link(user_id, g.user["id"], _now())
-    return _show("people", "people", everybody=users.everybody(), person=person, hours=accounts.RESET_HOURS,
+    return show("people", "people", everybody=users.everybody(), person=person, hours=accounts.RESET_HOURS,
                  link=url_for("auth.new_password", token=token, _external=True))
 
 
@@ -295,7 +297,7 @@ def reset_link(user_id):
 @bp.get("/leagues", endpoint="leagues")
 @site_admin_required
 def list_leagues():
-    return _show("leagues", "leagues", rows=store.all_leagues())
+    return show("leagues", "leagues", rows=store.all_leagues())
 
 
 @bp.post("/leagues/reopen")
@@ -323,7 +325,7 @@ def _show_pictures(saved=None, refused=None):
     folder = pictures.art_folder()
     counts = {kind: len(os.listdir(os.path.join(folder, kind))) if folder and os.path.isdir(os.path.join(folder, kind)) else 0
               for kind in pictures.ART_FOLDERS}
-    return _show("pictures", "pictures", counts=counts, has_folder=bool(folder), is_on=pictures.show_art(),
+    return show("pictures", "pictures", counts=counts, has_folder=bool(folder), is_on=pictures.show_art(),
                  saved=saved, refused=refused)
 
 
@@ -347,7 +349,7 @@ def add_pictures():
 @bp.get("/jobs", endpoint="jobs")
 @site_admin_required
 def list_jobs():
-    return _show("jobs", "jobs", overview=jobs.overview(), problems=jobs.problems(), history=jobs.history(30))
+    return show("jobs", "jobs", overview=jobs.overview(), problems=jobs.problems(), history=jobs.history(30))
 
 
 @bp.post("/jobs/<job>")
@@ -364,7 +366,7 @@ def run_job(job):
 @bp.get("/backups", endpoint="backups")
 @site_admin_required
 def list_backups():
-    return _show("backups", "backups", copies=backups.listing())
+    return show("backups", "backups", copies=backups.listing())
 
 
 @bp.get("/backups/<file_name>")

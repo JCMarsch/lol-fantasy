@@ -7,16 +7,18 @@ import zipfile
 import pytest
 
 from database import connection as db
-from database import pro, users
-from services import leagues
+from database import pro, screens, users
+from services import ingest, jobs, leagues
 from tests.season_2027 import EMPTY, FINISHED, NOW, RUNNING
 from tests.test_manage import browser, text_of  # noqa: F401
 from tests.test_pictures import WEBP, art_folder  # noqa: F401
 from tests.website import (COMMISSIONER, MANAGER, NEW_COMMISSIONER, SITE_ADMIN, STRANGER, WATCHER, everything_in, sign_in,
                            sign_out)
 
-PAGES = ["", "competitions", "competitions/2", "names", "people", "leagues", "pictures", "jobs", "backups"]
+PAGES = ["", "competitions", "competitions/2", "competitions/2/matches", "competitions/2/players", "competitions/2/players/12",
+         "matches/131", "games/328/players/12", "names", "people", "leagues", "pictures", "jobs", "backups"]
 FORMS = ["competitions", "labels", "competitions/2/dates", "competitions/2/teams/1", "competitions/2/fetch", "upload", "names",
+         "games/328/players/12", "games/328/winner", "competitions/2/players/12", "corrections/1/undo",
          "names/all", "people/3/reset", "leagues/reopen", "pictures", "jobs/results", "jobs/backup"]
 
 
@@ -24,6 +26,12 @@ FORMS = ["competitions", "labels", "competitions/2/dates", "competitions/2/teams
 def admin(browser):  # noqa: F811
     sign_in(browser, SITE_ADMIN)
     return browser
+
+
+@pytest.fixture
+def at_once(monkeypatch):
+    """The buttons start the real jobs, but the page waits for them, so that a test can look at what they did."""
+    monkeypatch.setattr(jobs, "start", jobs.run)
 
 
 def send(browser, path, **fields):  # noqa: F811
@@ -161,6 +169,70 @@ def test_uploading_a_file_step_by_step(admin):
 def test_a_file_that_is_something_else(admin, content, sentence):
     answer = upload(admin, content)
     assert answer.status_code == 302 and sentence in text_of(admin.get(answer.location))
+
+
+def test_the_league_work_starts_at_once_and_the_pages_say_updated(admin, at_once):
+    """A file with one match of league 2 that nobody had statistics for."""
+    db.query("INSERT INTO competition_sources (source, source_key, competition_id) VALUES ('oracle', 'LCK|2027|Rounds 1-2', 2)")
+    series = pro.series(147)
+    lines = [HEAD]
+    for team_id, name, won in ((series["team_a_id"], series["name_a"], 1), (series["team_b_id"], series["name_b"], 0)):
+        pro.set_team_name("oracle", name, team_id)
+        for one in [row for row in pro.pool(2) if row["pro_team_id"] == team_id]:
+            pro.set_player_name("oracle", one["name"], one["player_id"])
+            place = {"Top": "top", "Jungle": "jng", "Mid": "mid", "ADC": "bot", "Support": "sup"}[one["role"]]
+            lines.append(f"g147,LCK,2027,Rounds 1-2,2027-05-15 08:00:00,1,{place},{name},{won},{one['name']},3,1,5,200,Jinx\n")
+        lines.append(f"g147,LCK,2027,Rounds 1-2,2027-05-15 08:00:00,1,team,{name},{won},,15,5,25,,\n")
+    assert screens.results_fetched_at(RUNNING) == "2027-05-11T14:02:20Z"
+
+    page = text_of(upload(admin, "".join(lines).encode()))
+    assert "1 new game" in page and "The points are being worked out now" in page
+    assert db.one("SELECT COUNT(*) FROM scores WHERE league_id = 2 AND match_date = '2027-05-15'")[0] > 0
+    assert db.one("SELECT COUNT(*) FROM job_runs WHERE job = 'league_work' AND status = 'ok'")[0] == 1
+    assert screens.results_fetched_at(RUNNING) == NOW["friday"]
+    sign_in(admin, MANAGER)
+    assert "18:40" in text_of(admin.get(f"/l/{RUNNING}/matches"))
+
+
+def test_a_file_that_could_not_be_stored_is_no_update(admin, at_once, monkeypatch):
+    db.query("INSERT INTO competition_sources (source, source_key, competition_id) VALUES ('oracle', 'LEC|2027|Summer', 2)")
+    monkeypatch.setattr(ingest, "drafting", lambda competition_id: True)
+    assert "A league is drafting" in text_of(upload(admin, a_game()))
+    assert screens.results_fetched_at(RUNNING) == "2027-05-11T14:02:20Z"
+
+
+def test_the_points_follow_if_another_job_is_running(admin, monkeypatch):
+    db.query("INSERT INTO competition_sources (source, source_key, competition_id) VALUES ('oracle', 'LEC|2027|Summer', 2)")
+    monkeypatch.setattr(jobs, "start", lambda job: False)
+    assert "The points follow in a few minutes" in text_of(upload(admin, a_game()))
+
+
+def test_only_the_site_admin_may_send_a_very_big_file(admin, season_app):
+    """With the form protection on, because it is the first to read a form."""
+    big = a_game() + b"\n" * (21 * 1024 * 1024)
+    token = re.search(r'name="csrf_token" value="([^"]+)"', admin.get("/site/competitions").text)[1]
+    season_app.config["WTF_CSRF_ENABLED"] = True
+
+    def sent(path, field):
+        return admin.post(path, data={field: (io.BytesIO(big), "big.csv"), "csrf_token": token}, content_type="multipart/form-data")
+    answer = sent("/site/upload", "file")
+    assert answer.status_code == 302 and "none of its competitions is known" in text_of(admin.get(answer.location))
+    answer = sent("/site/pictures", "zip")
+    assert answer.status_code == 413 and "The largest file you can upload here is 20 MB." in text_of(answer)
+    season_app.config["WTF_CSRF_ENABLED"] = False        # without a token of their own the others would not get that far
+    for user_id in (COMMISSIONER, MANAGER, STRANGER):
+        sign_in(admin, user_id)
+        assert sent("/site/upload", "file").status_code in (404, 413)
+        assert sent(f"/l/{RUNNING}/moves", "file").status_code in (404, 405, 413)
+    sign_out(admin)
+    assert sent("/site/upload", "file").status_code in (404, 413)
+
+
+def test_even_that_file_has_a_limit(admin, monkeypatch):
+    import app
+    monkeypatch.setattr(app, "MOST_BYTES_OF_RESULTS", 1024 * 1024)
+    answer = upload(admin, a_game() + b"\n" * (2 * 1024 * 1024))
+    assert answer.status_code == 413 and "here is 1 MB." in text_of(answer)
 
 
 def test_no_file_at_all(admin):
@@ -327,13 +399,6 @@ def test_the_backups_page(admin, some_jobs):
     sign_in(admin, COMMISSIONER)
     for address in ("/site/jobs", "/site/backups", "/site/backups/rifty-20270514-030000.db"):
         assert admin.get(address).status_code == 404
-
-
-@pytest.fixture
-def at_once(monkeypatch):
-    """The buttons start the real jobs, but the page waits for them, so that a test can look at what they did."""
-    from services import jobs
-    monkeypatch.setattr(jobs, "start", jobs.run)
 
 
 def test_the_real_jobs_and_backups_behind_the_pages(admin, at_once):

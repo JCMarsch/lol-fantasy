@@ -1,0 +1,16 @@
+{# Everybody in one competition: row, teams [(name, players)] #}
+{% extends "site/_frame.html" %}
+{% block title %}Players of {{ row.name }}{% endblock %}
+{% block section_body %}
+<section class="panel"><h2>Players</h2>
+  <p class="note"><a href="{{ url_for('site.competition', competition_id=row.id) }}">{{ row.name }}</a>. The team and the role count for whoever drafts or adds a player from now on.</p>
+  {% if not teams %}{{ ui.empty("None yet", "They come with the first results.") }}{% endif %}
+  {% for team, people in teams %}
+  <h3 class="teamline">{{ team }}</h3>
+  <ul class="rows">
+    {% for one in people %}<li><span class="who"><span class="t"><b class="name">{{ one.name }}{% if one.set_by_admin %}<span class="tag">By hand</span>{% endif %}</b><small>{{ one.role|role_name }}{% if not one.active %}. Not in the player pool{% endif %}</small></span></span>
+      <a class="btn" href="{{ url_for('corrections.player', competition_id=row.id, player_id=one.player_id) }}" aria-label="Correct {{ one.name }}">Correct</a></li>{% endfor %}
+  </ul>
+  {% endfor %}
+</section>
+{% endblock %}

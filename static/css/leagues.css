@@ -11,6 +11,7 @@
 .ferr.top { margin: 12px 8px 0; }
 .two > .field + .field { margin-top: 0; }                 /* they stand side by side, not below each other */
 .two + .note { margin-top: 10px; }
+.two + .frow { margin-top: 18px; }
 .field + .ferr { margin-top: 6px; }
 [data-rule][hidden] { display: none; }
 [data-rule] + [data-rule]:has(> .choice) { margin-top: 12px; }

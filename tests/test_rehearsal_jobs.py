@@ -165,6 +165,7 @@ def upload_the_file(world, tmp_path, competition_id):
     def upload():
         with open(path, "rb") as f:
             boss.open("/site/competitions").send("/site/upload", files={"file": (io.BytesIO(f.read()), "2027_match_data.csv")})
+        world.wait_for_the_button()                      # the points come after the page
         return boss.text()
     assert "none of its competitions is known here" in upload()
     boss.open(f"/site/competitions/{competition_id}").send("/site/labels", source="oracle", label=ORACLE_LABEL)

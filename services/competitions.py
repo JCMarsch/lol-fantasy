@@ -283,7 +283,8 @@ def possibly_out(competition_id):
 def correct_player_game(game_id, player_id, **numbers):
     """Put one player's line right, for example correct_player_game(5, 7, kills=4).
 
-    An import never changes a corrected line again. None means "not known".
+    An import never changes a corrected line again. None means "not known". The page of the site admin goes through
+    services/corrections.py, which also writes down who corrected what and when.
     """
     _check_numbers(numbers, PLAYER_NUMBERS)
     with db.transaction():
@@ -292,10 +293,15 @@ def correct_player_game(game_id, player_id, **numbers):
         if line is None:
             raise CompetitionError("This player has no line in that game.")
         pro.save_player_line(game_id, {**line, **numbers, "corrected": 1})
-        team = {row["pro_team_id"]: dict(row) for row in pro.team_lines(game_id)}.get(line["pro_team_id"])
-        if team and not team["corrected"]:               # the team's deaths are its players' deaths
-            pro.save_team_line(game_id, {**team, "deaths": pro.team_deaths(game_id, line["pro_team_id"])})
+        add_up_deaths(game_id, line["pro_team_id"])
         scoring.queue_day(game["competition_id"], game["match_date"], _now())
+
+
+def add_up_deaths(game_id, pro_team_id):
+    """A team's deaths are its players' deaths, unless the team's own line was corrected."""
+    team = {row["pro_team_id"]: dict(row) for row in pro.team_lines(game_id)}.get(pro_team_id)
+    if team and not team["corrected"]:
+        pro.save_team_line(game_id, {**team, "deaths": pro.team_deaths(game_id, pro_team_id)})
 
 
 def correct_team_game(game_id, pro_team_id, **numbers):

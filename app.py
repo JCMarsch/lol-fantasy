@@ -15,7 +15,7 @@ from datetime import timedelta
 from pathlib import Path
 
 from dotenv import load_dotenv
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, g, jsonify, render_template, request
 from flask_wtf.csrf import CSRFError, CSRFProtect
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.routing import IntegerConverter
@@ -31,7 +31,13 @@ HERE = Path(__file__).resolve().parent
 # Every file in blueprints/ that holds pages. Each has a blueprint called `bp`. Those that are not
 # written yet are left out until the file is there.
 BLUEPRINTS = ["auth", "leagues", "manage", "week", "team", "players", "table", "matches", "moves", "draft",
-              "trades", "inbox", "site", "redirects"]
+              "trades", "inbox", "site", "corrections", "redirects"]
+
+
+# What a form may send, in bytes. A year of matches in a file of Oracle's Elixir is much bigger than anything else, so
+# only the page that takes it, and only for the site admin, has more room.
+MOST_BYTES = 20 * 1024 * 1024
+MOST_BYTES_OF_RESULTS = 200 * 1024 * 1024
 
 
 class ShortNumber(IntegerConverter):
@@ -55,13 +61,15 @@ def create_app():
         SESSION_COOKIE_SAMESITE="Lax",                   # not sent along with forms on other sites
         PERMANENT_SESSION_LIFETIME=timedelta(days=60),
         WTF_CSRF_TIME_LIMIT=None,                        # a page left open all evening must still work
-        MAX_CONTENT_LENGTH=20 * 1024 * 1024,             # room for a CSV upload
+        MAX_CONTENT_LENGTH=MOST_BYTES,
     )
     # The host's own proxy stands in front of us and passes on the visitor's address and "https".
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
 
-    CSRFProtect(app)                                     # every form needs the hidden csrf_token
+    # In this order: who is it, how much may they send, and only then is the form read, to look for its token.
     app.before_request(_league.load_user)
+    app.before_request(make_room_for_results)
+    CSRFProtect(app)                                     # every form needs the hidden csrf_token
     app.url_defaults(_league.add_league_id)
     app.after_request(add_security_headers)
     add_template_helpers(app)
@@ -92,6 +100,12 @@ def register_blueprints(app):
 
 
 # ── Protection ───────────────────────────────────────────────────────────────
+
+def make_room_for_results():
+    """The file goes to the disk in small pieces while it comes in, so its size costs no memory."""
+    if request.endpoint == "site.upload" and g.user and g.user["is_site_admin"]:
+        request.max_content_length = MOST_BYTES_OF_RESULTS
+
 
 # The browser may only load files from this site, and runs no script and no style that is written inside
 # a page. So even if somebody got HTML into a team name, it could do nothing.
@@ -135,7 +149,7 @@ ERRORS = {
     404: ("Nothing here", "This page doesn't exist, or it belongs to a league you're not in."),
     405: ("That didn't work", "This address only takes a form. Go back and use the button."),
     409: ("This season is over", "A finished league can be read, but nothing in it can change."),
-    413: ("That file is too big", "The largest file you can upload is 20 MB."),
+    413: ("That file is too big", "The largest file you can upload here is {most} MB."),
     429: ("Slow down", "Too many tries in a short time. Wait a minute."),
     500: ("Our mistake", "Something broke on our side. Try again in a minute. If it stays broken, tell your league's admin."),
 }
@@ -152,6 +166,8 @@ def error_answer(code, title=None, text=None):
     """The same words for people and for our own scripts. The page asks the database nothing, so it also
     works when the database is the problem."""
     title, text = title or ERRORS[code][0], text or ERRORS[code][1]
+    if code == 413:
+        text = text.format(most=request.max_content_length // (1024 * 1024))
     if _league.wants_json():
         return jsonify(error=text), code
     return render_template("_shared/error.html", code=code, title=title, text=text), code

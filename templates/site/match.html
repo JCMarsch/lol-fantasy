@@ -1,0 +1,30 @@
+{# One match: match, games [{game, teams, players}], winners (numbers of the games whose winner was put right),
+   corrected (what was put right in this match), can_undo #}
+{% extends "site/_frame.html" %}
+{% import "site/_corrections.html" as corrections with context %}
+{% macro known(number) %}{{ number if number is not none else "?" }}{% endmacro %}
+{% block title %}{{ match.name_a }} v {{ match.name_b }}{% endblock %}
+{% block section_body %}
+<section class="panel"><h2>{{ match.name_a }} v {{ match.name_b }}</h2>
+  <p class="note">{{ match.match_date|day }}. {{ match.wins_a }} to {{ match.wins_b }}. <a href="{{ url_for('corrections.matches', competition_id=match.competition_id) }}">All matches</a></p>
+  <p class="note">What you put right stays, whatever the source says later. The points of that day are worked out again in every league that plays with this match, also in weeks that are closed. A finished season doesn't change.</p>
+</section>
+{% if corrected %}
+<section class="panel"><h2>Put right by hand</h2>{{ corrections.table(corrected, can_undo) }}</section>
+{% endif %}
+{% for one in games %}
+<section class="panel"><h2>Game {{ one.game.game_no }}</h2>
+  {% for team in one.teams %}
+  <h3 class="teamline">{{ team.name }}, {{ "won" if team.win else "lost" }}{% if one.game.game_no in winners %}<span class="tag">By hand</span>{% endif %}</h3>
+  <ul class="rows">
+    {% for line in one.players if line.pro_team_id == team.pro_team_id %}<li><span class="who"><span class="t"><b class="name">{{ line.name }}{% if line.corrected %}<span class="tag">By hand</span>{% endif %}</b>
+      <small>{{ line.champion or "Champion not known" }}, {{ known(line.kills) }}/{{ known(line.deaths) }}/{{ known(line.assists) }}, {{ known(line.cs) }} CS</small></span></span>
+      <a class="btn" href="{{ url_for('corrections.line', game_id=one.game.id, player_id=line.player_id) }}" aria-label="Correct {{ line.name }} in game {{ one.game.game_no }}">Correct</a></li>{% endfor %}
+  </ul>
+  {% endfor %}
+  {% set loser = one.teams|rejectattr("win")|first %}
+  {% if loser and one.teams|length == 2 %}
+  <form class="acts" method="post" action="{{ url_for('corrections.winner', game_id=one.game.id) }}">{{ ui.csrf() }}<input type="hidden" name="pro_team_id" value="{{ loser.pro_team_id }}"><button class="btn plain">Correct the winner: {{ loser.name }} won</button></form>{% endif %}
+</section>
+{% endfor %}
+{% endblock %}

@@ -10,7 +10,7 @@
   </ul>
 </section>
 <section class="panel"><h2>Upload results</h2>
-  <p class="note">For when the usual source can't be reached. It takes a match data file with the columns of Oracle's Elixir (CSV, up to 20 MB). Loading the same file twice does no harm.</p>
+  <p class="note">For when the usual source can't be reached. It takes a match data file with the columns of Oracle's Elixir (CSV, up to 200 MB). A file with a whole year can take a few minutes, so leave this page open until it is done. Loading the same file twice does no harm.</p>
   <form method="post" action="{{ url_for('site.upload') }}" enctype="multipart/form-data">{{ ui.csrf() }}
     <input class="filebox" type="file" name="file" accept=".csv,text/csv" aria-label="Match data file" required>
     <div class="acts"><button class="btn">Upload</button></div></form>

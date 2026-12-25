@@ -1,0 +1,13 @@
+{# The pro team and role of one player in one competition: row, entry, name, teams [(id, name)], roles, error #}
+{% extends "site/_frame.html" %}
+{% block title %}Correct {{ name }}{% endblock %}
+{% block section_body %}
+<section class="panel"><h2>{{ name }}</h2>
+  <p class="note"><a href="{{ url_for('corrections.players', competition_id=row.id) }}">{{ row.name }}</a>. Whoever has {{ name }} already keeps them in the role they had. Whoever drafts or adds them from now on gets them as you say here, and no fetch changes it.</p>
+  {% if error %}<p class="ferr" role="alert">{{ error }}</p>{% endif %}
+  <form method="post">{{ ui.csrf() }}
+    {{ forms.select("pro_team_id", "Team", teams, entry.pro_team_id) }}
+    <div class="frow"><label for="f-role"><b>Role</b></label><select id="f-role" name="role">{% for role in roles %}<option value="{{ role }}"{% if role == entry.role %} selected{% endif %}>{{ role|role_name }}</option>{% endfor %}</select></div>
+    <div class="acts"><button class="btn main">Save</button><a class="btn plain" href="{{ url_for('corrections.players', competition_id=row.id) }}">Cancel</a></div></form>
+</section>
+{% endblock %}

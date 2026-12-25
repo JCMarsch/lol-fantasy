@@ -1,0 +1,13 @@
+{# The played matches of one competition: row, matches (newest first), left = how many are not shown #}
+{% extends "site/_frame.html" %}
+{% block title %}Matches of {{ row.name }}{% endblock %}
+{% block section_body %}
+<section class="panel flush"><div class="phd"><h2>Matches</h2><p>{{ row.name }}. Open one to put its results right.</p></div>
+  {% if not matches %}{{ ui.empty("None yet", "A match is here as soon as it has statistics.") }}{% endif %}
+  <ul class="rows">
+    {% for one in matches %}<li><a class="who" href="{{ url_for('corrections.match', series_id=one.id) }}"><span class="t"><b class="name">{{ one.name_a }} v {{ one.name_b }}</b>
+      <small>{{ one.match_date|day }}. {{ one.wins_a }} to {{ one.wins_b }}{% if one.games < one.wins_a + one.wins_b %}, {{ one.games }} with statistics{% endif %}</small></span></a>{{ icon("right", 18) }}</li>{% endfor %}
+  </ul>
+  {% if left %}<div class="acts pad"><a class="btn" href="{{ url_for('corrections.matches', competition_id=row.id, all=1) }}">Show {{ left }} more</a></div>{% endif %}
+</section>
+{% endblock %}

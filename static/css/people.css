@@ -32,6 +32,8 @@
 /* ---------- Site admin ---------- */
 .rows .who b { overflow-wrap: anywhere; }
 .rows form { flex: none; }
+.rows .who b a { text-decoration: underline; text-underline-offset: 3px; }
+.teamline { margin-top: 20px; }
 .rows .btn { flex: none; }
 .rows.wide-form li { flex-wrap: wrap; }
 .rows.wide-form .who { flex: 1 1 200px; }

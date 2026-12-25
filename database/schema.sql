@@ -11,7 +11,7 @@
 --   * Queries that read a league table say `WHERE league_id = ?`. A test reads the code and checks.
 --   * "One of player_id / pro_team_id": a roster spot holds either a player or a whole pro team.
 
-PRAGMA user_version = 2;
+PRAGMA user_version = 3;
 
 -- ═══ PEOPLE ══════════════════════════════════════════════════════════════════
 
@@ -169,6 +169,30 @@ CREATE TABLE team_games (
     corrected   INTEGER NOT NULL DEFAULT 0 CHECK (corrected IN (0,1)),
     PRIMARY KEY (game_id, pro_team_id)
 ) STRICT;
+
+-- What the site admin has put right by hand, so that everybody can see it and it can be undone. An import reads this
+-- table too: it keeps who really played and who really won, although its source goes on saying something else.
+--   player_id and now_player_id    one player's line in the game. They differ if somebody else really played
+--   winner_id                      who really won the game
+--   game_id NULL                   the pro team and role of player_id in the competition
+CREATE TABLE corrections (
+    id             INTEGER PRIMARY KEY,
+    competition_id INTEGER NOT NULL REFERENCES competitions(id),
+    game_id        INTEGER REFERENCES pro_games(id),
+    player_id      INTEGER REFERENCES players(id),
+    now_player_id  INTEGER REFERENCES players(id),
+    winner_id      INTEGER REFERENCES pro_teams(id),
+    said           TEXT    NOT NULL,                 -- "Chovy: kills 4 (was 3)."
+    before_json    TEXT    NOT NULL CHECK (json_valid(before_json)),            -- what undoing it brings back
+    made_by        INTEGER NOT NULL REFERENCES users(id),
+    made_at        TEXT    NOT NULL,
+    undone_by      INTEGER REFERENCES users(id),
+    undone_at      TEXT,
+    CHECK ((player_id IS NULL) <> (winner_id IS NULL)),
+    CHECK (winner_id IS NULL OR game_id IS NOT NULL),
+    CHECK ((undone_by IS NULL) = (undone_at IS NULL))
+) STRICT;
+CREATE INDEX corrections_by_competition ON corrections(competition_id);
 
 -- Pro standings are not stored: they are added up from pro_series, per competition and group.
 

@@ -1,0 +1,10 @@
+{# What was put right by hand. rows are those of database/corrections.py, can_undo the ids that can be undone now.
+   where=True says which match each one is about. #}
+{% import "_shared/ui.html" as ui with context %}
+{% macro table(rows, can_undo, where=False) %}
+<ul class="rows wide-form">
+  {% for one in rows %}<li><span class="who"><span class="t"><b class="name">{% if where and one.series_id %}<a href="{{ url_for('corrections.match', series_id=one.series_id) }}">{{ one.short_a }} v {{ one.short_b }}</a>, game {{ one.game_no }}. {% elif one.game_no %}Game {{ one.game_no }}. {% endif %}{{ one.said }}</b>
+    <small>{{ one.made_by_name }}, {{ one.made_at|when }}{% if one.undone_at %}. Undone by {{ one.undone_by_name }}, {{ one.undone_at|when }}{% elif one.id not in can_undo %}. There is a newer one to undo first{% endif %}</small></span></span>
+    {% if one.id in can_undo %}<form method="post" action="{{ url_for('corrections.undo', correction_id=one.id) }}">{{ ui.csrf() }}<button class="btn plain" aria-label="Undo: {{ one.said }}">Undo</button></form>{% endif %}</li>{% endfor %}
+</ul>
+{% endmacro %}

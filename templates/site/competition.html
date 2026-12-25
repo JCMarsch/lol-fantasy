@@ -1,5 +1,7 @@
-{# One competition: row, labels, loose, teams, maybe_out (ids), problems [(source, sentence)], today, can_fetch #}
+{# One competition: row, labels, loose, teams, maybe_out (ids), problems [(source, sentence)], today, can_fetch,
+   corrected (what was put right by hand) and can_undo #}
 {% extends "site/_frame.html" %}
+{% import "site/_corrections.html" as corrections with context %}
 {% block title %}{{ row.name }}{% endblock %}
 {% block section_body %}
 <section class="panel"><h2>{{ row.name }}</h2>
@@ -33,6 +35,14 @@
   <ul class="rows">{% for source, sentence in problems %}<li><span class="who"><span class="t"><span>{{ sentence }}</span><small>{{ source_words.get(source, source) }}</small></span></span></li>{% endfor %}</ul>
 </section>
 {% endif %}
+<section class="panel" id="corrections"><h2>Put something right</h2>
+  <p class="note">When a source has a mistake that it doesn't correct itself.</p>
+  <ul class="rows">
+    <li><a class="who" href="{{ url_for('corrections.matches', competition_id=row.id) }}"><span class="t"><b class="name">A match</b><small>The numbers of a player, who played, or who won a game</small></span></a>{{ icon("right", 18) }}</li>
+    <li><a class="who" href="{{ url_for('corrections.players', competition_id=row.id) }}"><span class="t"><b class="name">A player</b><small>Their pro team or their role</small></span></a>{{ icon("right", 18) }}</li>
+  </ul>
+  {% if corrected %}<h3 class="teamline">Put right by hand</h3>{{ corrections.table(corrected, can_undo, where=True) }}{% endif %}
+</section>
 <section class="panel"><h2>Teams</h2>
   {% if not teams %}{{ ui.empty("No teams yet", "They come with the first results.") }}{% else %}
   <p class="note">When a team is knocked out, say so here. Nobody can draft or add its players any more. Whoever has them keeps them.</p>

@@ -336,6 +336,19 @@ def delete_team_line(game_id, pro_team_id):
     db.query("DELETE FROM team_games WHERE game_id = ? AND pro_team_id = ?", (game_id, pro_team_id))
 
 
+def set_winner(game_id, pro_team_id):
+    """This team won the game and the other one lost it, in every line of the game."""
+    db.query("UPDATE player_games SET win = (pro_team_id = ?) WHERE game_id = ?", (pro_team_id, game_id))
+    db.query("UPDATE team_games SET win = (pro_team_id = ?) WHERE game_id = ?", (pro_team_id, game_id))
+
+
+def games_won(series_id):
+    """{pro team id: games it won}, counted from the games that have statistics."""
+    rows = db.query("""SELECT x.pro_team_id, SUM(x.win) AS won FROM team_games x JOIN pro_games g ON g.id = x.game_id
+                       WHERE g.series_id = ? GROUP BY x.pro_team_id""", (series_id,))
+    return {row["pro_team_id"]: row["won"] for row in rows}
+
+
 def team_deaths(game_id, pro_team_id):
     """The team's deaths added up from its five players. None unless all five are known."""
     return db.one("""SELECT CASE WHEN COUNT(*) = 5 AND COUNT(deaths) = 5 THEN SUM(deaths) END AS deaths

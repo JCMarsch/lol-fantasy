@@ -12,6 +12,7 @@ import shutil
 import socket
 import sys
 import tempfile
+import threading
 from datetime import datetime, timezone
 
 import pytest
@@ -55,6 +56,16 @@ def no_network(monkeypatch):
 
     monkeypatch.setattr(requests.Session, "request", blocked_request)
     monkeypatch.setattr(socket, "getaddrinfo", blocked_lookup)
+
+
+@pytest.fixture(autouse=True)
+def no_job_left_over(monkeypatch):
+    """Some pages start a job and don't wait for it. The next test must not find it still at work, and with
+    `monkeypatch` in the brackets this ends before the address of this test's database is forgotten."""
+    yield
+    for thread in threading.enumerate():
+        if thread.name.startswith("job-"):
+            thread.join(60)
 
 
 @pytest.fixture

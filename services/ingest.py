@@ -12,7 +12,8 @@ What an import never does:
   * guess who a name or a label is. Unknown ones are listed for the site admin, and the games
     that need them wait;
   * turn a blank statistic into 0, or blank out a number it already has;
-  * undo what a person typed (set_by_admin on the pool, corrected on statistics);
+  * undo what a person typed (set_by_admin on the pool, corrected on statistics, and the table corrections
+    for who really played and who really won);
   * count the same game twice;
   * run while a league is drafting from the competition: nobody's player may change teams under the draft.
 
@@ -22,11 +23,12 @@ stored. The others only add what is missing, so two sources cannot keep changing
 
 import json
 from collections import Counter
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 
 import clock
 from database import connection as db
-from database import pro, site
+from database import corrections, pro, site
 from services import scoring
 from services.rosters import match_date
 
@@ -84,6 +86,7 @@ def upload(source):
     for competition_id in wanted:
         try:
             reports.append(run(competition_id, source))
+            site.save_setting(f"updated:{competition_id}", _now())       # the "updated" time on the pages counts files too
         except Exception as error:                       # one broken competition must not stop the others
             reports.append({"competition_id": competition_id, "source": source.name,
                             "problems": [f"Nothing was stored: {error}"]})
@@ -121,11 +124,23 @@ class _Import:
         self.in_charge = main is None or main == source
         self.now = now
         self.days = set()                                # match days to score again
+        self._read_corrections()
         self.team_ids = {}                               # the source's spelling -> our id, or None
         self.player_ids = {}                             # the source's id for a player -> our id, or None
         self.report = {"competition_id": self.competition_id, "source": source,
                        "new_series": 0, "changed_series": 0, "new_games": 0, "changed_games": 0, "pool_changes": 0,
                        "unknown_labels": [], "unknown_teams": [], "unknown_players": [], "problems": [], "days": []}
+
+    def _read_corrections(self):
+        """What was put right by hand. The source may go on saying something else."""
+        self.winners = {}                                # game id -> the team that really won
+        self.really_played = {}                          # game id -> [(player of the source, who really played)]
+        for row in reversed(corrections.alive(self.competition_id)):     # the oldest first
+            if row["winner_id"]:
+                self.winners[row["game_id"]] = row["winner_id"]
+            elif row["game_id"] and row["player_id"] != row["now_player_id"]:
+                self.really_played.setdefault(row["game_id"], []).append((row["player_id"], row["now_player_id"]))
+        self.counted_series = {pro.game(game_id)["series_id"] for game_id in self.winners}
 
     def problem(self, sentence):
         if sentence not in self.report["problems"]:
@@ -150,6 +165,9 @@ class _Import:
         self._store_competition_teams(batch.groups)
         series_ids = self._store_series(series, games, batch.complete_schedule)
         newest = self._store_games(games, series_ids)
+        for series_id in self.counted_series:            # a missing game can have come in now
+            if count_the_result(series_id):
+                self.days.add(pro.series(series_id)["match_date"])
         self._store_pool(newest, pool)
 
         for row in pro.teams_out_but_playing(self.competition_id):
@@ -249,6 +267,8 @@ class _Import:
             return number
 
         row = _merged(old, new, self.in_charge)
+        if old["id"] in self.counted_series:
+            row = _counted(row)
         if row["state"] == "cancelled" and old["games"]:
             self.problem(f"The match on {row['match_date']} is cancelled but has statistics. They do not count.")
         if row != old:
@@ -358,6 +378,8 @@ class _Import:
                 pro.set_minutes(game_id, game.minutes)
                 changed = True
 
+        if self.winners.get(game_id) in won:
+            game = self._with_winner(game, self.winners[game_id])
         players, lines_changed = self._store_player_lines(game_id, game, may_change)
         changed = lines_changed or changed
         changed = self._store_team_lines(game_id, game, may_change) or changed
@@ -371,14 +393,28 @@ class _Import:
             self.problem(f"Game {game.key} lists {len(game.players)} players, not 10.")
         return series["match_date"], players, may_change
 
+    def _with_winner(self, game, winner_id):
+        """The game as the source has it, but won by the team that somebody said has won it."""
+        def put_right(lines):
+            return [replace(line, win=int(self.team_ids[line.team] == winner_id)) for line in lines]
+        return replace(game, teams=put_right(game.teams), players=put_right(game.players))
+
+    def _who_played(self, game_id, game):
+        """[our player id for each line of the source]. Where somebody else really played, that is the one."""
+        numbers = [self.player_ids[line.player] for line in game.players]
+        for wrong, right in self.really_played.get(game_id, []):
+            if right not in numbers:                     # otherwise the source has put it right by itself
+                numbers = [right if number == wrong else number for number in numbers]
+        return numbers
+
     def _store_player_lines(self, game_id, game, may_change):
         """Returns ({player id: team id} of the lines taken from the source, did anything change)."""
         stored = {row["player_id"]: _only(row, PLAYER_COLUMNS) for row in pro.player_lines(game_id)}
         listed = {}                                      # player id -> team id, as the source has it now
         in_team = Counter(row["pro_team_id"] for row in stored.values())
         changed = False
-        for line in game.players:
-            number, team_id = self.player_ids[line.player], self.team_ids[line.team]
+        for number, line in zip(self._who_played(game_id, game), game.players):
+            team_id = self.team_ids[line.team]
             if number in listed:
                 self.problem(f"Game {game.key} lists {line.name} twice. The first line was used.")
                 continue
@@ -530,6 +566,25 @@ def _days_apart(new, old):
     if new["match_date"] is None:
         return 0
     return abs((date.fromisoformat(new["match_date"]) - date.fromisoformat(old["match_date"])).days)
+
+
+# ── A series in which a winner was put right by hand ─────────────────────────
+
+def count_the_result(series_id):
+    """Its result follows its games. Returns whether that changed anything."""
+    old = dict(pro.series(series_id))
+    new = _counted(old)
+    if new != old:
+        pro.save_series(new)
+    return new != old
+
+
+def _counted(series):
+    """The result, counted from the games. Only if all of them are here: the result says how many were played."""
+    won = pro.games_won(series["id"])
+    if sum(won.values()) != series["wins_a"] + series["wins_b"]:
+        return series
+    return {**series, "wins_a": won.get(series["team_a_id"], 0), "wins_b": won.get(series["team_b_id"], 0)}
 
 
 # ── What may change ──────────────────────────────────────────────────────────

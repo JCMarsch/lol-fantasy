@@ -7,7 +7,7 @@ from flask import abort, g, render_template, request
 import clock
 from blueprints._league import league_blueprint
 from blueprints._reading import clock_time, face, my_season, progress, reader_day
-from database import screens
+from database import corrections, screens
 from helpers import day, kit
 from services import rules, week_facts
 
@@ -120,5 +120,5 @@ def series(series_id):
         line = {**row, "owner": names.get(row["fantasy_team_id"]), "points": week_facts.points_of_game(row, match, week_rules)}
         game = games.setdefault(row["game_no"], {"number": row["game_no"], "minutes": row["minutes"], "teams": {}})
         game["teams"].setdefault(row["pro_team_id"], []).append(line)
-    return render_template("matches/series.html", match=match, games=list(games.values()), time=clock_time(match["starts_at"]),
+    return render_template("matches/series.html", match=match, winners_by_hand=corrections.winners_in(series_id), games=list(games.values()), time=clock_time(match["starts_at"]),
                            day=day(reader_day(match)), per_series=bool(week_rules) and week_rules["season"]["series"] == "per_series")

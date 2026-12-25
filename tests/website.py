@@ -104,6 +104,7 @@ def values_for(league_id):
             "user_id": league_id * 2 - 2,
             # the pro world is the same for all leagues
             "player_id": pid("Chovy"), "pro_team_id": 1, "series_id": 1, "competition_id": 2,
+            "game_id": 1, "correction_id": 1,
             "kind": "players", "file_name": "chovy.webp", "job": "results", "notification_id": league_id}
 
 
