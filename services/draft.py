@@ -52,7 +52,8 @@ def as_text(ms):
 
 
 def is_here(seat, now):
-    return seat["last_seen_ms"] is not None and now - seat["last_seen_ms"] <= AWAY_MS
+    # The stored moment can be up to SEEN_EVERY_MS too old, see seen(). That must not count against him.
+    return seat["last_seen_ms"] is not None and now - seat["last_seen_ms"] <= AWAY_MS + SEEN_EVERY_MS
 
 
 def _full_clock(draft):
@@ -131,7 +132,9 @@ def _catch_up(league_id, draft_id, now):
 
 def tick_all(now=None):
     """Once a second, by draft_clock.py. An error in one draft must not stop the clocks of the others."""
-    for draft in db.query("SELECT league_id, id FROM drafts WHERE status = 'running'  -- all leagues"):
+    # A league that is over is read-only. A practice draft that was left open in it simply stands still.
+    for draft in db.query("""SELECT league_id, id FROM drafts WHERE status = 'running'  -- all leagues
+                             AND league_id NOT IN (SELECT id FROM leagues WHERE status = 'complete')"""):
         try:
             tick(draft["league_id"], draft["id"], now)
         except Exception:
@@ -309,6 +312,7 @@ def set_queue(league_id, draft_id, team_id, items, before, now=None):
         draft = get_draft(league_id, draft_id)
         if draft["status"] in ("complete", "cancelled"):
             raise DraftError(draft["status"])
+        get_seat(league_id, draft_id, team_id)           # refuses a team that joined after kick-off
         known, good, problems = pool(league_id), [], []
         for item in items:
             if item in good:
@@ -342,7 +346,7 @@ def seen(league_id, draft_id, team_id, now=None):
     """Called each time a page asks for news. That is how the engine knows who is in the room."""
     now = now_ms(now)
     with db.reading():
-        if get_draft(league_id, draft_id)["status"] in ("complete", "cancelled"):
+        if get_draft(league_id, draft_id)["status"] in ("complete", "cancelled") or _season_is_over(league_id):
             return
         try:
             seat = get_seat(league_id, draft_id, team_id)
@@ -411,6 +415,7 @@ def ready(league_id, draft_id, team_id, on, now=None):
     with db.transaction():
         if get_draft(league_id, draft_id)["status"] != "lobby":
             raise DraftError("already_started")
+        get_seat(league_id, draft_id, team_id)           # refuses a team without a seat
         db.query("UPDATE draft_teams SET ready = ? WHERE league_id = ? AND draft_id = ? AND team_id = ?",
                  (int(on), league_id, draft_id, team_id))
         log(league_id, draft_id, "ready" if on else "not_ready", now_ms(now), team=team_id)
@@ -424,6 +429,11 @@ def real_draft(league_id):
                   (league_id,))
 
 
+def _season_is_over(league_id):
+    """Then the league is read-only, and even writing down who is in the room would be an error."""
+    return db.one("SELECT status FROM leagues WHERE id = ?", (league_id,))["status"] == "complete"
+
+
 def open_lobby(league_id, user_id=None):
     """The id of the real draft. It is made the first time somebody asks, and teams that joined
     since then get a seat at the end. Safe to call again and again."""
@@ -435,7 +445,7 @@ def open_lobby(league_id, user_id=None):
                 raise DraftError("season_started")
             db.query("INSERT INTO drafts (league_id, kind, created_by) VALUES (?, 'real', ?)", (league_id, user_id))
             draft = real_draft(league_id)
-        if draft["status"] == "lobby":
+        if draft["status"] == "lobby" and not _season_is_over(league_id):
             for team_id in teams_without_seat(league_id, draft["id"]):
                 add_seat(league_id, draft["id"], team_id)
         return draft["id"]
@@ -572,6 +582,8 @@ def kick_off(league_id, draft_id, points, user_id=None, now=None):
         draft = get_draft(league_id, draft_id)
         if draft["status"] != "lobby":
             raise DraftError("already_started")
+        if draft["kind"] == "real":
+            open_lobby(league_id)                        # a seat for anybody who joined in the last moment
         league_rules = rules.for_day(league_id, "9999-12-31")
         first_pick = league_rules["draft"]["first_pick"]
         if first_pick != "manual" and not order_is_set(league_id, draft_id):
@@ -651,9 +663,9 @@ def resume(league_id, draft_id, user_id=None, now=None):
 def assign(league_id, draft_id, turn, team_id, item, user_id, token, now=None):
     """"Assign player": the commissioner picks for the team that is up, running or paused.
     It has its own button and is always written down as his doing."""
-    now = now_ms(now)
     token = f"assign:{token}"
     with db.transaction():
+        now = now_ms(now)                                # after waiting for the lock: the next clock starts now
         if _already_done(league_id, draft_id, team_id, token):
             return "already_done"
         draft = _running_or_paused(league_id, draft_id, now)

@@ -73,7 +73,8 @@ def take_lock():
 
 def problem(now=None):
     """For /healthz: a sentence if a running draft has no working clock, otherwise None."""
-    row = db.one("SELECT MIN(tick_ms) AS oldest FROM drafts WHERE status = 'running'  -- all leagues")
+    row = db.one("""SELECT MIN(tick_ms) AS oldest FROM drafts WHERE status = 'running'  -- all leagues
+                    AND league_id NOT IN (SELECT id FROM leagues WHERE status = 'complete')""")
     if row["oldest"] is not None and draft.now_ms(now) - row["oldest"] > LATE_MS:
         return "A draft is running, but its clock is not."
     return None

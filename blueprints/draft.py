@@ -60,7 +60,7 @@ def _list_of(check, value):
 
 
 def _token(value):
-    if not isinstance(value, str) or not 8 <= len(value) <= 64:
+    if not isinstance(value, str) or not 8 <= len(value) <= 64 or not value.isascii():
         raise DraftError("bad_request")
     return value
 
@@ -76,9 +76,23 @@ def _team_id():
     return g.team["id"] if g.team else None
 
 
+def _draft_in_the_address():
+    """The number in ?draft=, or None if it is not there.
+
+    Anything else, such as ?draft=undefined from a mistake in a script, must not mean "the real draft",
+    or a tap in a practice draft would count in the real one.
+    """
+    text = request.args.get("draft")
+    if text is None:
+        return None
+    if not (text.isascii() and text.isdigit() and len(text) < 19):       # longer than the database can hold
+        raise DraftError("no_such_draft")
+    return int(text)
+
+
 def _find_draft():
     """The id of the draft this request is about. A practice draft of somebody else does not exist for you."""
-    wanted = request.args.get("draft", type=int)
+    wanted = _draft_in_the_address()
     with db.reading():                                   # one connection for all of it, because this runs very often
         if wanted is not None:
             found = get_draft(_league_id(), wanted)
@@ -121,7 +135,7 @@ def _json_answer(view):
 
 
 def _refused(error, draft_id):
-    if draft_id is None:
+    if draft_id is None or error == "no_such_draft":     # not found, or a practice draft that was ended just now
         return {"ok": False, "error": error, "message": draft_text.REFUSED.get(error, error)}, 404
     body = request.get_json(silent=True)
     item = body.get("item") if isinstance(body, dict) else None
@@ -141,7 +155,7 @@ def room():
     try:
         draft_id = _find_draft()
     except DraftError as error:
-        if request.args.get("draft"):
+        if "draft" in request.args:
             abort(404)
         # A season that never had a draft here: a page that says so, not an error.
         return render_template("draft/room.html", draft_id=None, state=None, message=draft_text.REFUSED[str(error)])
@@ -278,6 +292,12 @@ def rehearse(_real_draft_id):
     return _done(mock_id, draft=mock_id)
 
 
+def end_rehearsal(_draft_id):
+    """The same as end_mock(), for a commissioner who has no team himself."""
+    draft_mock.end(_league_id(), g.user["id"])
+    return {"ok": True}
+
+
 def autopick_for(draft_id):
     """{"team": 3, "on": true} for a friend who sends a message that he cannot come."""
     body = _body()
@@ -312,11 +332,12 @@ COMMISSIONER = {
     "/draft/admin/clock": clock,
     "/draft/admin/autopick": autopick_for,
     "/draft/admin/mock": rehearse,
+    "/draft/admin/mock/end": end_rehearsal,
 }
 
 
-def register(app):
-    """Called once by app.py.
+def make_blueprint():
+    """All draft pages behind the league door.
 
     league_blueprint() lets only members of the league in. The two other functions check for a team
     and for the commissioner. They are imported here and not at the top because the old app, which
@@ -333,4 +354,10 @@ def register(app):
         pages.add_url_rule(address, view.__name__, manager_required(_json_answer(view)), methods=["POST"])
     for address, view in COMMISSIONER.items():
         pages.add_url_rule(address, view.__name__, commissioner_required(_json_answer(view)), methods=["POST"])
-    app.register_blueprint(pages)
+    return pages
+
+
+def register(app):
+    """Called once by app.py. An app that looks for a variable `bp` in each file can have, at the end
+    of this one:  bp = make_blueprint()"""
+    app.register_blueprint(make_blueprint())

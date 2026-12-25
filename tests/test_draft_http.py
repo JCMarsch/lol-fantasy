@@ -346,7 +346,7 @@ def test_a_tap_that_comes_before_the_clock_is_back(start, time):
 
 GET = ["", "/state", "/players", "/mock"]
 MANAGER = ["choose", "pick", "queue", "here", "ready", "autopick", "mock", "mock/end"]
-COMMISSIONER = ["start", "pause", "resume", "undo", "assign", "order", "clock", "autopick", "mock"]
+COMMISSIONER = ["start", "pause", "resume", "undo", "assign", "order", "clock", "autopick", "mock", "mock/end"]
 
 
 def test_every_address_is_tested_here(app):
