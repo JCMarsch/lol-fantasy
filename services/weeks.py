@@ -442,6 +442,12 @@ def close_due(league_id, now):
         close(league_id, week["week_no"], now)
 
 
+def word(week_state, is_locked):
+    """The state as people read it. A week that comes later is not "Open" while the week before it still keeps rosters
+    locked: nobody can change anything yet."""
+    return "Upcoming" if week_state == "open" and is_locked else week_state.capitalize()
+
+
 def state(week, now, today, first_start=None):
     """One word for the page: open, locked, in play, provisional or final.
     first_start = when the first series of the week begins."""

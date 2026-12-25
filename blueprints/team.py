@@ -11,7 +11,7 @@ from flask import abort, g, redirect, render_template, url_for
 
 import helpers
 from blueprints._league import league_blueprint
-from blueprints._reading import figure, my_season, now, soon
+from blueprints._reading import card_time, figure, my_season, now
 from database import connection as db
 from database import moves as stored_moves
 from database import screens
@@ -118,7 +118,7 @@ def _row(slot, key, people):
         player = slot["players"][-1]
         row.update(item=player["item"], name=player["full_name"], facts=people.get(player["item"]), benched=player["benched"],
                    games=player["games"], before=[one["full_name"] for one in slot["players"][:-1]],
-                   upcoming=[{"against": match["against"], "at": soon(match["starts_at"]) or helpers.day(match["match_date"])}
+                   upcoming=[{"against": match["against"], "at": card_time(match)}
                              for match in player["upcoming"]])
     return row
 

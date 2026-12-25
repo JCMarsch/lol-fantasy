@@ -56,6 +56,11 @@ def day_and_time(match):
     return f"{start:%a}" if near else f"{start.day} {start:%b}", f"{start:%H:%M}"
 
 
+def card_time(match):
+    """"Sat 09:00" for the one line that a card has for a match, or "23 May 09:00" if it is further away."""
+    return " ".join(part for part in day_and_time(match) if part)
+
+
 def reader_day(match):
     """The day of a match for this reader: an evening in Seoul can be a morning in London, or the day before in
     Los Angeles. Without a start time it is the day where it is played."""

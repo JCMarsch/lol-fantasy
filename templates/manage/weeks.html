@@ -31,7 +31,7 @@
         {% if week.state in ("open", "locked") %}<small>{% if week.locks_at %}Line-ups lock {{ week.locks_at|when }}{% if week.claims_at %}, claims are settled {{ week.claims_at|when }}{% endif %}{% else %}No lock yet: the times of the matches aren't known{% endif %}</small>
         {% if week.hours_open is not none %}<small{% if week.hours_open < 12 %} class="tight"{% endif %}>Line-ups can be changed for {{ week.hours_open }} hours before it</small>{% endif %}{% endif %}
         {% if week.is_over %}<small>Still missing: {{ week.missing|join(". ") or "nothing. It closes by itself in a moment" }}.</small>{% endif %}</div>
-      {{ ui.week_state(week.state) }}
+      {{ ui.week_state(week.word|lower) }}
       {% if week.is_over %}<form method="post" action="{{ url_for('manage.close_week', week_no=week.week_no) }}">{{ ui.csrf() }}<button class="btn">Close it anyway</button></form>{% endif %}
       {% if week.can_get_new_days %}<div class="newdays">{% call forms.more("Change the days of " ~ week.label, "No matches are known for them") %}
         <form method="post" action="{{ url_for('manage.settle_week', week_no=week.week_no) }}">{{ ui.csrf() }}<input type="hidden" name="seen_from" value="{{ week.starts_on }}"><input type="hidden" name="do" value="move">

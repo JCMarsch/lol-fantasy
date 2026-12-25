@@ -83,6 +83,17 @@ def test_without_a_lock_a_trade_moves_only_the_matches_that_are_still_to_begin(n
     assert first["first"][1] - first["first"][0] == pytest.approx(first["change"])
 
 
+def test_a_trade_after_the_last_match_of_a_week_is_about_the_next_week(no_lock):
+    """Sunday evening: every match of week 6 has begun, so a trade that goes through now first counts in week 7."""
+    db.query("""UPDATE pro_series SET match_date = '2027-05-16', starts_at = '2027-05-16T09:00:00Z'
+                WHERE competition_id = 2 AND state <> 'finished' AND match_date BETWEEN '2027-05-10' AND '2027-05-16'""")
+    sunday = "2027-05-16T20:00:00Z"
+    gives, gets = [player("Ruler")], [player("Gumayusi")]
+    found = trades.compare(2, 200, 203, gives, gets, sunday)
+    assert found["weeks"][0]["label"] == "Week 7" == moves.situation(2, sunday)["week"]["label"]
+    assert found["each"][gives[0]] > 0
+
+
 # ── A finished season stays as it was ────────────────────────────────────────
 
 def test_games_of_a_later_season_do_not_change_a_finished_one(season_app):

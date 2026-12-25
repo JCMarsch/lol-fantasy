@@ -108,7 +108,7 @@ def test_rows_states_and_empty_lists(show):
     assert 'class="diff up">+3.0' in show("{{ ui.diff(3) }}")
     assert 'class="diff"' in show("{{ ui.diff(-3) }}") and "down" in show("{{ ui.diff(-3, loss=True) }}")
     assert "None yet" in show("{{ ui.empty('None yet', 'They come later.') }}")
-    for word in ("open", "locked", "in play", "provisional", "final"):
+    for word in ("open", "upcoming", "locked", "in play", "provisional", "final"):
         assert word.capitalize() in show("{{ ui.week_state(word) }}", word=word)
 
 

@@ -61,7 +61,9 @@
 
 .hf .tx { position: absolute; inset: 0 25px 0 92px; z-index: 3; min-width: 0; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; }
 .hf.b .tx { inset: 0 92px 0 25px; align-items: flex-end; }
-.hf .name { max-width: 100%; font-size: 13.5px; line-height: 15px; font-weight: 720; letter-spacing: -.015em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* On a phone there is room for 4 letters' width beside the chip. cards.py measures every name: a long one is set
+   narrower, and only then a little smaller, so that none is cut off. */
+.hf .name { max-width: 100%; font-size: calc(13.5px * var(--thin-fit, 1)); font-stretch: min(100%, var(--thin-cut, 100%)); line-height: 15px; font-weight: 720; letter-spacing: -.015em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hf .num { font-size: 22px; line-height: 22px; font-weight: 720; font-stretch: 78%; letter-spacing: -.008em; }
 .hf.hi .num { font-weight: 900; font-stretch: 116%; letter-spacing: 0; }
 .hf .nx { display: none; }                               /* when they play: only where a row is tall enough */
