@@ -94,8 +94,13 @@
     draw();
   });
 
+  Draft.on("saved", function (key) {
+    Draft.say(facts.person(key).name + " is saved as your choice. Nobody is drafted yet.");
+  });
+
   // ---------- Drawing everything ----------
   function draw() {
+    const on_a_button = document.activeElement !== document.body;
     const lobby = Draft.state.status === "lobby", over = facts.isOver();
     document.body.classList.toggle("done", over);
     $("room").classList.toggle("lobby", lobby);
@@ -122,6 +127,8 @@
     const bar = $("bar"), mine = facts.isOn() && facts.myTurn();
     bar.className = "bar" + (mine ? " mine" : "") + (mine && ["low", "closing"].includes(facts.phase()) ? " low" : "");
     Draft.redrawSheet();
+    if (on_a_button && !$("sheet").open) Draft.keepTheKeyboard(view.keyboard_next);
+    view.keyboard_next = [];
     tick();
     watchTheScroll();
   }
@@ -146,15 +153,17 @@
   // ---------- Scrolling and the keyboard of a phone ----------
   // Words come up behind the bar once you scroll, so it needs a ground. And once the big Lock in is out of sight, the
   // small one takes over at the foot.
+  // Somebody with very large letters has a bar that is taller than its place, and that needs a ground at once.
   function watchTheScroll() {
-    document.body.classList.toggle("scrolled", window.scrollY > 24);
+    document.body.classList.toggle("scrolled", window.scrollY > 24 || $("bar").offsetHeight > 125);
     const buttons = $("suggestion").querySelector(".sug-b");
     const past = buttons && $("dock").innerHTML &&
-      buttons.getBoundingClientRect().bottom < $("bar").getBoundingClientRect().bottom + 8;
+      buttons.getBoundingClientRect().top < $("bar").getBoundingClientRect().bottom;
     $("room").classList.toggle("past", Boolean(past));
   }
   window.addEventListener("scroll", watchTheScroll, { passive: true });
   window.addEventListener("resize", watchTheScroll);
+  new ResizeObserver(watchTheScroll).observe($("bar"));        // larger letters are no "resize"
 
   // The keyboard covers the foot of the page. Then the tabs go away and Lock in stands right above it.
   function watchTheKeyboard() {
@@ -190,7 +199,7 @@
 
   Object.assign(Draft.actions, {
     lock: function (button) {
-      if (facts.tooSoon()) return;
+      if (facts.tooSoon() || button.classList.contains("sending")) return;
       if (facts.helping()) Draft.pickForThem(button.dataset.key);
       else Draft.lockIn(button.dataset.key);
     },
@@ -203,6 +212,11 @@
       else Draft.openSheet(Draft.windows.about(Draft.keyOf(pick.item)));
     },
     "how-list": function () { Draft.openSheet(Draft.windows.howList); },
+    "to-my-pick": function () {
+      Draft.closeSheet();
+      window.scrollTo(0, 0);
+      $("suggestion").querySelector('[data-k="change"]').focus({ preventScroll: true });
+    },
     "try-now": function () { Draft.tryNow(); },
     share: Draft.moment.share,
     leave: function () { Draft.openSheet(Draft.windows.leave); },

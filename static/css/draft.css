@@ -70,7 +70,7 @@
 
 /* ---------- 3 the suggested pick ---------- */
 /* It stands on the painting: the words in the lower left, where scene.css lays the ground under them */
-.sug-in { position: relative; display: flex; flex-direction: column; justify-content: flex-end; height: calc(var(--ph) - 92px); padding: 0 12px 10px; }
+.sug-in { position: relative; display: flex; flex-direction: column; justify-content: flex-end; min-height: calc(var(--ph) - 92px); padding: 0 12px 10px; }
 .sug-in > :not(.hold, .flakes) { position: relative; pointer-events: none; }
 .sug-in :is(button, a) { pointer-events: auto; }
 .hold { position: absolute; inset: 0; width: 100%; }                      /* tap on the player for more about them */
@@ -82,11 +82,12 @@
 .plays { display: flex; align-items: center; gap: 7px; margin-top: 4px; font-weight: 640; }
 .badge { width: 24px; height: 24px; border-radius: 4px; overflow: hidden; }
 .badge .win { position: relative; display: block; width: 100%; height: 100%; border-radius: 4px; }
-.sug-b { display: flex; gap: 10px; }
+.sug-b { display: flex; flex-wrap: wrap; gap: 10px; }
 .sug-b .btn { min-height: 52px; padding-inline: 12px; font-size: 17px; }
 .sug-b .main { flex: 1.8; }
 .sug-b .plain { flex: 1; }
 .sug:not(.turn) .sug-b .btn { flex: none; min-width: 150px; }
+.wears .btn.sending { background: var(--sunk); color: var(--pen2); box-shadow: inset 0 0 0 1px var(--line2); cursor: default; }
 .failed { margin: 10px 12px 0; padding: 10px 14px; border-radius: var(--r-ctl); background: var(--panel); box-shadow: inset 0 0 0 2px var(--metal); line-height: 1.35; }
 .risk {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 11px; align-items: center;
@@ -164,6 +165,8 @@
 .ghead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 12px 16px 8px; border-top: 1px solid var(--line); }
 .ghead h3 { white-space: nowrap; }
 .ghead p { color: var(--text-2); font-size: var(--t2); line-height: 1.3; text-align: right; }
+.ghead p:has(> span) { display: flex; flex: 1; justify-content: space-between; gap: 12px; text-align: left; }
+.ghead p > span + span { white-space: nowrap; }
 .pick { display: grid; grid-template-columns: minmax(0, 1fr) 86px; align-items: center; position: relative; padding-right: 16px; border-top: 1px solid var(--line); }
 .pool > .pick:first-child { border-top: 0; }
 .pick .body { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; width: 100%; min-height: 60px; padding: 0 10px 0 16px; }
@@ -244,7 +247,8 @@
 .tabs [aria-pressed=true]::before { content: ""; position: absolute; top: 0; left: 50%; width: 44px; height: 4px; margin-left: -22px; border-radius: 0 0 3px 3px; background: var(--metal); }
 .sdock { display: none; align-items: center; gap: 12px; position: fixed; inset: auto 0 calc(var(--nav) + env(safe-area-inset-bottom)); z-index: 19; padding: 8px 12px; border-top: 1px solid var(--line2); background: var(--sunk); }
 .sdock .t { flex: 1; min-width: 0; line-height: 1.3; }
-.sdock :is(b, small) { display: block; }
+.sdock b { display: block; }
+.sdock small { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; }
 .sdock b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sdock .btn { max-width: 56%; min-height: 48px; }
 .past .sdock:not(:empty), .typing .sdock:not(:empty) { display: flex; }
@@ -257,6 +261,9 @@
 .typing .sdock { bottom: var(--keyboard, 0); }
 
 /* ---------- 10 windows ---------- */
+#sheet-turn .notice { margin: 0 20px 10px; }
+#sheet-turn .btn { min-height: 44px; }
+#sheet-turn [data-time] { margin-left: 6px; font-weight: 700; }
 #sheet h3 { margin: 20px 0 4px; }
 #sheet h3:first-child { margin-top: 4px; }
 #sheet .acts .btn { flex: 1; }
@@ -288,7 +295,7 @@
 .plain-text { white-space: pre-line; user-select: all; }
 
 /* ---------- 11 the end ---------- */
-.fin-t { display: flex; flex-direction: column; justify-content: flex-end; width: 64%; height: 252px; padding: 0 14px 16px; }
+.fin-t { display: flex; flex-direction: column; justify-content: flex-end; width: 64%; min-height: 252px; padding: 0 14px 16px; }
 .fin-t h2 { margin: 4px 0; font-size: 32px; font-weight: 900; font-stretch: 115%; letter-spacing: -.02em; line-height: 1; }
 .lockline { display: flex; align-items: center; gap: 6px; font-weight: 650; }
 #end .hand { padding-top: 30px; }
@@ -325,7 +332,7 @@
   .room:not(.lobby) main { display: grid; grid-template-columns: minmax(0, 1fr) 420px; grid-template-rows: calc(var(--ph) - 92px) auto minmax(0, 1fr); min-height: 0; }
   .sug, #end, .news, .panes { grid-column: 1 / -1; }
   .sug { grid-row: 1; position: relative; display: flex; flex-direction: column; justify-content: flex-end; min-height: 0; padding: 0 24px 18px; }
-  .sug-in { position: static; height: auto; padding: 0; }
+  .sug-in { position: static; min-height: 0; padding: 0; }
   .sug > :not(.sug-in), .sug-in > :not(.hold, .flakes) { position: relative; }
   .hold { right: 440px; width: auto; }
   .hold .win { left: 36%; right: auto; top: 90px; width: 250px; height: 250px; }
@@ -377,6 +384,7 @@
   .pick .place { display: block; color: var(--text-2); font-size: var(--t2); text-align: right; white-space: nowrap; }
   .wears .pick.sel .place { color: var(--pen); }
   .pick .n { text-align: right; }
+  .ghead p > span + span { display: none; }                               /* the head of the whole list says it */
   .adding .pick .body { grid-template-columns: auto minmax(0, 1fr) auto; }
   .ghead { padding: 12px 20px 8px 24px; }
   .p-list .q-list li { padding: 0 6px 0 14px; }
@@ -390,11 +398,13 @@
   .tm > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .tm small { display: block; color: var(--text-2); font-size: var(--t1); font-weight: 400; }
   .tm.me-t { color: var(--mt); }
-  .cell { display: flex; gap: 5px; width: 100%; min-width: 0; height: 44px; border-radius: 7px; background: var(--panel); color: var(--pen); overflow: hidden; line-height: 1.25; }
+  .cell { display: flex; gap: 3px; width: 100%; min-width: 0; height: 44px; border-radius: 7px; background: var(--panel); color: var(--pen); overflow: hidden; line-height: 1.25; }
   .cell > .mini { width: 32px; height: 100%; border-radius: 0; box-shadow: none; }
+  .bgrid[data-rounds="7"] .cell > .mini { width: 25px; }
+  .bgrid[data-rounds="7"] .cell b { font-size: 11px; }
   .cell > span:last-child { align-self: center; min-width: 0; }
   .cell :is(b, small) { display: block; font-size: var(--t1); white-space: nowrap; }
-  .cell b { font-weight: 600; font-stretch: 76%; }
+  .cell b { font-weight: 600; font-stretch: 75%; letter-spacing: -.03em; }
   .cell small { color: var(--pen2); font-stretch: 78%; }
   .cell.mine { background: var(--you); }
   .cell.mine small { color: var(--pen); }
@@ -416,7 +426,7 @@
   /* the end */
   .done .room:not(.lobby) { height: auto; }
   .done .room:not(.lobby) main { display: block; }
-  .fin-t { width: calc(100% - 48px); max-width: 1160px; height: 308px; margin: auto; padding: 0 0 30px; font-size: 17px; }
+  .fin-t { width: calc(100% - 48px); max-width: 1160px; min-height: 308px; margin: auto; padding: 0 0 30px; font-size: 17px; }
   .fin-t h2 { max-width: 10.5em; font-size: 54px; }
   #end .hand { width: calc(100% - 48px); max-width: 1160px; margin: auto; }
   .done-lead { display: flex; align-items: center; justify-content: center; gap: 24px; width: calc(100% - 48px); max-width: 1160px; margin: auto; padding: 28px 0; }
@@ -432,9 +442,9 @@
   .rounds { display: block; }
   .clock h1 { font-size: var(--t5); }
   .time { min-width: 104px; font-size: 44px; }
-  .panes { grid-template-columns: minmax(0, 46%) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); overflow: auto; }
+  .panes { grid-template-columns: minmax(0, 46%) minmax(0, 1fr); grid-template-rows: fit-content(50%) minmax(0, 1fr); overflow: auto; }
   .p-players { grid-row: 1 / 3; }
-  .p-list { max-height: 50%; border-bottom: 1px solid var(--line2); }
+  .p-list { border-bottom: 1px solid var(--line2); }
   .pane.p-board { grid-column: 2; }
   .watching .panes { grid-template-columns: minmax(0, 46%) minmax(0, 1fr); }
   .watching .p-board { grid-row: 1 / 3; }
@@ -466,9 +476,13 @@
 
 /* ---------- 13 small phones, and a phone on its side ---------- */
 @media (max-width: 739px) {
+  .draft-page:not(.done) .panes { min-height: calc(100dvh - 92px); }      /* so that a short tab can come up to the bar too */
   .lineup [data-places="7"] .empty-slot b { font-size: 11.5px; font-stretch: 75%; }
+  .lineup [data-places="7"] .card-name { font-size: 11px; font-stretch: 75%; letter-spacing: -.04em; }
 }
 @media (max-width: 365px) {
+  .lineup .empty-slot b, .lineup [data-places="7"] .empty-slot b { font-size: 11px; font-stretch: 75%; }
+  .lineup .empty-slot { padding-inline: 3px; }
   .bar .bmark .wm { display: none; }
   .pick { grid-template-columns: minmax(0, 1fr) 84px; padding-right: 12px; }
   .pick .body { gap: 10px; padding-left: 12px; }
@@ -478,11 +492,16 @@
   .p-list .ops button, .lcol .ops button { width: 40px; }
 }
 @media (max-width: 340px) {
-  .empty-slot b { font-size: 11px; font-stretch: 75%; }
   .clock h1 { font-size: 19px; }
   .time { font-size: 36px; }
   .sug .t { font-size: 14px; }
   .sug h2 { font-size: 17px; }
+}
+@media (max-width: 380px) {                                /* the longest names, such as ShowMaker, just fit into a sixth of it */
+  .lineup .thin .card-name { font-size: 11px; font-stretch: min(var(--thin-cut, 80%), 90%); letter-spacing: -.02em; }
+}
+@media (max-width: 340px) {
+  .lineup [data-places] .card-name { font-size: 10.5px; font-stretch: 75%; letter-spacing: -.04em; }
 }
 /* The painting is a band with the words and the button on it, and the list has the room */
 @media (max-height: 480px) and (max-width: 960px) {
@@ -498,16 +517,19 @@
   .lobby .bar .btn { width: auto; margin: 0; order: 2; }
   .draft-page:not(.done) :is(.lineup, .risk, .flakes, .plays, .nextup .mini) { display: none; }
   .sug { padding: 0 16px 8px; }
-  .sug-in { flex-direction: row; align-items: flex-end; justify-content: space-between; height: calc(var(--ph) - 52px); padding: 0; }
+  .draft-page:not(.done) .panes { min-height: calc(100dvh - 48px); border-top: 0; }
+  .sug h2 .named { position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; }  /* the painting has no room for the name */
+  .sug-in { flex-direction: row; align-items: flex-end; justify-content: space-between; min-height: calc(var(--ph) - 56px); padding: 0; }
   .sug .t { width: 34%; padding: 0; font-size: 13px; }
   .sug h2 { font-size: 17px; }
   .sug-b .btn, .sug:not(.turn) .sug-b .btn { flex: none; min-width: 0; min-height: 44px; padding-inline: 16px; font-size: 15px; }
   .hold .win { left: 42%; right: auto; top: 14px; width: 92px; height: 92px; }
   .sug.taken { display: flex; align-items: flex-end; justify-content: space-between; height: calc(var(--ph) - 48px); }
   .sug.taken .sug-in { position: absolute; }
-  .gotp { padding: 0; text-align: left; }
+  .gotp { width: 34%; padding: 0; text-align: left; }
+  .sug .gotp h2 { font-size: 24px; }
   .gotp .lab { justify-content: flex-start; }
-  .nextup { margin: 0; padding: 0; border: 0; text-align: right; }
+  .nextup { margin: 0; padding: 6px 8px 6px 12px; border: 0; border-radius: var(--r-ctl); background: var(--panel); text-align: right; }
   .draft-page { --nav: 44px; }
   .tabs button { flex-direction: row; gap: 6px; }
   .tools { padding-block: 4px; }

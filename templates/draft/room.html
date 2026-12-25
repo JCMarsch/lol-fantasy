@@ -59,6 +59,8 @@
 
 <dialog id="sheet" aria-labelledby="sheet-title">
   <div class="sh"><h2 id="sheet-title"></h2><button type="button" class="tool" data-close aria-label="Close">{{ icon("x", 22) }}</button></div>
+  <div class="sr" id="sheet-say" aria-live="assertive"></div>
+  <div id="sheet-turn"></div>
   <div class="bd" id="sheet-body"></div>
 </dialog>
 <script type="application/json" id="draft-data">{{ data|tojson }}</script>

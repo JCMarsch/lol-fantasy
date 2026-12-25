@@ -472,8 +472,9 @@ def test_the_whole_turn_with_the_keyboard_alone(website, enter):
     tom.order("press", key="Tab")
     tom.order("press", key="Enter")
     tom.wait_to_see("Your choice Saved", where="#suggestion")
-    assert "Change" in tom.run("document.activeElement.innerText")
-    go_to("Lock in")
+    assert tom.run("document.activeElement.dataset.k") == "change"         # not the top of the page
+    tom.order("press", key="Shift+Tab")
+    assert "Lock in" in tom.run("document.activeElement.innerText") and tom.run("document.activeElement.dataset.k") == "lock"
     tom.wait_for("!Draft.facts.tooSoon()")               # the test is quicker than any person
     tom.order("press", key="Enter")
     tom.wait_to_see("is yours")

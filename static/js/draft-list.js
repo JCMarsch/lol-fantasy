@@ -162,9 +162,22 @@
   document.addEventListener("contextmenu", function (event) { if (drag && drag.on) event.preventDefault(); });
 
   Draft.actions = Object.assign(Draft.actions || {}, {
-    up: function (button) { moveBy(button.dataset.key, -1); },
-    down: function (button) { moveBy(button.dataset.key, 1); },
-    unlist: function (button) { remove(button.dataset.key); },
+    up: function (button) {
+      const key = button.dataset.key;
+      Draft.view.keyboard_next = ["up-" + key, "down-" + key];      // at the top "up" is switched off
+      moveBy(key, -1);
+    },
+    down: function (button) {
+      const key = button.dataset.key;
+      Draft.view.keyboard_next = ["down-" + key, "up-" + key];
+      moveBy(key, 1);
+    },
+    unlist: function (button) {
+      const shown = facts.liveList().concat(facts.skipped()), place = shown.indexOf(button.dataset.key);
+      const next = shown[place + 1] || shown[place - 1];
+      Draft.view.keyboard_next = ["unlist-" + next, "add-players"];
+      remove(button.dataset.key);
+    },
     toggle: function (button) { toggle(button.dataset.key); },
     first: function (button) {
       add(button.dataset.key, true);

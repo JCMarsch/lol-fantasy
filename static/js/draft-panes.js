@@ -65,8 +65,8 @@
     const own = view.filter === "fit" && top ? [top].concat(list.filter(function (key) { return key !== top; })) : [];
     let rows = [];
     if (own.length) {
-      if (list.length) rows.push(headRow("own", "Your list", "Best first. Your order, not ours"));
-      else rows.push(headRow("own", "Suggested", "Best projected who fits"));
+      if (list.length) rows.push(headRow("own", "Your list", "<span>Best first. Your order, not ours</span><span>Per game</span>"));
+      else rows.push(headRow("own", "Suggested", "<span>Best projected who fits</span><span>Per game</span>"));
       rows = rows.concat(own.map(function (key) { return playerRow(key, "own"); }));
     }
     const rest = shown.filter(function (key) { return !own.includes(key); });
@@ -112,8 +112,9 @@
     return { key: key, html: '<li class="pick' + (first ? " sel" : "") + (why_not ? " nofit" : "") + '">' +
       '<button type="button" class="body" data-do="about" data-key="' + key + '" data-k="i-' + key + '">' + mini(key, 66) +
       "<span><b>" + name(key) + "</b><small>" + words + "</small></span>" +
-      '<span class="place">' + (why_not ? "" : placeInRole(key)) + "</span>" +
-      '<span class="n">' + facts.points(person.points) + "</span></button>" + rowButton(key, first, why_not) + "</li>" };
+      '<span class="place">' + (why_not ? "" : placeInRole(key) + '<span class="sr"> in their role, </span>') + "</span>" +
+      '<span class="n">' + facts.points(person.points) + '<span class="sr"> a game</span></span></button>' +
+      rowButton(key, first, why_not) + "</li>" };
   }
 
   function rowButton(key, first, why_not) {
@@ -194,6 +195,7 @@
   function drawGrid() {
     const rounds = Draft.state.slots.length, rows = [{ key: "corner", html: "<span></span>" }];
     $("grid").style.setProperty("--rounds", rounds);
+    $("grid").dataset.rounds = rounds;
     for (let round = 1; round <= rounds; round += 1) {
       rows.push({ key: "h" + round, html: '<span class="h">' + (round === 1 ? "Round 1" : round) + "</span>" });
     }

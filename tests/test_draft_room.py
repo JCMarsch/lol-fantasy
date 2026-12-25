@@ -133,6 +133,16 @@ def test_the_way_back_and_on(league):
     assert links["team"] and links["correct"]
 
 
+def test_the_news_calls_people_what_the_rest_of_the_page_calls_them(league):
+    """The board says "User 1" for every pick. Above it stood "Team1 drafted Mid1", and nobody knows by heart whose that is."""
+    client = league(teams=2)
+    draft.kick_off(1, draft.open_lobby(1), h.points(), 1)
+    draft.pick(1, 1, 1, 1, h.free("Mid"), "token-1", 1)
+    state = data_of(open_room(client, 2))["state"]
+    assert state["teams"][0]["who"] == "User 1"
+    assert state["feed"][-1]["text"] == "User 1 drafted Mid1."
+
+
 # ── The ways into the room ───────────────────────────────────────────────────
 
 def test_this_week_leads_to_the_draft_before_the_season(league):

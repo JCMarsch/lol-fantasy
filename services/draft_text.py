@@ -58,10 +58,11 @@ def _ago(ms):
 
 # ── The feed ─────────────────────────────────────────────────────────────────
 
-def feed(league_id, draft_id):
-    """Everything worth telling, oldest first: [{"version": 12, "at_ms": ..., "kind": "pick", "text": "..."}]"""
-    teams = {row["id"]: row["name"] for row in
-             db.query("SELECT id, name FROM fantasy_teams WHERE league_id = ?", (league_id,))}
+def feed(league_id, draft_id, names=None):
+    """Everything worth telling, oldest first: [{"version": 12, "at_ms": ..., "kind": "pick", "text": "..."}]
+    names = {team id: what to call it}, if that is not simply the name of the team."""
+    teams = names or {row["id"]: row["name"] for row in
+                      db.query("SELECT id, name FROM fantasy_teams WHERE league_id = ?", (league_id,))}
     lines = []
     for event in db.query("SELECT * FROM draft_events WHERE league_id = ? AND draft_id = ? ORDER BY version",
                           (league_id, draft_id)):

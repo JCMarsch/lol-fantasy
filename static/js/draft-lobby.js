@@ -33,7 +33,9 @@
   function heading() {
     if (Draft.state.kind === "mock") return "Practice draft for everyone";
     if (start() === null) return "The draft has no date yet";
-    return start() > Draft.serverTime() ? "The draft starts " + momentInWords(start()) : "The draft starts any moment";
+    if (start() > Draft.serverTime()) return "The draft starts " + momentInWords(start());
+    // Nothing starts by itself at that time, so say who has to do it.
+    return page.commissioner ? "It's time to start" : "Waiting for the commissioner to start";
   }
 
   function planInWords() {

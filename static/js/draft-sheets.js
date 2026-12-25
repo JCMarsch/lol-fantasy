@@ -12,25 +12,44 @@
     filter: "fit",                                        // whom the list of players shows: "fit", "all" or a role
     search: "",
     got: null,                                            // my newest pick, for a few seconds: {key, turn, source, slot, lost}
+    sheet_opened: 0,                                      // when the window that is open was opened
     took: null,                                           // somebody has just taken one from my list: {key, team, place, turn}
     turn_began: 0,                                        // when my turn began, for a finger that was on its way already
     flying: "",                                           // the place in the line-up that a card is flying to
+    keyboard_next: [],                                    // the buttons to go on with, if the one just pressed goes away
     warning: null                                         // why something was refused: {text, until}
   };
   const narrow = window.matchMedia("(max-width: 739px), (max-height: 480px) and (max-width: 960px)");     // as in draft.css
 
   // ---------- Small pictures and names ----------
+  // The icons are one file, and a browser asks for it again whenever something is drawn. Without a signal they would all
+  // go missing, so the page keeps a copy of the file in itself and uses that.
+  let icons = page.icons;
+
+  async function keepTheIcons() {
+    try {
+      const answer = await fetch(page.icons);
+      if (!answer.ok) return;
+      const box = document.createElement("div");
+      box.hidden = true;
+      box.innerHTML = await answer.text();
+      document.body.append(box);
+      icons = "";
+    } catch (problem) { /* then the icons come from the file, as on every other page */ }
+  }
+  keepTheIcons();
+
   function icon(name, size) {
     size = size || 20;
     return '<svg class="i" width="' + size + '" height="' + size + '" viewBox="0 0 24 24" aria-hidden="true"><use href="' +
-      page.icons + "#i-" + name + '"/></svg>';
+      icons + "#i-" + name + '"/></svg>';
   }
 
   // The shield of a fantasy team, the same as crest() in helpers.py.
   function crest(id, size) {
     const kit = Draft.facts.team(id).kit;
     return '<svg class="crest kit-' + kit[0] + '" width="' + size + '" height="' + Math.round(size * 1.1) +
-      '" viewBox="0 0 40 44" aria-hidden="true"><path d="' + page.shield + '"/><use href="' + page.icons + "#badge-" +
+      '" viewBox="0 0 40 44" aria-hidden="true"><path d="' + page.shield + '"/><use href="' + icons + "#badge-" +
         kit[1] + '"/></svg>';
   }
 
@@ -89,19 +108,36 @@
     back();
   }
 
+  // The button you have just pressed may be gone or switched off now, and then the keyboard would start again at the top
+  // of the page. names: where it may go instead, best first. If none of them is there it goes to Change. Never to
+  // Lock in by itself: a second Enter would draft somebody.
+  function keepTheKeyboard(names) {
+    if (document.activeElement !== document.body) return;
+    const buttons = names.concat("change").map(function (name) {
+      return Array.from(document.querySelectorAll('[data-k="' + name + '"]')).find(function (button) {
+        return button.offsetParent && !button.disabled;
+      });
+    }).filter(Boolean);
+    (buttons[0] || $("main")).focus({ preventScroll: true });
+  }
+
   // ---------- Windows ----------
   // One window for everything. draw() gives {title, html} and is asked again after every change, so the window tells the
   // truth too. If it gives null, the reason for the window has gone and it closes. after() may fill a part of it, for
   // example a list under a search box, so that the box itself stays.
   const sheet = $("sheet");
-  let draw_sheet = null;
+  let draw_sheet = null, opened_by = "";
 
   function openSheet(draw) {
     draw_sheet = draw;
+    view.sheet_opened = Date.now();
     $("sheet-body").drawn = null;
     redrawSheet();
     if (!draw_sheet) return;
-    if (!sheet.open) sheet.showModal();
+    if (!sheet.open) {
+      opened_by = document.activeElement.dataset.k || "";
+      sheet.showModal();
+    }
     sheet.scrollTop = 0;
   }
 
@@ -118,16 +154,29 @@
       return;
     }
     $("sheet-title").textContent = content.title;
+    put("sheet-turn", yourTurnHtml());
     put("sheet-body", content.html);
     if (content.after) content.after();
   }
-  sheet.addEventListener("close", function () { draw_sheet = null; });
+  sheet.addEventListener("close", function () {
+    draw_sheet = null;
+    keepTheKeyboard([opened_by]);
+  });
+
+  // Your turn has begun while a window was open, and it covers the clock.
+  function yourTurnHtml() {
+    const facts = Draft.facts;
+    if (!facts.isOn() || !facts.myTurn() || facts.helping() || view.turn_began < view.sheet_opened) return "";
+    return '<div class="notice"><span><b>It\'s your pick</b> <span data-time></span></span>' +
+      '<button type="button" class="btn main" data-do="to-my-pick" data-k="to-my-pick">Go to it</button></div>';
+  }
 
   // ---------- For screen readers ----------
   // say() waits until the reader has finished, shout() does not. The short wait makes it read the same words again.
+  // While a window is open a reader hears nothing from behind it, so the window has a box of its own.
   function speak(id, words) {
-    $(id).textContent = "";
-    setTimeout(function () { $(id).textContent = words; }, 60);
+    $(id).textContent = $("sheet-say").textContent = "";
+    setTimeout(function () { $(sheet.open ? "sheet-say" : id).textContent = words; }, 60);
   }
 
   function say(words) { speak("say", words); }
@@ -179,7 +228,7 @@
 
   Object.assign(Draft, {
     $: $, view: view, narrow: narrow, name: name, shortName: shortName, icon: icon, crest: crest, mini: mini, put: put,
-      putRows: putRows, openSheet: openSheet, closeSheet: closeSheet,
+      putRows: putRows, keepTheKeyboard: keepTheKeyboard, openSheet: openSheet, closeSheet: closeSheet,
     redrawSheet: redrawSheet, say: say, shout: shout, soundIsOn: soundIsOn, setSound: setSound,
       yourTurnSignal: yourTurnSignal
   });

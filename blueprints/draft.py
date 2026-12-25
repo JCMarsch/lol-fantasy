@@ -112,9 +112,10 @@ def _state(draft_id, seen=None, seen_mine=None):
     with db.reading():
         answer = draft.state(_league_id(), draft_id, _team_id(), seen, seen_mine)
         if "status" in answer:                           # the long answer
-            answer["feed"] = draft_text.feed(_league_id(), draft_id)
-            answer["practice"] = draft_mock.playing_in(_league_id(), _team_id())
             draft_page.complete(draft_id, answer)
+            names = {team["team_id"]: team["who"] for team in answer["teams"]}       # as everywhere else on the page
+            answer["feed"] = draft_text.feed(_league_id(), draft_id, names)
+            answer["practice"] = draft_mock.playing_in(_league_id(), _team_id())
         return answer
 
 

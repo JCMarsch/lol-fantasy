@@ -13,7 +13,7 @@
     const up = facts.up(), now = facts.phase(), last = facts.lastPick();
     let words = up === facts.me() ? "Your pick" : esc(facts.who(up)) + " is picking";
     if (facts.helping()) words = "Picking for " + esc(facts.who(up));
-    if (now === "closing") words = "Time's up";
+    if (now === "closing" && !aBotIsUp()) words = "Time's up";
     return '<div class="bar-in"><div class="bar-1">' +
       '<button type="button" class="tool leave" data-do="leave" data-k="leave">' + icon("left") + "Leave</button>" +
       '<span class="bmark">' + $("mark").innerHTML + "</span>" +
@@ -29,14 +29,20 @@
       '<span class="wide">Admin</span></button>';
   }
 
+  // A bot in a practice draft picks after a moment. That is not a time that runs out, so it has no figures.
+  function aBotIsUp() {
+    return Boolean(facts.team(facts.up()).is_bot);
+  }
+
   // draft.js writes the figures into it four times a second.
   function timeHtml() {
     let note = "";
     if (Draft.timeLeft() === null) note = "No clock";
+    if (aBotIsUp()) note = "Bot";
     if (Draft.checking) note = "Checking";
     if (Draft.offline) note = "Reconnecting";
     if (Draft.state.status === "paused") note = "Paused";
-    const figures = Draft.timeLeft() === null ? "" : '<span data-time role="timer" aria-live="off"></span>';
+    const figures = Draft.timeLeft() === null || aBotIsUp() ? "" : '<span data-time role="timer" aria-live="off"></span>';
     return '<div class="time' + (note && figures ? " noted" : "") + '">' + figures + (note ? "<small>" + note + "</small>" : "") + "</div>";
   }
 
@@ -187,7 +193,7 @@
     if (!turn) label += " at&nbsp;" + facts.nextOfMine();
     return '<div class="sug-in">' + holdHtml(pick.key) +
       '<div class="t"><p class="lab">' + label + (turn && !helped ? savedHtml(pick) : "") + "</p>" +
-      '<h2><span class="sr">' + name(pick.key) + ", </span>" + esc(whyThem(pick, replaced)) + "</h2>" +
+      '<h2><span class="sr named">' + name(pick.key) + ", </span>" + esc(whyThem(pick, replaced)) + "</h2>" +
       "<p>" + esc(aboutThem(pick)) + "</p>" + playsHtml(pick.key) + "</div>" +
       '<div class="sug-b">' + (turn ? lockButton(pick.key, "lock") : "") + changeButton(turn) + "</div></div>" +
       (turn ? notSavedHtml() + adviceHtml(pick) : "");
@@ -262,8 +268,10 @@
     if (didNotGetThrough()) return '<button type="button" class="btn main" data-do="try-now" data-k="' + id + '">Try again</button>';
     const sending = !facts.helping() && Draft.lock;
     const paused_for_me = !facts.canStillAct() && !(facts.helping() && Draft.state.status === "paused");
-    return '<button type="button" class="btn main" data-do="lock" data-key="' + key + '" data-k="' + id + '"' +
-      (sending || paused_for_me ? " disabled" : "") + (facts.tooSoon() ? ' aria-disabled="true"' : "") + ">" +
+    // While it is on its way the button is only called disabled: really switched off, the keyboard would lose its place.
+    return '<button type="button" class="btn main' + (sending ? " sending" : "") + '" data-do="lock" data-key="' + key +
+      '" data-k="' + id + '"' + (paused_for_me && !sending ? " disabled" : "") +
+      (sending || facts.tooSoon() ? ' aria-disabled="true"' : "") + ">" +
       (sending ? "Locking in" : (facts.helping() ? "Pick " : "Lock in ") + shortName(key)) + "</button>";
   }
 
@@ -316,7 +324,7 @@
       esc(facts.who(facts.up())) + " starts</h2></div></div>";
     const key = Draft.keyOf(last.item);
     return '<div class="sug-in">' + holdHtml(key) + '<div class="t"><p class="lab">Pick ' + last.turn + '</p><h2>' +
-      '<span class="sr">' + name(key) + ", </span>" + esc(facts.who(last.team)) + "'s pick</h2>" + playsHtml(key) + "</div>" +
+      '<span class="sr named">' + name(key) + ", </span>" + esc(facts.who(last.team)) + "'s pick</h2>" + playsHtml(key) + "</div>" +
       "</div>";
   }
 

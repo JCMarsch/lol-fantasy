@@ -39,9 +39,10 @@
     list_why: ""                               // what the server had against it. Empty if it was not reached
   };
 
-  const listeners = { change: [], news: [], trouble: [] };
+  const listeners = { change: [], news: [], trouble: [], saved: [] };
 
-  // Draft.on("change", draw) after anything new. "news" also gets the state before and after. "trouble" gets a sentence.
+  // Draft.on("change", draw) after anything new. "news" also gets the state before and after. "trouble" gets a sentence,
+  // and "saved" the player whom the server now has as your choice.
   function on(what, listener) {
     listeners[what].push(listener);
   }
@@ -303,7 +304,10 @@
       await ask("/choose", { turn: sent.turn, item: itemOf(sent.key) }, tap_stopper);
       confirmed = { key: sent.key, turn: sent.turn };
       given_up = given_up.filter(function (key) { return key !== sent.key; });
-      if (Draft.tap === sent) Draft.tap = null;          // the server's own answer now says the same
+      if (Draft.tap === sent) {                          // the server's own answer now says the same
+        Draft.tap = null;
+        tell("saved", sent.key);
+      }
       bringBackTheNewerTap();                            // unless an older tap was faster than this answer
     } catch (problem) {
       if (!problem.status) given_up.push(sent.key);
