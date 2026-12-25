@@ -300,6 +300,8 @@ a.todo-l:hover b { text-decoration: underline; text-underline-offset: 3px; }
   .sd.a { grid-area: 2 / 1; padding-left: var(--pad); }
   .sd.b { grid-area: 2 / 3; padding-right: var(--pad); }
   .sd .nm b { font-stretch: 84%; }
+  .sd.a .nm { padding-right: calc(max(0, var(--ln, 0) * -1) * .57cqw); }     /* the slab leans in here: a long name takes two lines */
+  .sd.b .nm { padding-left: calc(max(0, var(--ln, 0)) * .57cqw); }
   .lean { display: none; }                               /* the bands say it, and there is no room */
   .capt { grid-area: 3 / 1 / 4 / 4; margin: 0; z-index: 4; }
   .man .fig { --H: min(270px, 18.6cqw); --T: calc(100cqh - var(--H) * min(var(--ih), 1.62)); --X: calc(50cqw - var(--ln, 0) * .5cqw - min(328px, 27cqw) - var(--H) * .4); }
@@ -311,7 +313,10 @@ a.todo-l:hover b { text-decoration: underline; text-underline-offset: 3px; }
   .seam { mask-image: linear-gradient(to bottom, transparent var(--s0, 206px), #000 var(--s0, 206px)); }
 
   .arena .lu { grid-area: 2 / 2; align-content: start; padding: 12px 0 74px; background: none; overflow: visible; }
-  .arena .lu > li { --yo: 0; --r: calc(var(--ln, 0) * -2cqw * 88 / var(--hh)); position: relative; transform: translateX(calc(var(--ln, 0) * var(--yo) * 1cqw)); }
+  .arena .lu > li { --yo: 0; --r: calc(var(--ln, 0) * -2cqw * 88 / var(--hh)); position: relative; left: calc(var(--ln, 0) * var(--yo) * 1cqw); }
+  /* No row makes a layer of its own (so no transform either): the words of a row stay in front of the head that
+     stands up out of the row below. */
+  .arena .hf.hi { z-index: auto; }
   .arena .pair { --m: 50%; }
   .arena .slt { left: calc(50% + clamp(-8px, calc(var(--p, 0) * -9px), 8px)); }
   .arena .hf::before { clip-path: polygon(calc(24px - var(--r) / 2) 0, calc(100% - 29.5px - var(--r) / 2) 0, calc(100% - 29.5px + var(--r) / 2) 100%, calc(24px + var(--r) / 2) 100%); }
