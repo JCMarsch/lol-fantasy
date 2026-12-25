@@ -162,7 +162,7 @@ def test_real_time_two_processes_by_mistake_and_the_one_with_the_clock_dies(site
         deadline = answer["state"]["deadline_ms"]
         wish = h.who_fits(1)[7]
         time.sleep(2)
-        assert ask(address, 1, "/l/1/draft/choose", {"turn": 1, "item": wish})[0] == 200
+        assert ask(address, 1, "/l/1/draft/choose", {"turn": 1, "item": wish, "page": "his-page", "tap": 1, "knows": 0})[0] == 200
 
         before = who_ticks()
         assert len(set(before)) == 1                     # two processes, one clock

@@ -22,7 +22,8 @@ from contextlib import contextmanager
 SCHEMA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "schema.sql")
 
 # Kept in the database file itself, also at the top of schema.sql. The 2026 app never set it, so its files say 0.
-SCHEMA_VERSION = 3
+# There is no step from 3 to 4, because no real database of the new kind exists yet: make test ones again.
+SCHEMA_VERSION = 4
 
 # Each web request and each job runs in its own thread, and each thread has its own values here.
 _local = threading.local()

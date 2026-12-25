@@ -132,7 +132,7 @@ def test_36_a_player_on_the_list_goes_and_the_next_one_is_suggested(kick_off):
     draft.pick(1, 1, 1, 1, first, "tap", now=START + 20 * SECOND)
     answer = state(2)
     assert answer["queue"][0] == {"item": first, "problem": "taken", "taken_by": 1}
-    assert answer["suggested"] == {"item": second, "source": "queue", "place": 2}
+    assert answer["suggested"] == {"item": second, "source": "queue", "place": 1}
     assert answer["deadline_ms"] == START + 80 * SECOND                  # a full clock
 
 
@@ -360,6 +360,21 @@ def test_the_feed_says_why_the_server_drafted(kick_off):
     assert texts[:3] == ["Time ran out for Team1. Drafted Mid1, the player they had selected.",
                          "Time ran out for Team2. Drafted Top1, 1st on their list.",
                          f"Time ran out for Team2. Drafted {best[0]}, best projected. Nobody on their list was left."]
+
+
+def test_the_feed_counts_the_list_as_the_room_does(kick_off):
+    """The first two on the list are gone. The room calls the third "1st on your list", so the feed must not say 3rd."""
+    kick_off(teams=2)
+    one, two, three = free("Mid"), free("Mid", 1), free("Mid", 2)
+    save_list(2, [one, two, three])
+    draft.assign(1, 1, 1, 1, one, 1, "first")
+    draft.assign(1, 1, 2, 2, free("Top"), 1, "second")
+    draft.assign(1, 1, 3, 2, free("ADC"), 1, "third")
+    draft.assign(1, 1, 4, 1, two, 1, "fourth")
+    draft.assign(1, 1, 5, 1, free("Support"), 1, "fifth")
+    assert state(2)["suggested"] == {"item": three, "source": "queue", "place": 1}
+    let_time_run_out()
+    assert draft_text.feed(1, 1)[-1]["text"] == "Time ran out for Team2. Drafted Mid3, 1st on their list."
 
 
 def test_every_error_code_has_a_sentence():

@@ -20,7 +20,6 @@
   const page = JSON.parse(document.getElementById("draft-data").textContent);
   const PATIENCE = 5000;                       // so many ms without an answer mean that contact is lost
   const TRY_AGAIN = 2000;                      // what was not saved is sent again, but not more often than this
-  const LET_GO = 1000;                         // a newer tap waits this long for the answer about the older one
 
   // Everything that the drawing reads. Only this file changes it.
   const Draft = {
@@ -31,9 +30,9 @@
     offline: false,
     checking: false,                           // just woken up, and the first answer is not here yet
     stopped: "",                               // "signed_out" or "gone": asking again makes no sense
-    tap: null,                                 // {key, turn, status: "saving" or "failed", why} a player selected on your turn
+    tap: null,                                 // {key, turn, status: "saving" or "failed", why, ...} a player selected on your turn
     lost: null,                                // the last tap that was too late: {key, turn}
-    lock: null,                                // {key, turn, token, status: "sending" or "failed"} a Lock in under way
+    lock: null,                                // {key, turn, token, status: "sending" or "failed", ...} a Lock in under way
     list: null,                                // a new order of my list that the server does not have yet
     list_status: "saved",                      // or "saving", or "failed"
     list_why: ""                               // what the server had against it. Empty if it was not reached
@@ -174,13 +173,7 @@
       Draft.tap = null;
     }
     if (turn_is_over(Draft.lock)) Draft.lock = null;
-    if (turn_is_over(confirmed)) confirmed = null;
-    if (before.turn_no !== news.turn_no) {
-      given_up = [];
-      tapped = [];
-    }
     if (Draft.helping && Draft.helping.turn !== news.turn_no) Draft.helping = null;
-    bringBackTheNewerTap();
     tell("news", before, news);
     tell("change");
   }
@@ -234,114 +227,91 @@
     tell("change");
   }, 250);
 
-  // After every answer: whatever did not get through before is sent once more.
+  // After every answer: whatever did not get through before is sent once more. If something newer has happened since,
+  // the server knows that from the marks on the tap and refuses it.
   function sendAgain() {
-    dropWhatIsOutOfDate();
     const long_enough = function (wish) { return since(wish.tried) > TRY_AGAIN; };
     if (Draft.tap && Draft.tap.status === "failed" && Draft.state.status === "running" && long_enough(Draft.tap)) saveTap();
     if (Draft.lock && Draft.lock.status === "failed" && long_enough(Draft.lock)) sendLock();
     if (Draft.list && Draft.list_status === "failed" && since(list_tried) > TRY_AGAIN) saveList();
   }
 
-  // Something may have happened since the tap that did not get through. Then sending it again would undo what is newer.
-  function dropWhatIsOutOfDate() {
-    const wish = [Draft.lock, Draft.tap].find(function (one) { return one && one.status === "failed"; });
-    if (!wish) return;
-    const has = keyOf(Draft.state.chosen);
-    if (has && has !== wish.key && has !== wish.before && !tapped.includes(has)) {
-      Draft.lock = Draft.tap = null;
-      tell("trouble", "You chose " + Draft.facts.person(has).name + " on another device, so " +
-        Draft.facts.person(wish.key).name + " was not sent again.");
-    } else if (wish === Draft.lock && Draft.state.feed.some(function (line) {
-      return line.kind === "undo" && line.version > wish.version;
-    })) {
-      Draft.lock = null;                       // it had worked, and then the commissioner undid it
-      tell("trouble", "The commissioner took that pick back. It's your turn again.");
+  // ---------- Which tap is the newer one ----------
+  // Every tap on a player and every Lock in goes out with three marks: which page it comes from, the number of the tap on
+  // that page, and the last change of my choice that the page had heard of. They are written down when the tap is made
+  // and never change, however late it is sent. The rule is in services/draft.py, at Tap.
+  const this_page = newToken();                // two tabs, two devices and a page after a reload are different pages
+  let taps = 0;
+
+  function newWish(key, status) {
+    taps += 1;
+    return { key: key, turn: Draft.state.turn_no, tap: taps, knows: Draft.state.choice_no, version: Draft.state.version,
+             status: status, why: "", tried: 0 };
+  }
+
+  function asBody(wish) {
+    return { turn: wish.turn, item: itemOf(wish.key), page: this_page, tap: wish.tap, knows: wish.knows };
+  }
+
+  // What to say when a tap or a Lock in was refused. The server's own words, unless it was an old one: then this page
+  // can say more, because the answer has just brought it up to date.
+  function whyRefused(wish, problem) {
+    if (problem.code !== "older_choice") return problem.message;
+    const has = keyOf(Draft.state.chosen), name = function (key) { return Draft.facts.person(key).name; };
+    if (has && has !== wish.key) {
+      return "You chose " + name(has) + " on another device or page, so " + name(wish.key) + " was not " +
+        (wish.token ? "drafted." : "saved.");
     }
+    const was_undone = Draft.state.feed.some(function (line) { return line.kind === "undo" && line.version > wish.version; });
+    return was_undone ? "The commissioner took that pick back. It's your turn again." : problem.message;
   }
 
   // These answers are final. After any other one the tap may still succeed later.
-  const FINAL = ["turn_passed", "not_your_turn", "taken", "not_available", "no_slot", "would_strand_a_team",
+  const FINAL = ["turn_passed", "not_your_turn", "older_choice", "taken", "not_available", "no_slot", "would_strand_a_team",
                  "complete", "cancelled", "lobby", "not_in_this_draft"];
 
   // ---------- Selecting a player on your turn ----------
-  // One request at a time. If you tap somebody else in the meantime, that one goes out next, and an answer about an older
-  // tap never undoes a newer one. In the last seconds nobody can wait for a slow answer, so the older one is given up soon.
-  let tap_is_on_its_way = false;
-  let sent_tap = null, tap_stopper = null;     // the one that is on its way, and how to give it up
-
-  setInterval(function () {
-    if (tap_is_on_its_way && Draft.tap && Draft.tap !== sent_tap && since(sent_tap.tried) > LET_GO) tap_stopper.abort();
-  }, 250);
-  let confirmed = null;                        // {key, turn}: what the server has said yes to
-  let given_up = [];                           // taps whose answer never came. They may still reach the server
-  let tapped = [];                             // everybody sent from this page in this turn
-
+  // Each tap goes out at once, also while the answer to an earlier one is still missing: in the last seconds nobody can
+  // wait for it. The server keeps the newest, in whatever order they arrive, and here only the newest is looked at.
   function choose(key) {
     if (Draft.lock && Draft.lock.status === "sending") return;
     Draft.lock = null;                         // you changed your mind about a Lock in that did not get through
     Draft.lost = null;
-    Draft.tap = newTap(key);
-    tell("change");
+    Draft.tap = newWish(key, "saving");
     saveTap();
   }
 
-  // before: whom the server had at that moment. If it is somebody else later, another device has been faster.
-  function newTap(key) {
-    return { key: key, turn: Draft.state.turn_no, before: keyOf(Draft.state.chosen), status: "saving", why: "", tried: 0 };
-  }
-
   async function saveTap() {
-    if (tap_is_on_its_way || !Draft.tap) return;
-    tap_is_on_its_way = true;
-    const sent = sent_tap = Draft.tap;
-    tap_stopper = new AbortController();
+    const sent = Draft.tap;
     sent.status = "saving";
     sent.tried = Date.now();
-    tapped.push(sent.key);
     tell("change");
     try {
-      await ask("/choose", { turn: sent.turn, item: itemOf(sent.key) }, tap_stopper);
-      confirmed = { key: sent.key, turn: sent.turn };
-      given_up = given_up.filter(function (key) { return key !== sent.key; });
+      await ask("/choose", asBody(sent));
       if (Draft.tap === sent) {                          // the server's own answer now says the same
         Draft.tap = null;
         tell("saved", sent.key);
       }
-      bringBackTheNewerTap();                            // unless an older tap was faster than this answer
     } catch (problem) {
-      if (!problem.status) given_up.push(sent.key);
       if (Draft.tap === sent) {
         if (FINAL.includes(problem.code)) {
           Draft.tap = null;
-          tell("trouble", problem.message);
+          tell("trouble", whyRefused(sent, problem));
         } else {
           sent.status = "failed";
           sent.why = problem.status ? problem.message : "";
         }
       }
     }
-    tap_is_on_its_way = false;
     tell("change");
-    if (Draft.tap && Draft.tap.status === "saving") saveTap();
-  }
-
-  // A slow request that we had given up can still arrive, after the newer one. Then the server has the older player, and
-  // we send the newer one again. A player selected on your other device is not one of ours, so that one stays.
-  function bringBackTheNewerTap() {
-    const has = keyOf(Draft.state.chosen);
-    if (Draft.tap || !confirmed || has === confirmed.key || !given_up.includes(has)) return;
-    given_up = given_up.filter(function (key) { return key !== has; });
-    Draft.tap = newTap(confirmed.key);
-    setTimeout(saveTap, 0);
   }
 
   // ---------- Lock in ----------
   // The token is made once for each tap. If the answer gets lost the same token is sent again, and the server knows it.
   function lockIn(key) {
     if (Draft.lock && Draft.lock.status === "sending") return;
-    Draft.lock = { key: key, turn: Draft.state.turn_no, before: keyOf(Draft.state.chosen), version: Draft.state.version,
-                   token: newToken(), status: "sending", tried: 0 };
+    Draft.lock = newWish(key, "sending");
+    Draft.lock.token = newToken();
     sendLock();
   }
 
@@ -355,12 +325,12 @@
     sent.tried = Date.now();
     tell("change");
     try {
-      await ask("/pick", { turn: sent.turn, item: itemOf(sent.key), token: sent.token });
+      await ask("/pick", Object.assign(asBody(sent), { token: sent.token }));
       if (Draft.lock === sent) Draft.lock = null;
     } catch (problem) {
       if (Draft.lock === sent && problem.status) {
         Draft.lock = null;
-        tell("trouble", problem.message);
+        tell("trouble", whyRefused(sent, problem));
       } else {
         sent.status = "failed";
       }

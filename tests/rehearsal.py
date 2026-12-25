@@ -227,7 +227,8 @@ class World:
             begun.setdefault(turn, seconds)
             if up in present and seconds > begun[turn]:
                 mine = present[up].room()
-                present[up].room("pick", turn=turn, item=mine["suggested"]["item"], token=str(uuid.uuid4()))
+                present[up].room("pick", turn=turn, item=mine["suggested"]["item"], token=str(uuid.uuid4()),
+                                 page="a-page-of-theirs", tap=turn, knows=mine["choice_no"])
             seconds += 2
             self.set_clock(moves.hours_later(self.now, 2 / 3600))
             draft.tick_all()

@@ -37,9 +37,9 @@ def test_a_team_that_joined_after_kick_off_only_watches(start, app):
     h.join(1, 3, 3)
     late = Browser(app, 3)
     late.poll()
+    tap = {"turn": 1, "item": ["player", 3], "page": "her-page", "tap": 1, "knows": 0}
     for path, body in [("queue", {"items": [["player", 3]], "before": []}), ("autopick", {"on": True}), ("here", {}),
-                       ("ready", {"on": True}), ("choose", {"turn": 1, "item": ["player", 3]}),
-                       ("pick", {"turn": 1, "item": ["player", 3], "token": "x" * 8})]:
+                       ("ready", {"on": True}), ("choose", tap), ("pick", {**tap, "token": "x" * 8})]:
         assert not late.post(path, **body) and late.status == 409, path
     assert made() == []
 
@@ -56,7 +56,8 @@ def test_kick_off_leaves_nobody_out(lobby, app, time):
 def test_a_token_that_cannot_be_stored(start):
     tom, _ = start(teams=2)
     response = tom.client.post("/l/1/draft/pick", headers=tom.headers, content_type="application/json",
-                               data=b'{"turn": 1, "item": ["player", 3], "token": "\\ud800\\ud800\\ud800aaaaa"}')
+                               data=b'{"turn": 1, "item": ["player", 3], "page": "his-page", "tap": 1, "knows": 0,'
+                                    b' "token": "\\ud800\\ud800\\ud800aaaaa"}')
     assert response.status_code == 400 and made() == []
 
 
@@ -118,7 +119,7 @@ def test_a_practice_draft_that_is_ended_while_somebody_taps(lobby, app, time, mo
     tom = Browser(app, 2, draft_id=boss.answer["draft"])
     tom.poll()
 
-    def ended_just_now(league_id, draft_id, *args):
+    def ended_just_now(league_id, draft_id, *args, **more):
         db.query("DELETE FROM drafts WHERE league_id = ? AND id = ?", (league_id, draft_id))
         draft.get_draft(league_id, draft_id)
 
