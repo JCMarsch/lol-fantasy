@@ -113,7 +113,7 @@ def progress(week, short=False):
         return f"{total} series to play"
     if counted == total:
         return f"All {total} series counted"
-    fetched = screens.results_fetched_at()
+    fetched = screens.results_fetched_at(g.league["id"])
     looked = soon_today(fetched) if fetched else ""
     if short:
         return f"{counted} of {total} series{', ' + looked if looked else ''}"

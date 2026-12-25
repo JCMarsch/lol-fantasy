@@ -358,6 +358,7 @@ def _what_is_going_on(moment):
                 VALUES ('Secret2-invite-token-long-enough', 2, 2, '2099-01-01T00:00:00Z', 5)""")
     db.query("""INSERT INTO job_runs (job, started_at, finished_at, status, detail)
                 VALUES ('results', '2027-05-11T14:02:00Z', '2027-05-11T14:02:20Z', 'ok', '')""")
+    db.query("INSERT INTO site_settings (key, value) VALUES ('updated:2', '2027-05-11T14:02:20Z')")
 
 
 def _empty_league():

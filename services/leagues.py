@@ -227,13 +227,15 @@ def make_weeks(league_id, now):
     with db.transaction():
         played_before = store.played_days(league_id)
         weeks.refresh(league_id, now)
-        if users.league(league_id)["status"] in ("setup", "drafting"):
+        status = users.league(league_id)["status"]
+        if status in ("setup", "drafting"):
             drop_begun_weeks(league_id, now)
         fill_weeks(league_id)
-        # The dates of a new week can come in together with its first results. Those days were in no week
-        # when the results were stored, so nobody has scored them.
-        for competition_id, match_day in store.played_days(league_id) - played_before:
-            scoring.queue_day(competition_id, match_day, now)
+        if status == "active":
+            # The dates of a new week can come in together with its first results. Those days were in no week
+            # when the results were stored, so nobody has scored them.
+            for competition_id, match_day in store.played_days(league_id) - played_before:
+                scoring.queue_day(competition_id, match_day, now)
         return len(store.weeks(league_id))
 
 

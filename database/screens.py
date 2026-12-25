@@ -120,10 +120,13 @@ def player_games(league_id, series_id):
                                 p.name""", (league_id, series_id))
 
 
-def results_fetched_at():
-    """When the results were last fetched without a problem, or None."""
-    row = db.one("SELECT MAX(finished_at) AS at FROM job_runs WHERE job = 'results' AND status = 'ok'")
-    return row["at"]
+def results_fetched_at(league_id):
+    """When the results of this league's competition were last fetched without a problem (services/jobs.py), or None."""
+    rows = db.query("""SELECT s.value FROM league_competitions lc
+                       LEFT JOIN site_settings s ON s.key = 'updated:' || lc.competition_id
+                       WHERE lc.league_id = ?""", (league_id,))
+    moments = [row["value"] for row in rows]
+    return min(moments) if moments and None not in moments else None
 
 
 # ── Who played for whom ──────────────────────────────────────────────────────

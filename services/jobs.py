@@ -87,41 +87,48 @@ def run(job, competition_id=None):
     With a competition_id only that competition is fetched. It need not be in use yet, so this is how a new one
     gets its first matches.
     """
-    if job not in JOBS:
-        raise ValueError(f"There is no job called {job}")
-    if job == "backup":
-        return _alone(lambda: _write_down("backup", _backup))
-
-    def everything_in_order():
-        wanted = []
-        if job != "league_work":
-            wanted = [pro.competition(competition_id)] if competition_id else site.competitions_in_use()
-        _round({job: wanted})
-    return _alone(everything_in_order)
+    return _alone(_work_of(job, competition_id))
 
 
 def start(job, competition_id=None):
     """Like run(), but in the background: fetching takes longer than anybody waits for a page.
     Returns False if a job is running already."""
-    if job not in JOBS:
-        raise ValueError(f"There is no job called {job}")
+    work = _work_of(job, competition_id)
     lock = draft_clock.take_lock(draft_clock.JOBS_LOCK)
     if lock is None:
         return False
-    lock.close()                                         # it belongs to one thread, so the new one takes it again
 
     def quietly():
         try:
-            run(job, competition_id)
+            _alone(work, lock)                           # the new thread gets our lock, so nobody can come between
         except Exception:
             log.exception("The job %s could not run", job)
-    threading.Thread(target=quietly, name=f"job-{job}", daemon=True).start()
+    try:
+        threading.Thread(target=quietly, name=f"job-{job}", daemon=True).start()
+    except RuntimeError:                                 # the server has no thread left
+        lock.close()
+        raise
     return True
 
 
-def _alone(work):
-    """Do the work if nobody else is at it, in this process or another one. Returns whether it was done."""
-    lock = draft_clock.take_lock(draft_clock.JOBS_LOCK)
+def _work_of(job, competition_id):
+    """The function that does this job. ValueError if there is no such job or competition."""
+    if job not in JOBS:
+        raise ValueError(f"There is no job called {job}")
+    one = pro.competition(competition_id) if competition_id is not None else None
+    if competition_id is not None and one is None:
+        raise ValueError("There is no such competition")
+    if job == "backup":
+        return lambda: _write_down("backup", _backup)
+    if job == "league_work":
+        return lambda: _round({})
+    return lambda: _round({job: [one] if one else site.competitions_in_use()})
+
+
+def _alone(work, lock=None):
+    """Do the work if nobody else is at it, in this process or another one. Returns whether it was done.
+    `lock` = the caller has taken it already."""
+    lock = lock or draft_clock.take_lock(draft_clock.JOBS_LOCK)
     if lock is None:
         return False
     try:
@@ -150,20 +157,31 @@ def _last_began(job, status=None):
 
 
 def _what_to_fetch():
-    """{"results": [competitions], "schedule": [competitions]}. A fetch of the results brings the dates as well."""
+    """{"results": [competitions], "schedule": [competitions]}"""
     wanted = {"results": [], "schedule": []}
     for competition in site.competitions_in_use():
-        number = competition["id"]
-        if not _sources(competition) or ingest.drafting(number):
-            continue                                     # once the draft is over it is still due, and comes at once
-        last_results = site.setting(f"fetched:{number}:results")
-        last_schedule = max(last_results, site.setting(f"fetched:{number}:schedule"))
-        is_missing = competitions.waiting_for_results(number)
-        if last_results <= _before(RESULTS_WHEN_MISSING if is_missing else RESULTS_EVERY):
-            wanted["results"].append(competition)
-        elif last_schedule <= _before(SCHEDULE_EVERY):
-            wanted["schedule"].append(competition)
+        try:
+            kind = _fetch_due(competition)
+        except Exception:                                # the others still have their turn, and we just try this one
+            log.exception("It is not clear whether %s is due", competition["name"])
+            tried = site.setting(f"fetched:{competition['id']}:results")
+            kind = "results" if tried <= _before(RESULTS_WHEN_MISSING) else None
+        if kind:
+            wanted[kind].append(competition)
     return wanted
+
+
+def _fetch_due(competition):
+    """"results", "schedule" or None. A fetch of the results brings the dates as well."""
+    number = competition["id"]
+    if not _sources(competition) or ingest.drafting(number):
+        return None                                      # once the draft is over it is still due, and comes at once
+    last_results = site.setting(f"fetched:{number}:results")
+    last_schedule = max(last_results, site.setting(f"fetched:{number}:schedule"))
+    is_missing = competitions.waiting_for_results(number)
+    if last_results <= _before(RESULTS_WHEN_MISSING if is_missing else RESULTS_EVERY):
+        return "results"
+    return "schedule" if last_schedule <= _before(SCHEDULE_EVERY) else None
 
 
 def _backup_is_due():
@@ -215,21 +233,41 @@ def _fetch(kind, wanted):
     """One competition or source that fails does not stop the others."""
     sentences, went_wrong = [], False
     for competition in wanted:
-        sources = _sources(competition)
-        if not sources:
-            sentences.append(f"{competition['name']}: there is nowhere to fetch it from. Its results come from uploaded files.")
-        elif ingest.drafting(competition["id"]):
-            sentences.append(f"{competition['name']}: not now, because a league is drafting from it.")
-        else:
-            # Also when it fails: a source that is down is asked again after the usual time, not every minute.
-            site.save_setting(f"fetched:{competition['id']}:{kind}", _now())
-            for source in sources:
-                try:
-                    fetch = ingest.run if kind == "results" else ingest.schedule
-                    news = _news(fetch(competition["id"], source))
-                except Exception as error:
-                    news, went_wrong = _reason(error, competition["name"]), True
-                sentences.append(f"{competition['name']}, {source.name}: {news}")
+        try:
+            lines, failed = _fetch_one(kind, competition)
+        except Exception as error:
+            lines, failed = [f"{competition['name']}: {_reason(error, competition['name'])}"], True
+            site.save_setting(f"fetched:{competition['id']}:{kind}", _now())           # not again every minute
+        sentences += lines
+        went_wrong = went_wrong or failed
+    return sentences, went_wrong
+
+
+def _fetch_one(kind, competition):
+    """Returns (sentences, did anything go wrong)."""
+    number, name = competition["id"], competition["name"]
+    sources = _sources(competition)
+    if not sources:
+        return [f"{name}: there is nowhere to fetch it from. Its results come from uploaded files."], False
+    if ingest.drafting(number):
+        return [f"{name}: not now, because a league is drafting from it."], False
+
+    # Also when it fails: a source that is down is asked again after the usual time, not every minute.
+    tried_before = site.setting(f"fetched:{number}:{kind}")
+    site.save_setting(f"fetched:{number}:{kind}", _now())
+    sentences, went_wrong = [], False
+    for source in sources:
+        try:
+            fetch = ingest.run if kind == "results" else ingest.schedule
+            news = _news(fetch(number, source))
+        except Exception as error:
+            news, went_wrong = _reason(error, name), True
+        sentences.append(f"{name}, {source.name}: {news}")
+    if went_wrong and ingest.drafting(number):
+        # A draft began during the download, so it was not stored. After the draft it is still due.
+        site.save_setting(f"fetched:{number}:{kind}", tried_before)
+    if kind == "results" and not went_wrong:
+        site.save_setting(f"updated:{number}", _now())   # the pages say "updated 15:02"
     return sentences, went_wrong
 
 
@@ -290,6 +328,8 @@ def _follow_the_fixtures(league_id, now):
     try:
         leagues.make_weeks(league_id, now)
     except weeks.WeekError as error:
+        # The days of the weeks stay as they are, but rosters must still lock before the first match in them.
+        weeks.set_locks(league_id, now, squeeze=True)
         with db.transaction():
             matchups.tell_once(league_id, "weeks_need_help", f"The weeks don't follow the match dates any more. {error}",
                                f"/l/{league_id}/manage/weeks")

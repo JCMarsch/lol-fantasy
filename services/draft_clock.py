@@ -63,7 +63,8 @@ def take_lock(ending=".clock.db"):
     The file is an empty SQLite database, because SQLite can lock a file on every system and
     Python has no lock of its own that does.
     """
-    lock = sqlite3.connect(os.environ["DATABASE_PATH"] + ending, timeout=0, isolation_level=None)
+    # check_same_thread=False: a page takes the lock and hands it to the thread that does the job.
+    lock = sqlite3.connect(os.environ["DATABASE_PATH"] + ending, timeout=0, isolation_level=None, check_same_thread=False)
     try:
         lock.execute("BEGIN EXCLUSIVE")
         return lock

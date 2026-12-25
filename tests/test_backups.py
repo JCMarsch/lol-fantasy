@@ -124,7 +124,7 @@ def test_a_download_is_a_zip_that_explains_itself(season_tuesday):
     with zipfile.ZipFile(backups.download(name)) as z:
         assert sorted(z.namelist()) == ["HOW-TO-RESTORE.txt", name]
         assert z.read(name) == open(path_of(name), "rb").read()
-        assert f"scripts/restore_backup.py {name}" in z.read("HOW-TO-RESTORE.txt").decode()
+        assert f"scripts/restore_backup.py /data/{name}" in z.read("HOW-TO-RESTORE.txt").decode()
 
 
 @pytest.mark.parametrize("name", ["../rifty.db", "/etc/passwd", "", None, "rifty-20200101-000000.db",

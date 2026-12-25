@@ -32,8 +32,8 @@ NAME = re.compile(r"rifty-(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)\.db")
 NOTE = """This is a copy of the whole Rifty database: {name}
 
 To put it back:
-1. Copy {name} to the server, on the volume, next to the database.
-2. In the service's own shell:  python scripts/restore_backup.py {name}
+1. Copy {name} to the server, on the volume, next to the database. This note takes the volume to be /data.
+2. In the service's own shell:  python scripts/restore_backup.py /data/{name}
    It first saves what is there now, then puts this copy in its place.
 3. Look at the site. The jobs fetch what has happened since by themselves.
 
@@ -43,6 +43,10 @@ It holds usernames and password hashes. Keep it to yourself.
 
 class BackupError(Exception):
     """str(error) is a sentence for the site admin."""
+
+
+class OtherDatabase(BackupError):
+    """A healthy database, but not one of this app, or of another version of it."""
 
 
 def folder():
@@ -90,7 +94,7 @@ def check(path):
         copy = sqlite3.connect(f"file:{_for_address(path)}?mode=ro", uri=True)
         version = copy.execute("PRAGMA user_version").fetchone()[0]
         if version != db.SCHEMA_VERSION:
-            raise BackupError(f"This is not a database of this app (version {version}).")
+            raise OtherDatabase(f"This is not a database of this app (version {version}).")
         answer = copy.execute("PRAGMA integrity_check").fetchone()[0]
         if answer != "ok":
             raise BackupError(f"The file is damaged: {answer}")
@@ -195,6 +199,9 @@ def _save_what_is_there(live):
     """The name of a new copy of the database as it is, or None if it is missing or broken."""
     try:
         check(live)
+    except OtherDatabase:
+        raise BackupError("DATABASE_PATH points at a database of another app or version. If the backup really belongs "
+                          "in its place, move that file away first.") from None
     except BackupError:
         return None
     return make()["name"]                                # if this fails, for want of space, we go no further
