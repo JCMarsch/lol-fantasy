@@ -52,3 +52,18 @@ def test_a_list_that_changed_on_another_device_is_not_undone(website, enter):
     press(page, "add", "player-7", "player-3")
     page.wait_for("document.querySelectorAll('.wish li').length === 1", seconds=15)
     assert saved() == ["player-9"] and "Your list is saved." not in page.sees()
+
+
+def test_on_a_phone_a_link_at_the_top_leads_to_your_list(website, enter):
+    """There the list stands below all the players. On a wide screen it stands beside them and needs no link."""
+    site = website()
+    page = enter(site, 2, path="/players?who=all")
+    in_sight = "(() => { const box = document.querySelector('%s').getBoundingClientRect(); return box.height > 0 && box.top >= 0 && box.bottom <= innerHeight; })()"
+    assert page.run(in_sight % ".to-list a") and not page.run(in_sight % "#your-list h2")
+    assert page.sees(".to-list") == "Your list for the draft: nobody yet"
+    page.tap(".to-list a")
+    page.wait_for(in_sight % "#your-list h2")
+    press(page, "add", "player-7")
+    page.wait_to_see("Your list for the draft: 1 player", seconds=15, where=".to-list")
+    wide = enter(site, 3, path="/players?who=all", phone=False)
+    assert wide.run(in_sight % "#your-list h2") and not wide.run(in_sight % ".to-list a")

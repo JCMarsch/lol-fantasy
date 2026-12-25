@@ -390,19 +390,20 @@ def compare(league_id, first, second, gives, gets, moment):
     Everybody on a roster scores, so a team's week is the sum of its players. Without a weekly lock the first of
     these weeks may be half over: what was played before the trade stays where it is.
     """
-    week = moves_stored.next_open_week(league_id, moment, moment[:10])
+    counts_from = rosters.effective_day(league_id, moment)               # after the last match of a week: the day after
+    week = moves_stored.next_open_week(league_id, moment, counts_from)
     if week is None:
         return {"weeks": [], "each": {}}
     teams = {team: {moves_stored.item_in(row) for row in moves_stored.roster(league_id, team)} for team in (first, second)}
     everybody = list(teams[first] | teams[second])
-    counts_from = rosters.effective_day(league_id, moment)
     weeks, each = [], {}
     for one in moves_stored.weeks_from(league_id, week["week_no"], 3):
         points = projections.still_to_come(league_id, everybody, one["starts_on"], one["ends_on"])
         before = {team: sum(points[item] for item in items) for team, items in teams.items()}
         moved = points
         if counts_from > one["starts_on"]:
-            moved = projections.still_to_come(league_id, everybody, one["starts_on"], one["ends_on"], counts_from)
+            moved = projections.still_to_come(league_id, everybody, one["starts_on"], one["ends_on"],
+                                               matches_from=counts_from)
         each = each or moved
         change = sum(moved.get(item, 0) for item in gets) - sum(moved.get(item, 0) for item in gives)
         weeks.append({"label": one["label"], "kind": one["kind"], "change": change,

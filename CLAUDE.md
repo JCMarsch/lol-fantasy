@@ -1,91 +1,78 @@
-# CLAUDE.md
+# Working on Rifty
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+For everybody who changes this code, person or assistant. [README.md](README.md) says how to run it, where things are,
+and how to deploy it. This file has the rules that the code relies on.
 
-## What This Is
+The owner writes Python and SQL a little past beginner level. So: plain code that can be read from top to bottom, raw
+SQL, comments that say **why**, and no new dependency without asking.
 
-A Flask-based fantasy league app for LCK (League of Legends). Users draft pro players, manage rosters via waivers/trades, and compete in weekly head-to-head matchups scored from real game data (Oracle's Elixir CSV).
+## Before every commit
 
-## Running Locally
+Run the whole test suite, in parts (see README). All of it has to pass. A mistake that you fix gets a test that failed
+before the fix. Never make a test weaker so that it passes. There is no linter.
 
-```bash
-pip install -r requirements.txt
-cp .env.example .env        # set SECRET_KEY
-python fetcher.py            # download Oracle's Elixir data
-python app.py                # http://localhost:5000
-```
+This repository is public: no passwords, no private details, no player photos, logos or champion art.
 
-## Testing
+## The rules that matter
 
-`pytest` covers scoring, projections, matchups, trades, helpers, fetcher, queued moves, drafts, and Flask route smoke tests (under `tests/`). Run the full suite with:
+**One process.** The website, the draft clock (once a second) and the jobs (once a minute) run in one process, and
+SQLite is one file. So `Procfile` says `--workers 1`, and it stays at that. Locks on small files next to the database
+make sure that two processes do not do the same work, for example during a deploy.
 
-```bash
-python3 -m pytest tests/
-```
+**The clock.** Ask `clock.now_utc()` or `clock.today_utc()`, never `datetime.now()`, `date.today()` or SQL's `'now'`.
+Tests replace the time there (fixture `set_clock`). Moments are stored as text in UTC, always `2027-05-14T17:40:00Z`,
+so they can be compared with `<`. `helpers.utc_text()` writes them. A match belongs to the day it has in its
+competition's own time zone.
 
-**Run tests before every commit and before pushing.** This is non-negotiable: the prod 500 from `sqlite3.Row.get()` would have been caught by the route smoke tests. If a change touches a Flask route, add a smoke test in `tests/test_routes.py` that exercises the route end-to-end with the `app_client` fixture.
+**Jobs.** `services/jobs.py` works out what is due from the records in the database, not from the time of day. After a
+break it catches up. Every step has to be safe to repeat: the second time there is nothing to do.
 
-No linter configured.
+**Roster spots.** `roster_spots` says who held which player from which day to which day. Points of a day go to whoever
+held the player on that day, so the past is never rewritten. Only `services/rosters.py` writes to that table, and a
+test checks it. Use `rosters.change()`, with the day from `rosters.effective_day()`.
 
-### sqlite3.Row gotcha
+**The league door.** Every page of a league is under `/l/<number>/` and is made with `league_blueprint()` from
+`blueprints/_league.py`. It checks that the person is in the league and fills in `g.league`, `g.team`, `g.member` and
+`g.user`. To everybody else the league does not exist (404), the site admin included. Every form, and every page
+outside a league, says who may use it with a decorator: `@member_required`, `@manager_required`,
+`@commissioner_required`, `@login_required`, `@site_admin_required` or `@open_to_all`.
 
-`sqlite3.Row` does **not** implement `.get(key, default)` on any CPython version (including 3.12). It supports `row[key]`, `row[i]`, `row.keys()`, `len(row)`, and `dict(row)` — nothing else. Calling `.get()` on a Row is an `AttributeError` at runtime, so always either:
+**One league at a time.** Every query on a league's table says `league_id = ?`. Work that is meant for all leagues
+says so in the SQL: `-- all leagues`. A finished league is read only, and triggers in the database hold to that.
 
-- use bracket access (`row["col"]`) when the column is guaranteed by the schema, or
-- convert first: `rd = dict(row); rd.get("col", default)`.
+**`sqlite3.Row` has no `.get()`.** `row["name"]`, `row[0]`, `row.keys()`, `len(row)` and `dict(row)` work, nothing
+else. For a column that may be missing write `dict(row).get("name")`.
 
-## Architecture
+**Reading and writing.** `from database import connection as db`, then `db.query`, `db.one` and `with
+db.transaction():`. Two changes that belong together go into one transaction. SQL lives in `database/` or in an engine
+in `services/`, never in a page. Plain `import database` is the door to the old 2026 database. Do not use it.
 
-**Stack:** Flask 3.0+ / SQLite (WAL mode) / APScheduler / Jinja2 templates / Gunicorn
+**Changing a table.** The site never changes tables by itself. A new `database/schema.sql` needs a higher
+`SCHEMA_VERSION`, and then the site refuses the old file. There is no script yet that moves a database from one
+version to the next. If one with real people in it has to change, write that script first and try it on a downloaded
+backup.
 
-**No ORM.** All database access is raw sqlite3 in `database.py`. Queries return `sqlite3.Row` objects (dict-like access). Foreign keys and WAL mode enabled at connection time.
+**Pages.** Every POST form has `{{ ui.csrf() }}` in it. The browser refuses scripts and styles written inside a page,
+so they go into `static/`. A number that a style needs is passed with `data-vars="--x:3"`. Text from people is never
+marked `|safe`.
 
-### Core Modules
+**Words on the screen.** Short, plain British English. No jargon, no emojis, no long dashes, "they" for a person.
+Roles are ADC and Team in the database and "Bot" and "Pro team" on the page (`helpers.role_name`).
 
-| File | Role |
-|------|------|
-| `app.py` | All Flask routes (~40 routes), context processors, entry point |
-| `database.py` | All SQL queries and table definitions (`init_db()` creates/migrates tables) |
-| `fetcher.py` | Downloads Oracle's Elixir CSV, filters to LCK, ingests into `game_results` |
-| `scoring.py` | Calculates fantasy points per player/team per game date |
-| `waivers.py` | Drop/claim/pickup with 24-hour waiver period and priority ordering |
-| `trades.py` | Offer/accept/veto flow with 24-hour veto window |
-| `matchups.py` | Double round-robin scheduling (10 weeks), weekly score accumulation |
-| `draft.py` | Snake draft state machine, persisted to `draft_state.json` |
-| `queued_moves.py` | Queues roster moves during lock window (Tue 22:00–Sun 22:00 UTC) |
-| `scheduler.py` | APScheduler jobs: daily fetch, midnight waivers, weekly finalization |
-| `auth.py` | `@login_required` and `@admin_required` decorators, session helpers |
-| `notifications.py` | In-app notifications + optional Gmail |
+## Adding a page
 
-### Key Patterns
+1. Put the function into the file of its subject in `blueprints/`. A new file also goes on the list `BLUEPRINTS` in `app.py`.
+2. Write its template so that it works on a phone first (360 pixels wide), then on a wide screen.
+3. Test it through the website, with the fixtures `app` or `season_app` and `website.sign_in()`.
+4. `tests/website.py` opens every address by itself, as every kind of person. If yours has a new kind of number or name in it,
+   add an example to `values_for()` there.
 
-- **Routes in `app.py`** are grouped by feature: auth, standings, draft, waivers, trades, matchups, admin. All protected routes use `@login_required` or `@admin_required`.
-- **Database migrations** are inline `ALTER TABLE` in `init_db()` — check `PRAGMA table_info` then add columns if missing.
-- **Scoring is customizable** via `league_settings` table (admin panel at `/admin/league-settings`). Default: kills×3, deaths×-1, assists×1.5, CS/10×0.5, win×2 for players; wins×5, baron×1, dragon×1, clean sweep×3, perfect game×5 for team slot.
-- **Lock window** (Tue 22:00–Sun 22:00 UTC): roster moves are queued in `queued_moves` table, executed Sun 22:00 UTC at roster unlock — queued waiver claims land in `waiver_claims` before the next midnight waiver pass.
-- **Waiver priority**: worst-standing team gets first claim. After a successful claim, team drops to bottom of priority list.
-- **Oracle's Elixir ingestion**: CSV has no opponent column — `fetcher.py` derives opponents by building a `gameid → {team1, team2}` map from team rows.
-- **Champion icons**: `_champ_key()` in `app.py` maps champion names to Riot Data Dragon filenames, handling aliases (e.g., "Wukong" → "MonkeyKing").
+## Tests that watch over all this
 
-### Scheduled Jobs (APScheduler, in-process)
-
-| Job | Schedule | Action |
-|-----|----------|--------|
-| Daily fetch | 14:00, 20:00, 23:00 UTC | Ingest OE CSV, recalculate scores, process trades |
-| Waiver processing | 00:00 UTC | Process pending claims by priority |
-| Week finalization | Sun 23:59 UTC | Lock matchup scores, determine winners |
-| Queued moves | Sun 22:00 UTC | Execute lock-window roster moves at roster unlock |
-| Power rankings | Wed 00:30 UTC | Calculate rankings |
-
-## Deployment
-
-- **Fly.io** (`fly.toml`): LHR region, persistent volume at `/data` for SQLite DB and draft state
-- **PythonAnywhere**: Set `DISABLE_SCHEDULER=1` and use their scheduled task for daily fetch instead
-
-## Environment Variables
-
-- `SECRET_KEY` (required) — Flask session signing
-- `DATABASE_PATH` — SQLite file location (default: `./lol_fantasy.db`)
-- `DATA_DIR` — Directory for `draft_state.json` (default: project root)
-- `GMAIL_USER` / `GMAIL_PASSWORD` — Optional email notifications
-- `DISABLE_SCHEDULER` — Set to `1` to skip APScheduler (PythonAnywhere)
+| File | What it checks |
+|---|---|
+| `tests/test_guard.py` | Who may open and send what, leagues that stay apart, queries without a league, unsafe templates |
+| `tests/test_links.py` | No link leads to a page that the person cannot open |
+| `tests/test_arch.py` | Rosters, scores and schedules hold together, and the move from 2026 |
+| `tests/test_isolation.py` | Tests never touch a real database or the internet |
+| `tests/test_contract.py` | The functions that many files share keep their shape |

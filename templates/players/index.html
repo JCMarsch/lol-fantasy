@@ -45,7 +45,9 @@
   {% else %}<h1>Players</h1>
   {% if can_list %}<p>{{ "Players you add go to the end of your list." if drafting != "lobby" else "Put the ones you want on your list, best first." }}</p>
   {% elif is_over %}<p>What everybody scored under this league's rules.</p>
-  {% elif situation and g.team and week %}<p>Nobody {{ "else " if people.values()|selectattr("asked")|list }}who is free would clearly do better than yours.</p>{% endif %}{% endif %}
+  {% elif situation and g.team and week %}<p>Nobody {{ "else " if people.values()|selectattr("asked")|list }}who is free would clearly do better than yours.</p>{% endif %}
+  {# On a phone the list stands below all the players. Where it stands beside them this link is hidden. #}
+  {% if my_list is not none and rows %}<p class="pu-links to-list"><a href="#your-list">Your list for the draft: {{ my_list|length or "nobody" }}{{ " yet" if not my_list else " player" if my_list|length == 1 else " players" }}</a></p>{% endif %}{% endif %}
 </div></div></section>
 {% endif %}
 
@@ -102,7 +104,7 @@
 {# ── Beside it: what the others are compared with, and how it works ── #}
 <aside class="rail">
 {% if my_list is not none %}
-<section id="your-list"><h2>Your list for the draft</h2><p class="note">Best first. The first one left who fits is your suggested pick.</p>
+<section id="your-list" tabindex="-1"><h2>Your list for the draft</h2><p class="note">Best first. The first one left who fits is your suggested pick.</p>
   {% if my_list %}<ol class="wish">{% for one in my_list %}<li{% if one.owner %} class="gone"{% endif %}><span class="no">{{ loop.index }}</span><span class="t"><b>{{ one.name }}</b><small>{{ "Taken" if one.owner else one.role|role_name ~ ", " ~ one.short }}</small></span>
     {% if can_list %}{% if not loop.first %}{{ about.list_button(one["item"], "earlier", icon("up", 20), "one place up: " ~ one.name, list_items, "tool") }}{% endif %}{{ about.list_button(one["item"], "remove", icon("x", 20), "Take off: " ~ one.name, list_items, "tool") }}{% endif %}</li>{% endfor %}</ol>
   {% else %}<p>Nobody yet. Add players from the list on this page.</p>{% endif %}

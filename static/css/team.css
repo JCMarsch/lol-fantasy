@@ -140,15 +140,23 @@
   .sofar { padding: 18px 0 0; font-size: 14px; }
   .keyline { padding: 22px 0 0; }
   .more-words { padding-top: 12px; }
+  /* Each match takes one line, and ends before the arrows. With seven cards there is less room */
+  .hand .card-note > .full { font-stretch: 88%; white-space: nowrap; }
+  .hand.seven .card-note > .full { font-stretch: 75%; }
   .hand .swapb { width: 52px; height: 52px; padding: 0 14px 14px 0; }
   .swapb i { width: 30px; height: 30px; }
   .tip { padding: 14px 16px; }
   .deck > .tip { margin-top: 24px; }
   .tip ul { grid-template-columns: 1fr 1fr; gap: 18px; }
-  .under { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 0 16px; align-items: start; }
+  .beside { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; align-items: start; }
+  .beside > :has(.run) { grid-row: span 2; }             /* the season is the longest */
   .deck-top { padding: 34px 0 10px; }
   .deck-top h1 { font-size: 40px; }
   .line-up.big { gap: 38px 14px; padding: 38px 0 0; }
+}
+@media (min-width: 1100px) {
+  .under { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 0 16px; align-items: start; }
+  .beside { display: block; }
 }
 @media (min-width: 1180px) {
   .scene .art { left: 34%; --tx: .62; }

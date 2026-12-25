@@ -346,3 +346,24 @@ def test_when_they_play_fits_beside_a_player(season_app):
         three = [f"2027-06-0{day}T10:00:00Z" for day in (2, 4, 6)]
         assert _when_they_play(three) == "Wed, Fri, Sun" and _when_they_play(three[:2]) == "Wed 11:00, Fri 11:00"
         assert _when_they_play(three[:1]) == "Wed 2 Jun, 11:00" and _when_they_play([]) == ""
+
+
+def state_words(client, address):
+    """What the little line above the headline says, and the states in a list of weeks."""
+    sign_in(client, ALEX)
+    page = client.get(address).get_data(as_text=True)
+    return [word for word in ("Open", "Upcoming") if re.search(rf">\s*{word}\s*<", page)]
+
+
+def test_next_week_is_not_open_while_rosters_are_locked(season_app):
+    """It is Friday of week 6. Nobody can change anything for week 7 yet, so the word Open would promise too much."""
+    client = season_app.test_client()
+    for address in ("/l/2/week/7", "/l/2/manage/weeks"):
+        assert state_words(client, address) == ["Upcoming"], address
+
+
+def test_a_week_is_open_when_rosters_are(season_tuesday):
+    from tests.conftest import _website
+    client = _website().test_client()
+    for address in ("/l/2/week/6", "/l/2/manage/weeks"):
+        assert state_words(client, address) == ["Open"], address

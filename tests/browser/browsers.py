@@ -79,10 +79,10 @@ class Browsers:
 # ── The website ──────────────────────────────────────────────────────────────
 
 class Website:
-    """The real app on a real web server, with the draft's clock running, on a database of its own."""
+    """The real app on a real web server, on a database of its own. made_by = the function in server.py that starts it."""
 
-    def __init__(self, folder):
-        self.folder = folder
+    def __init__(self, folder, made_by="make_site", league_id=1):
+        self.folder, self.made_by, self.league_id = folder, made_by, league_id
         with socket.socket() as free:                    # any port that nobody uses
             free.bind(("127.0.0.1", 0))
             self.port = free.getsockname()[1]
@@ -90,7 +90,7 @@ class Website:
 
     def start(self):
         self.process = subprocess.Popen(
-            [sys.executable, "-m", "gunicorn", "tests.browser.server:make_site()", "--bind", f"127.0.0.1:{self.port}",
+            [sys.executable, "-m", "gunicorn", f"tests.browser.server:{self.made_by}()", "--bind", f"127.0.0.1:{self.port}",
              "--threads", "16", "--log-level", "error"], cwd=PROJECT)
         for _ in range(200):
             with socket.socket() as knock:
@@ -106,7 +106,7 @@ class Website:
             self.process = None
 
     def address(self, path=""):
-        return f"http://127.0.0.1:{self.port}/l/1{path}"
+        return f"http://127.0.0.1:{self.port}/l/{self.league_id}{path}"
 
 
 # ── One person with the draft room open ──────────────────────────────────────

@@ -215,8 +215,9 @@ a.todo-l:hover b { text-decoration: underline; text-underline-offset: 3px; }
   .play .half.b { animation: slam-b .5s cubic-bezier(.16, 1, .3, 1) both; }
   .play .seam { animation: fade .18s .38s both; }
   .play :is(.lean, .capt .rl) { animation: pop .28s .5s var(--ease-out) both; }
-  .play .hf.a { animation: slam-a .42s .2s cubic-bezier(.16, 1, .3, 1) both; }
-  .play .hf.b { animation: slam-b .42s .2s cubic-bezier(.16, 1, .3, 1) both; }
+  /* backwards, not both: as long as an animation holds on to a row, the head out of the next row covers its words */
+  .play .hf.a { animation: slam-a .42s .2s cubic-bezier(.16, 1, .3, 1) backwards; }
+  .play .hf.b { animation: slam-b .42s .2s cubic-bezier(.16, 1, .3, 1) backwards; }
   .play .slt { animation: fade .3s .5s both; }
 }
 @keyframes slam-a { from { transform: translateX(-104%); } }
@@ -330,6 +331,8 @@ a.todo-l:hover b { text-decoration: underline; text-underline-offset: 3px; }
   .arena .hf .tx { inset: 0 40px 0 170px; }
   .arena .hf.b .tx { inset: 0 170px 0 40px; }
   .arena .hf .name { font-stretch: 92%; }
+  .arena .hf .nx { font-stretch: 84%; }                  /* the days end before the chip, however far the line leans */
+  .arena .slt { padding: 3px 11px 4px; }
   .arena .hf .pic.club .logo { left: 76px; }
   .arena .hf.b .pic.club .logo { left: auto; right: 76px; }
   .arena .hf .pic.club .code { left: 115px; }
@@ -343,4 +346,5 @@ a.todo-l:hover b { text-decoration: underline; text-underline-offset: 3px; }
 @media (min-width: 1180px) and (max-width: 1339px) {
   .sd { --fs: 74px; }
   .call .big { font-size: 42px; }
+  .arena .hf .nx { font-stretch: 75%; }
 }

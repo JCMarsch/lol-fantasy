@@ -12,7 +12,6 @@ import os
 import sqlite3
 import sys
 from datetime import timedelta
-from pathlib import Path
 
 from dotenv import load_dotenv
 from flask import Flask, g, jsonify, render_template, request
@@ -26,10 +25,9 @@ from blueprints import _league
 from database import connection as db
 from services import draft_clock, jobs
 
-HERE = Path(__file__).resolve().parent
 
-# Every file in blueprints/ that holds pages. Each has a blueprint called `bp`. Those that are not
-# written yet are left out until the file is there.
+# Every file in blueprints/ that holds pages. Each has a blueprint called `bp`. The files whose names begin with _ are
+# helpers for the others. If one of these is missing, the site does not start.
 BLUEPRINTS = ["auth", "leagues", "manage", "week", "team", "players", "table", "matches", "moves", "draft",
               "trades", "inbox", "site", "corrections", "redirects"]
 
@@ -93,10 +91,7 @@ def check_secret_key(key):
 
 def register_blueprints(app):
     for name in BLUEPRINTS:
-        if (HERE / "blueprints" / f"{name}.py").exists():
-            app.register_blueprint(importlib.import_module(f"blueprints.{name}").bp)
-        else:
-            app.logger.info("blueprints/%s.py is not written yet.", name)
+        app.register_blueprint(importlib.import_module(f"blueprints.{name}").bp)
 
 
 # ── Protection ───────────────────────────────────────────────────────────────

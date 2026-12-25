@@ -17,7 +17,7 @@ import pictures
 from blueprints._league import also_when_finished, commissioner_required, league_blueprint, manager_required
 from database import leagues as store
 from database import users
-from services import draft, league_people, leagues, matchups, notify, rosters, rule_words, rules, weeks
+from services import draft, league_people, leagues, matchups, moves, notify, rosters, rule_words, rules, weeks
 from services.draft_board import DraftError
 from services.leagues import LeagueError
 
@@ -425,10 +425,11 @@ def show_weeks():
     changeable = weeks.can_get_new_days(g.league["id"], now) if competition and not _is("complete") else set()
     undecided = _undecided()
     waiting = {week["week_no"] for week in undecided}
-    rows, before = [], None
+    rows, before, is_locked = [], None, moves.locked_until(g.league["id"], now)
     for week in store.weeks(g.league["id"]):
         is_over = week["ends_on"] < today and not week["finalised_at"]
-        rows.append({**dict(week), "state": weeks.state(week, now, today, week["first_start"]),
+        state = weeks.state(week, now, today, week["first_start"])
+        rows.append({**dict(week), "state": state, "word": weeks.word(state, is_locked),
                      "is_over": is_over, "missing": weeks.missing(g.league["id"], week["week_no"]) if is_over else [],
                      "hours_open": _hours_open(before, week),
                      "can_get_new_days": week["week_no"] in changeable - waiting})

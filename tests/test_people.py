@@ -89,8 +89,9 @@ def test_without_a_link_that_works_there_is_no_account(browser, link, spoil, set
 def test_there_is_no_open_registration(browser):
     page = browser.get("/login").text
     assert "/account" not in page and "make an account" not in page.lower()
-    for address in ("/register", "/signup", "/sign-up", "/account"):
+    for address in ("/register", "/signup", "/sign-up"):
         assert browser.get(address).status_code == 404
+    assert browser.get("/account").location == "/login?next=/account"        # an old bookmark. It makes nothing
 
 
 @pytest.mark.parametrize("change, sentence", [

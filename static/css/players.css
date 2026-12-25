@@ -19,6 +19,8 @@
 .pu-links { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 4px; }
 .pu-links a { padding: 11px 0; color: #fff; font-weight: 640; text-decoration: underline; text-underline-offset: 3px; }
 
+@media (min-width: 960px) { .pu-links.to-list { display: none; } }
+
 /* ---------- 2 search and filters ---------- */
 .filters { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 12px 16px; }
 .find { display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--r-ctl); color: var(--text-2); }
@@ -58,6 +60,7 @@ a.mute { display: inline-block; padding: 12px 0; text-decoration: underline; tex
 .facts dt { margin-top: 12px; font-weight: 600; }
 .facts dd { color: var(--text-2); }
 .link { display: inline-block; padding: 10px 0; font-weight: 620; }
+#your-list:focus { outline: 0; }                        /* the link at the top leads here. It is no button */
 .wish li { display: flex; align-items: center; gap: 10px; min-height: 52px; border-top: 1px solid var(--line); }
 .wish li:first-child { border-top: 0; }
 .wish .no { min-width: 20px; font-weight: 760; font-stretch: 112%; text-align: right; }
@@ -78,7 +81,7 @@ a.mute { display: inline-block; padding: 12px 0; text-decoration: underline; tex
   .pu-a { align-self: start; padding-bottom: 60px; }
   .pu-a .btn { width: auto; min-height: 48px; }
   .pick-up h1 { font-size: 36px; }
-  .pick-up.plain .pick-in { padding: 28px 0 26px; }
+  .pick-up.plain .pick-in { grid-template-columns: minmax(0, 1fr); padding: 28px 0 26px; }
   .pick-up.plain h1 { font-size: 40px; }
   .pick-up.plain .pu-t { max-width: none; }
   .filters { grid-template-columns: minmax(0, 1fr) auto; padding: 20px 24px 14px; }

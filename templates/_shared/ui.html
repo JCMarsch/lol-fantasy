@@ -32,8 +32,8 @@
 {# +12.3 in green. A smaller number than yours is not bad news, so it stays grey. loss=True where a drop hurts. #}
 {% macro diff(points, loss=False) %}<span class="diff{{ ' up' if points > 0 else ' down' if points < 0 and loss }}">{{ points|signed }}</span>{% endmacro %}
 
-{# Where a week is. word is what weeks.state() says: open, locked, in play, provisional or final. #}
-{% macro week_state(word) %}<span class="state {{ word|replace(' ', '-') }}">{{ icon({"open": "unlock", "locked": "lock", "in play": "live", "provisional": "prov", "final": "check"}[word], 15) }}{{ word|capitalize }}</span>{% endmacro %}
+{# Where a week is. word is what weeks.word() says, in small letters: open, upcoming, locked, in play, provisional or final. #}
+{% macro week_state(word) %}<span class="state {{ word|replace(' ', '-') }}">{{ icon({"open": "unlock", "upcoming": "clock", "locked": "lock", "in play": "live", "provisional": "prov", "final": "check"}[word], 15) }}{{ word|capitalize }}</span>{% endmacro %}
 
 {# A list with nothing in it: what will be here, and one sentence on how. A button can go between call and endcall. #}
 {% macro empty(title, say="") %}

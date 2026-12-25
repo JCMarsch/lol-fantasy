@@ -21,7 +21,7 @@
 
 {% macro _half(side, which, number, place) %}
 <span class="hf {{ which }} {{ place }} kit-{{ side.kit[0] }}">{{ pic(side.item) if side.item }}<span class="tx">
-  <span class="name">{{ side.name or "Nobody" }}</span>
+  <span class="name" data-vars="{{ (side.name or "Nobody")|name_vars }}">{{ side.name or "Nobody" }}</span>
   {% if number is not none %}<span class="num">{{ number|pts }}</span>{% endif %}
   {% if side.say %}<span class="sb">{{ side.say }}</span>{% endif %}
   {% if side.next %}<span class="sb nx">{{ side.next }}</span>{% endif %}

@@ -22,7 +22,7 @@
 {% macro week_line(week, before, after, progress) %}
 <p class="wk-l">
   {% if before %}<a class="step" href="{{ url_for('week.one_week', week_no=before.week_no) }}" aria-label="{{ before.name }}">{{ icon("left", 20) }}</a>{% endif %}
-  <b>{{ week.name }}</b><span class="st-word">{{ week.state|capitalize }}</span>
+  <b>{{ week.name }}</b><span class="st-word">{{ week.word }}</span>
   {% if after %}<a class="step" href="{{ url_for('week.one_week', week_no=after.week_no) }}" aria-label="{{ after.name }}">{{ icon("right", 20) }}</a>{% endif %}
   <span class="fr">{{ progress }}</span>
 </p>

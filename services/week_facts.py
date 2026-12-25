@@ -71,6 +71,7 @@ def _weeks(league_id, now, rounds, last_playoff):
 
     playoff_weeks = [week["week_no"] for week in calendar
                      if week["kind"] == "playoff" and week["week_no"] <= (last_playoff or week["week_no"])]
+    is_locked = any(week["locks_at"] and week["locks_at"] <= now < week["unlocks_at"] for week in calendar)
     for week in calendar:
         week["matches"] = by_week[week["week_no"]]
         week["counted"] = [match for match in week["matches"] if is_counted(match)]
@@ -81,6 +82,7 @@ def _weeks(league_id, now, rounds, last_playoff):
         week["state"] = weeks.state(week, now, today, week["first_start"])
         if week["state"] in BEFORE and any(match["state"] in ("live", "finished") for match in week["matches"]):
             week["state"] = "in play"                    # a match began early, or its time was never known
+        week["word"] = weeks.word(week["state"], is_locked)
         week["name"] = week["label"]
         if week["week_no"] in playoff_weeks and len(playoff_weeks) == len(rounds):
             week["name"] = rounds[playoff_weeks.index(week["week_no"])]

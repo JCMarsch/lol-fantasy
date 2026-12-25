@@ -360,7 +360,7 @@ a.lg:hover h2 { text-decoration: underline; text-underline-offset: 4px; text-dec
   .nav { position: static; padding: 0; background: none; margin-left: 12px; }
   .nav ul { display: flex; height: 60px; gap: 4px; }
   .nav .i { display: none; }
-  .nav a { padding: 0 12px; font-size: var(--t3); color: #dfe5ea; }
+  .nav a { padding: 0 12px; font-size: var(--t3); color: #dfe5ea; white-space: nowrap; }
   .nav [aria-current] { color: #fff; }
   .nav [aria-current]::before { top: auto; bottom: 0; left: 12px; right: 12px; width: auto; height: 3px; margin: 0; border-radius: 3px 3px 0 0; background: #fff; }
   .sub ul { justify-content: flex-start; padding-inline: calc(var(--side) - 14px); }
@@ -404,6 +404,11 @@ a.lg:hover h2 { text-decoration: underline; text-underline-offset: 4px; text-dec
   .lg h2 { font-size: 27px; }
   .lg p { font-size: 16px; }
   .lg .state { font-size: 16px; }
+}
+@media (min-width: 740px) and (max-width: 860px) {
+  .nav ul { gap: 0; }                                    /* before the draft there is a fifth tab */
+  .nav a { padding: 0 9px; }
+  .nav [aria-current]::before { left: 9px; right: 9px; }
 }
 @media (min-width: 960px) {
   .nav { margin-left: 28px; }
