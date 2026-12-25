@@ -9,7 +9,7 @@ import html
 import random
 import re
 import uuid
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 from html.parser import HTMLParser
 from zoneinfo import ZoneInfo
 
@@ -18,8 +18,8 @@ from werkzeug.security import generate_password_hash
 import app as app_module
 import clock
 from database import connection as db
-from database import users
-from services import draft, leagues, moves, rules, scoring, trades, weeks
+from database import site, users
+from services import draft, jobs, moves, scoring
 from tests import draft_helpers, season_2027
 
 PASSWORD = "a long enough password"
@@ -197,15 +197,10 @@ class World:
         db.query("UPDATE pro_series SET state = 'finished', wins_a = ?, wins_b = ? WHERE id = ?", (wins[a], wins[b], series["id"]))
 
     def jobs(self):
-        """The work of the background jobs, in the agreed order: results, weeks, queued moves, claims, trades."""
-        scoring.score_waiting_days()
-        for row in db.query("SELECT id FROM leagues WHERE status = 'active'  -- all leagues"):
-            weeks.close_due(row["id"], self.now)
-            moves.run_queued(row["id"], self.now)
-            moves.run_claims(row["id"], self.now)
-            trades.complete_due(row["id"], self.now)
-            if self.now.endswith("T06:00:00Z"):          # the job that looks at the fixtures
-                leagues.make_weeks(row["id"], self.now)
+        """The real background jobs. Only the fetching has nothing to do here: play_what_is_due() stands in for it."""
+        assert jobs.run("league_work")
+        last = site.last_run("league_work")
+        assert last["status"] == "ok", last["detail"]
 
     def draft_everything(self, present, absent=()):
         """Everybody who is present takes what the room suggests, a few seconds into their turn. The server drafts

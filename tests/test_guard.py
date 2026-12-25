@@ -225,7 +225,7 @@ OLD_MODULES = {
     "database/matchups.py", "database/players.py", "database/pro_schedule.py", "database/rosters.py",
     "database/legacy_trades.py", "database/scores.py", "database/settings.py", "database/teams.py", "database/waivers.py",
     "integrations/fetcher.py", "integrations/lolesports_schedule.py", "integrations/notifications.py",
-    "scheduler.py", "services/debrief.py", "services/legacy_matchups.py",
+    "services/debrief.py", "services/legacy_matchups.py",
     "services/legacy_projections.py", "services/legacy_scoring.py", "services/legacy_trades.py",
     "services/queued_moves.py", "services/recap.py", "services/waivers.py",
 }

@@ -21,9 +21,10 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.routing import IntegerConverter
 
 import helpers
+import scheduler
 from blueprints import _league
 from database import connection as db
-from services import draft_clock
+from services import draft_clock, jobs
 
 HERE = Path(__file__).resolve().parent
 
@@ -67,7 +68,6 @@ def create_app():
     add_error_pages(app)
     register_blueprints(app)
     app.add_url_rule("/healthz", "healthz", _league.open_to_all(healthz))
-    # The scheduler (package J) is started here, once it exists. The draft clock starts further down.
     return app
 
 
@@ -160,12 +160,13 @@ def error_answer(code, title=None, text=None):
 # ── Is it up? ────────────────────────────────────────────────────────────────
 
 def healthz():
-    """For the host's own check. Package J adds the state of the jobs. No private data here: anybody can open it."""
+    """Does the database answer, do the jobs come round, does the draft clock tick? Anybody can open this, so it
+    says only yes or no. The site admin finds the reason under jobs.problems()."""
     try:
-        db.one("SELECT COUNT(*) FROM site_settings")
+        ok = not jobs.problems()                         # it reads the database, so this is a check of that too
     except sqlite3.Error:
-        return jsonify(ok=False, database="cannot be read"), 503
-    return jsonify(ok=True, database="ok")
+        ok = False
+    return jsonify(ok=ok), 200 if ok else 503
 
 
 def start():
@@ -178,9 +179,10 @@ def start():
         sys.exit(3)
 
 
-def start_draft_clock():
-    """Without it no draft moves on when a manager's time is up. DISABLE_SCHEDULER does not stop it.
-    Only the tests switch it off, because they move the time by hand."""
+def start_background_work():
+    """The jobs, unless DISABLE_SCHEDULER=1, and the draft clock. Without that no draft moves on when a manager's
+    time is up, so DISABLE_SCHEDULER does not stop it. Only the tests do, because they move the time by hand."""
+    scheduler.start_scheduler()
     if os.environ.get("DISABLE_DRAFT_CLOCK") != "1":
         draft_clock.start()
 
@@ -188,11 +190,11 @@ def start_draft_clock():
 app = start()                                            # what gunicorn looks for: app:app
 
 if __name__ != "__main__":
-    start_draft_clock()
+    start_background_work()
 else:
     app.config["SESSION_COOKIE_SECURE"] = False          # your own computer has no https
     # debug=True starts the site a second time in a helper process, and again whenever you save a file.
-    # The clock belongs in that one, or it would go on running your old code.
+    # The clock and the jobs belong in that one, or they would go on running your old code.
     if os.environ.get("WERKZEUG_RUN_MAIN") == "true":
-        start_draft_clock()
+        start_background_work()
     app.run(debug=True)

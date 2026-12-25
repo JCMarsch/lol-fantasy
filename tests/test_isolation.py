@@ -8,6 +8,7 @@ import requests
 
 import database
 import scheduler
+from services import jobs
 
 
 def test_default_paths_are_scratch_paths():
@@ -45,7 +46,8 @@ def test_disable_scheduler_starts_nothing(monkeypatch):
 
     monkeypatch.setattr(scheduler, "BackgroundScheduler", fail)
     monkeypatch.setenv("DISABLE_SCHEDULER", "1")
-    assert scheduler.start_scheduler(app=None) is None
+    monkeypatch.setattr(scheduler, "_scheduler", None)
+    assert scheduler.start_scheduler() is None
 
 
 def test_scheduler_starts_without_the_flag(monkeypatch):
@@ -63,6 +65,8 @@ def test_scheduler_starts_without_the_flag(monkeypatch):
     monkeypatch.setattr(scheduler, "BackgroundScheduler", FakeScheduler)
     monkeypatch.setattr(scheduler, "_scheduler", None)
     monkeypatch.delenv("DISABLE_SCHEDULER")
-    started = scheduler.start_scheduler(app=None)
-    assert started.started
-    assert "waiver_processing" in started.job_ids
+    monkeypatch.setattr(jobs, "switched_on_at", None)
+    started = scheduler.start_scheduler()
+    assert started.started and jobs.switched_on_at
+    assert started.job_ids == ["jobs"]                   # and none of the 2026 app
+    assert scheduler.start_scheduler() is started and started.job_ids == ["jobs"]

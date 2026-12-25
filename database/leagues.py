@@ -186,6 +186,17 @@ def weeks(league_id):
         FROM fantasy_weeks w WHERE w.league_id = ? ORDER BY w.week_no""", (league_id,))
 
 
+def played_days(league_id):
+    """{(competition id, day)}: every day inside a week of this league that has statistics."""
+    rows = db.query("""SELECT DISTINCT s.competition_id, s.match_date
+                       FROM fantasy_weeks w
+                       JOIN league_competitions lc ON lc.league_id = w.league_id
+                       JOIN pro_series s ON s.competition_id = lc.competition_id
+                                        AND s.match_date BETWEEN w.starts_on AND w.ends_on
+                       WHERE w.league_id = ? AND EXISTS (SELECT 1 FROM pro_games g WHERE g.series_id = s.id)""", (league_id,))
+    return {(row["competition_id"], row["match_date"]) for row in rows}
+
+
 def drop_week(league_id, week_no):
     db.query("DELETE FROM fantasy_weeks WHERE league_id = ? AND week_no = ?", (league_id, week_no))
 

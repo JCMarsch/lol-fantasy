@@ -13,7 +13,8 @@ What an import never does:
     that need them wait;
   * turn a blank statistic into 0, or blank out a number it already has;
   * undo what a person typed (set_by_admin on the pool, corrected on statistics);
-  * count the same game twice.
+  * count the same game twice;
+  * run while a league is drafting from the competition: nobody's player may change teams under the draft.
 
 One source is in charge of each competition (competition_sources.is_main). It may change what is
 stored. The others only add what is missing, so two sources cannot keep changing each other.
@@ -25,7 +26,7 @@ from datetime import date, datetime, timedelta
 
 import clock
 from database import connection as db
-from database import pro
+from database import pro, site
 from services import scoring
 from services.rosters import match_date
 
@@ -36,6 +37,9 @@ TEAM_COLUMNS = ("pro_team_id", "win", "deaths", "barons", "dragons", "corrected"
 # A played match whose day was wrong at the source is looked for this many days around.
 A_FEW_DAYS = 7
 
+# A draft in which nobody has done anything for this long doesn't hold up the results of the other leagues.
+DRAFT_IS_ASLEEP = timedelta(hours=12)
+
 
 class IngestError(Exception):
     """str(error) is a sentence for the site admin."""
@@ -43,6 +47,12 @@ class IngestError(Exception):
 
 def _now():
     return clock.now_utc().strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def drafting(competition_id):
+    """Names of the leagues that are drafting from this competition right now."""
+    since = clock.now_utc() - DRAFT_IS_ASLEEP
+    return site.leagues_drafting(competition_id, int(since.timestamp() * 1000))
 
 
 # ── The three ways in ────────────────────────────────────────────────────────
@@ -88,6 +98,8 @@ def _import(competition_id, source, games):
     batch = source.fetch(dict(competition), labels, games=games)     # may be slow: no transaction is open yet
 
     with db.transaction():
+        if drafting(competition_id):                     # asked in here, so that no draft can begin meanwhile
+            raise IngestError("A league is drafting from this competition. Import it again when the draft is over.")
         if pro.labels_of(competition_id, source.name) != labels:
             # The fixture list in hand is not the whole one any more. Storing it could cancel matches.
             raise IngestError("The labels were changed while the source was read. Run the import again.")

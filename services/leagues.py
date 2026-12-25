@@ -12,7 +12,7 @@ from database import connection as db
 from database import leagues as store
 from database import pro, users
 from helpers import day, utc_text
-from services import draft, matchups, rule_words, rules, weeks
+from services import draft, matchups, rule_words, rules, scoring, weeks
 from services.rosters import match_date
 
 MOST_TEAMS = 20
@@ -225,10 +225,15 @@ def make_weeks(league_id, now):
     """Weeks from the fixture list. Before the draft, a week that has begun without us is left out. During the
     season the matchups follow the weeks. Returns how many weeks the league has."""
     with db.transaction():
+        played_before = store.played_days(league_id)
         weeks.refresh(league_id, now)
         if users.league(league_id)["status"] in ("setup", "drafting"):
             drop_begun_weeks(league_id, now)
         fill_weeks(league_id)
+        # The dates of a new week can come in together with its first results. Those days were in no week
+        # when the results were stored, so nobody has scored them.
+        for competition_id, match_day in store.played_days(league_id) - played_before:
+            scoring.queue_day(competition_id, match_day, now)
         return len(store.weeks(league_id))
 
 
