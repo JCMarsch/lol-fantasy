@@ -27,6 +27,7 @@ REFUSED = {
     "not_enough_players": "There are not enough players for this many teams and places. Choose a shorter roster.",
     "season_started": "The season has already started.",
     "season_over": "This season is over.",
+    "no_rules": "The draft has no rules yet. The commissioner sets them first.",
     "not_in_this_draft": "Your team is not in this draft.",
     "no_such_draft": "There is no such draft.",
     "cannot_finish": "The rosters could not be saved. The commissioner can take the last pick back and try again.",

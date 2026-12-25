@@ -437,7 +437,7 @@ def test_the_draft_date_is_in_everybodys_own_time(summer, browser, set_clock):  
     db.query("UPDATE users SET time_zone = 'Asia/Seoul' WHERE id = 4")
     sign_in(browser, COMMISSIONER)
     browser.post(f"/l/{league_id}/manage/date", data={"draft_day": "2027-07-10", "draft_time": "19:00"})
-    assert inbox_of(3) == [("draft", "The draft is on Sat 10 Jul, 19:00.", f"/l/{league_id}/rules")]
+    assert inbox_of(3) == [("draft", "The draft is on Sat 10 Jul, 19:00.", f"/l/{league_id}/draft")]
     assert inbox_of(4)[0][1] == "The draft is on Sun 11 Jul, 03:00."
     assert inbox_of(COMMISSIONER) == []                                              # they have just typed it in
 

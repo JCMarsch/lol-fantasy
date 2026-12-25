@@ -14,8 +14,10 @@ from functools import wraps
 
 from flask import abort, g, jsonify, redirect, render_template, request, url_for
 
+from blueprints import _draft_page as draft_page
 from blueprints._league import commissioner_required, league_blueprint, manager_required
 from database import connection as db
+from database import screens
 from services import draft, draft_mock, draft_text, leagues, rules
 from services.draft_board import DraftError, get_draft
 
@@ -100,16 +102,19 @@ def _find_draft():
         real = draft.real_draft(_league_id())
         if real and (real["status"] != "lobby" or not draft.teams_without_seat(_league_id(), real["id"])):
             return real["id"]
+        if not screens.has_rules(_league_id()):          # a league that somebody has only just made
+            raise DraftError("no_rules")
     return draft.open_lobby(_league_id(), g.user["id"])  # the first visit, or somebody has joined
 
 
 def _state(draft_id, seen=None, seen_mine=None):
-    """The engine's answer. If anything changed also the feed, and the practice draft one can go to."""
+    """The engine's answer. If anything changed, also everything else that the page shows about it."""
     with db.reading():
         answer = draft.state(_league_id(), draft_id, _team_id(), seen, seen_mine)
         if "status" in answer:                           # the long answer
             answer["feed"] = draft_text.feed(_league_id(), draft_id)
             answer["practice"] = draft_mock.playing_in(_league_id(), _team_id())
+            draft_page.complete(draft_id, answer)
         return answer
 
 
@@ -157,9 +162,12 @@ def room():
     except DraftError as error:
         if "draft" in request.args:
             abort(404)
-        # A season that never had a draft here: a page that says so, not an error.
-        return render_template("draft/room.html", draft_id=None, state=None, message=draft_text.REFUSED[str(error)])
-    return render_template("draft/room.html", draft_id=draft_id, state=_state(draft_id), message=None)
+        # A season that never had a draft here, or a league without rules yet: a page that says so, not an error.
+        return render_template("draft/none.html", message=draft_text.REFUSED[str(error)])
+    now = _state(draft_id)
+    data = draft_page.data(draft_id, now)
+    painted = next((person["look"] for person in data["people"] if person["key"] == data["painted"]), None)
+    return render_template("draft/room.html", state=now, data=data, painted=painted)
 
 
 def mock_page():
@@ -178,7 +186,8 @@ def state(draft_id):
 
 
 def players(draft_id):
-    return {"players": draft.pool_list(_league_id(), draft_id)}
+    """The same as in the page. The page asks again when the draft starts: from then on the points are fixed."""
+    return {"players": draft_page.people(draft_id)}
 
 
 # ── Taking part. Always for the signed-in manager's own team, whoever that is ──

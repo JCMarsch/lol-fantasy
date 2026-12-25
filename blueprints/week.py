@@ -6,7 +6,7 @@ from blueprints._league import league_blueprint
 from blueprints._reading import bout, day_and_time, face, figure, is_last_match, my_season, now, progress, said, soon
 from database import screens
 from helpers import kit, lean, page_url
-from services import headlines, matchups, week_facts
+from services import draft, headlines, matchups, week_facts
 
 bp = league_blueprint("week", __name__)
 
@@ -17,7 +17,9 @@ SHORT_NAME = 8                                           # a pro team's full nam
 def index():
     """The week that is on now. Before the season the way to the draft, after it who won."""
     if g.league["status"] in ("setup", "drafting"):
-        return render_template("week/before.html", draft_at=screens.draft_time(g.league["id"]))
+        real_draft = draft.real_draft(g.league["id"])
+        return render_template("week/before.html", draft_at=screens.draft_time(g.league["id"]),
+                               draft_is_on=bool(real_draft) and real_draft["status"] in ("running", "paused"))
     season = my_season()
     week = week_facts.current_week(season)
     if week and g.league["status"] != "complete" and not g.league["champion_team_id"]:

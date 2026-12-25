@@ -10,7 +10,8 @@
     {% endfor %}
   </ul>
   <form class="acts" method="post" action="{{ url_for('manage.start') }}">{{ ui.csrf() }}
-    <button class="btn main"{% if not ready %} disabled{% endif %}>The setup is done</button></form>
+    <button class="btn main"{% if not ready %} disabled{% endif %}>The setup is done</button>
+    {% if page_url("draft.room") %}<a class="btn plain" href="{{ page_url('draft.room') }}">See the draft room</a>{% endif %}</form>
   <p class="note">{% if ready %}After this no more teams can join and the rules are fixed until the draft is over. You start the draft itself in the draft room.{% else %}The draft has to wait for the points marked above.{% endif %}</p>
 </section>
 {% elif status == "drafting" %}

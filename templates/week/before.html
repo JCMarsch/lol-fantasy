@@ -6,6 +6,10 @@
 {{ ui.strip("No weeks yet", "The weeks are made from the list of matches. As soon as that is known, your first week stands here.") }}
 {% elif g.league.status == "complete" %}
 {{ ui.strip("The season is over", "No week of it was ever played.") }}
+{% elif draft_is_on %}
+{% call ui.strip("The draft is on now", "Go to the draft room to see whose turn it is.") %}
+<a class="btn" href="{{ page_url('draft.room') }}">Go to the draft room</a>
+{% endcall %}
 {% else %}
 {% call ui.strip("The draft comes first", "It is planned for " ~ draft_at|when ~ "." if draft_at else "Weekly play starts after it. No time has been set yet.") %}
 {% if page_url("draft.room") %}<a class="btn" href="{{ page_url('draft.room') }}">Go to the draft</a>{% endif %}
