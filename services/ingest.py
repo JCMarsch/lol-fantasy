@@ -238,7 +238,7 @@ class _Import:
 
         row = _merged(old, new, self.in_charge)
         if row["state"] == "cancelled" and old["games"]:
-            self.problem(f"The match on {row['match_date']} is cancelled but has statistics. They still count.")
+            self.problem(f"The match on {row['match_date']} is cancelled but has statistics. They do not count.")
         if row != old:
             pro.save_series(row)
             self.report["changed_series"] += 1

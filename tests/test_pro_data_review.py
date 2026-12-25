@@ -335,7 +335,7 @@ def test_a_struck_off_match_with_statistics_is_pointed_out(imported, wiki):
     wiki.match(1)["IsNullified"] = "1"
     report = ingest.run(imported, Leaguepedia())
     assert report["days"] == ["2026-04-01"]
-    assert any("cancelled" in text and "2026-04-01" in text for text in report["problems"])
+    assert any("cancelled" in text and "2026-04-01" in text and "do not count" in text for text in report["problems"])
 
 
 # ── Half-finished writes ─────────────────────────────────────────────────────

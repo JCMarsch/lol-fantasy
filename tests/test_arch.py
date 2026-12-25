@@ -424,6 +424,21 @@ def test_other_seasons_and_other_competitions_do_not_score(site):
     assert scoring.score_day(2, "2027-06-20") == 0
 
 
+def test_a_cancelled_match_does_not_score(site):
+    """It was played, or part of it, and then struck off: it did not count for the pro teams either."""
+    roster(2, 200, Mid="Chovy", Team="Gen.G")
+    game = {"Chovy": (4, 2, 6, 250, 1)}
+    struck_off = series("2027-04-07", "Gen.G", "T1", [game, game])
+    assert scoring.score_day(2, "2027-04-07") == 2
+    db.query("UPDATE pro_series SET state = 'cancelled' WHERE id = ?", (struck_off,))
+    assert scoring.score_day(2, "2027-04-07") == 0
+    assert rows("SELECT * FROM scores WHERE league_id = 2") == []
+
+    series("2027-04-07", "Gen.G", "T1", [game])          # the replay on the same day counts, and only the replay
+    assert scoring.score_day(2, "2027-04-07") == 2
+    assert {row[0] for row in rows("SELECT games FROM scores WHERE league_id = 2")} == {1}
+
+
 def test_a_failed_day_is_tried_again_and_reaches_every_league(site, monkeypatch):
     roster(2, 200, Mid="Chovy")
     roster(3, 301, Mid="Chovy")

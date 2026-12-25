@@ -130,7 +130,8 @@ def _result_for(pro_team_id, series):
     return series["wins_b"], series["wins_a"]
 
 
-# Only games of competitions that this league covers. `stored` = games of the series that have arrived.
+# Only games of competitions that this league covers, and none of a series that was cancelled: it counts for
+# nobody, even if part of it was played. `stored` = games of the series that have arrived.
 def _player_lines(league_id, day, player_id):
     return db.query("""
         SELECT x.*, s.id AS series_id, s.best_of, s.state, s.team_a_id, s.wins_a, s.wins_b,
@@ -139,7 +140,7 @@ def _player_lines(league_id, day, player_id):
         JOIN pro_games g ON g.id = x.game_id
         JOIN pro_series s ON s.id = g.series_id
         JOIN league_competitions lc ON lc.competition_id = s.competition_id AND lc.league_id = ?
-        WHERE x.player_id = ? AND s.match_date = ?
+        WHERE x.player_id = ? AND s.match_date = ? AND s.state <> 'cancelled'
         ORDER BY s.id, g.game_no""", (league_id, player_id, day))
 
 
@@ -151,7 +152,7 @@ def _team_lines(league_id, day, pro_team_id):
         JOIN pro_games g ON g.id = x.game_id
         JOIN pro_series s ON s.id = g.series_id
         JOIN league_competitions lc ON lc.competition_id = s.competition_id AND lc.league_id = ?
-        WHERE x.pro_team_id = ? AND s.match_date = ?
+        WHERE x.pro_team_id = ? AND s.match_date = ? AND s.state <> 'cancelled'
         ORDER BY s.id, g.game_no""", (league_id, pro_team_id, day))
 
 

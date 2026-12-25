@@ -29,8 +29,7 @@ REFUSED = {
     "season_over": "This season is over.",
     "not_in_this_draft": "Your team is not in this draft.",
     "no_such_draft": "There is no such draft.",
-    "cannot_finish": "The rosters could not be saved, because somebody who was drafted has left the competition "
-                     "or changed his role. The commissioner can put that right, or take the pick back.",
+    "cannot_finish": "The rosters could not be saved. The commissioner can take the last pick back and try again.",
     "nobody_fits": "Nobody who is left fits this team. The commissioner has to look at it.",
     "bad_request": "The page sent something the server does not understand. Please reload it.",
 }

@@ -93,12 +93,21 @@ def change(league_id, slots, changes, effective, how):
     effective = the first day the new roster counts, see effective_day()
     how       = 'draft', 'add', 'claim', 'trade' or 'commissioner', kept for the history page
 
-    Every new line-up is worked out first. Then all rows are written in one transaction, so either
-    the whole move happens or none of it (raises MoveError).
+    Either the whole move happens or none of it (raises MoveError).
+    """
+    with db.transaction():
+        roles = {item: _role(league_id, item) for _, arriving in changes.values() for item in arriving}
+        _save(league_id, slots, changes, roles, effective, how)
+
+
+def _save(league_id, slots, changes, arriving_roles, effective, how):
+    """change(), once the role of everybody who arrives is known: {item: role}.
+
+    Every new line-up is worked out first. Only then are the rows written.
     """
     day_before = str(date.fromisoformat(effective) - timedelta(days=1))
     with db.transaction():
-        plans = {team: _plan(league_id, slots, team, leaving, arriving)
+        plans = {team: _plan(league_id, slots, team, leaving, arriving, arriving_roles)
                  for team, (leaving, arriving) in changes.items()}
         # Everybody leaves before anybody arrives: in a trade a player cannot be in two places at once.
         for team, plan in plans.items():
@@ -113,7 +122,7 @@ def change(league_id, slots, changes, effective, how):
                                "moved" if was_here else how)
 
 
-def _plan(league_id, slots, team, leaving, arriving):
+def _plan(league_id, slots, team, leaving, arriving, arriving_roles):
     """One team's line-up before and after: {"old": {slot: item}, "new": {slot: item}, "roles": {item: role}}"""
     rows = db.query("SELECT * FROM roster_now WHERE league_id = ? AND fantasy_team_id = ?", (league_id, team))
     old = {row["slot"]: _item_of(row) for row in rows}
@@ -123,7 +132,7 @@ def _plan(league_id, slots, team, leaving, arriving):
             raise MoveError("not_on_roster")
 
     staying = {slot: item for slot, item in old.items() if item not in leaving}
-    newcomers = [(item, _role(league_id, item)) for item in arriving]
+    newcomers = [(item, arriving_roles[item]) for item in arriving]
 
     # Leave everybody where he is if that works. Rearrange only when it does not.
     empty_slots = [slot for slot in slots if slot["slot"] not in staying]
@@ -191,14 +200,19 @@ def effective_day(league_id, now):
 # ── End of the draft, and putting mistakes right ─────────────────────────────
 
 def finish_draft(league_id, draft_id, slots, now):
-    """Called by the last pick, inside its transaction: rosters, waiver order and league status together."""
+    """Called by the last pick, inside its transaction: rosters, waiver order and league status together.
+
+    Everybody gets the role he was drafted for. The pool may have changed since: a player can be benched
+    or change role during the draft, and that must not undo a pick or stop the last one.
+    """
     with db.transaction():
-        picks = {}
+        picks, roles = {}, {}
         for row in db.query("SELECT * FROM draft_selections WHERE league_id = ? AND draft_id = ? ORDER BY turn_no",
                             (league_id, draft_id)):
             picks.setdefault(row["team_id"], []).append(_item_of(row))
+            roles[_item_of(row)] = row["role"]
         changes = {team: ([], items) for team, items in picks.items()}
-        change(league_id, slots, changes, effective_day(league_id, now), "draft")
+        _save(league_id, slots, changes, roles, effective_day(league_id, now), "draft")
 
         # Last to pick is first in the waiver order.
         seats = db.query("SELECT team_id FROM draft_teams WHERE league_id = ? AND draft_id = ? ORDER BY seat DESC",

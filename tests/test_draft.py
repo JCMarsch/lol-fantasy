@@ -536,7 +536,7 @@ def test_the_last_pick_writes_everything_or_nothing(kick_off, monkeypatch):
     while state()["turn_no"] < 21:
         let_time_run_out()
     with monkeypatch.context() as patch:
-        patch.setattr(rosters, "change", lambda *args: 1 / 0)
+        patch.setattr(rosters, "_save", lambda *args: 1 / 0)
         with pytest.raises(ZeroDivisionError):
             let_time_run_out()
     assert len(picks()) == 20 and state()["status"] == "running"
@@ -564,34 +564,57 @@ def test_a_finished_draft_stays_finished(kick_off):
             db.query(change)
 
 
-def test_a_player_who_left_the_league_stops_the_draft_instead_of_breaking_it(kick_off):
-    """A new team sheet arrives during the draft and somebody who was drafted is no longer in it."""
-    kick_off(teams=2)
-    gone = free("Mid")
-    draft.pick(1, 1, 1, 1, gone, "a", now=START)
-    while state()["turn_no"] < 14:
-        let_time_run_out()
-    db.query("UPDATE competition_players SET active = 0 WHERE player_id = ?", (gone[1],))
-    alive(state()["deadline_ms"])
-    now = state()["deadline_ms"] + 2 * SECOND
-    assert draft.tick(1, 1, now) is False
-    assert state()["status"] == "paused" and len(picks()) == 13
-    assert h.events("stopped")[0][1] == {"reason": "cannot_finish"}
-    db.query("UPDATE competition_players SET active = 1 WHERE player_id = ?", (gone[1],))
-    draft.resume(1, 1, now=now)
-    let_time_run_out()
-    assert state()["status"] == "complete"
-
-
-def test_a_last_pick_by_hand_that_cannot_be_saved_is_refused(kick_off):
-    kick_off(teams=2)
-    gone = free("Mid")
+def play_until_the_last_pick(gone):
+    """Two teams, 14 picks. Team 1 takes `gone` first, then the clock drafts until one pick is left."""
     draft.pick(1, 1, 1, 1, gone, "a", now=START)
     while state()["turn_no"] < 14:
         now = let_time_run_out()
+    return now
+
+
+def spot_of(item):
+    return db.one("SELECT * FROM roster_now WHERE league_id = 1 AND (player_id = ? OR pro_team_id = ?)",
+                  draft_board.columns(item))
+
+
+def test_a_player_who_leaves_the_league_during_the_draft_does_not_block_the_last_pick(kick_off):
+    """A new team sheet arrives during the draft and somebody who was drafted is no longer in it."""
+    kick_off(teams=2)
+    gone = free("Mid")
+    play_until_the_last_pick(gone)
     db.query("UPDATE competition_players SET active = 0 WHERE player_id = ?", (gone[1],))
-    refused("cannot_finish", draft.pick, 1, 1, 14, state()["order"][13], h.who_fits(state()["order"][13])[0], "b", now=now)
-    assert len(picks()) == 13 and state()["status"] == "running"
+    let_time_run_out()
+    assert state()["status"] == "complete" and h.events("stopped") == []
+    assert spot_of(gone)["fantasy_team_id"] == 1 and spot_of(gone)["role"] == "Mid"
+
+
+def test_a_last_pick_by_hand_works_after_somebody_left_the_league(kick_off):
+    kick_off(teams=2)
+    gone = free("Mid")
+    now = play_until_the_last_pick(gone)
+    db.query("UPDATE competition_players SET active = 0 WHERE player_id = ?", (gone[1],))
+    last = state()["order"][13]
+    assert draft.pick(1, 1, 14, last, h.who_fits(last)[0], "b", now=now) == "ok"
+    assert state()["status"] == "complete" and spot_of(gone)["role"] == "Mid"
+
+
+def test_a_player_who_changes_role_during_the_draft_keeps_the_role_he_was_drafted_for(kick_off):
+    """With his new role the team would have two supports and no mid, and could not be saved."""
+    kick_off(teams=2)
+    moved = free("Mid")
+    play_until_the_last_pick(moved)
+    db.query("UPDATE competition_players SET role = 'Support' WHERE player_id = ?", (moved[1],))
+    let_time_run_out()
+    assert state()["status"] == "complete"
+    assert spot_of(moved)["role"] == "Mid" and spot_of(moved)["slot"] in ("Mid", "Flex")
+
+
+def test_a_pro_team_that_is_knocked_out_during_the_draft_stays_drafted(kick_off):
+    kick_off(teams=2)
+    play_until_the_last_pick(("team", 3))
+    db.query("UPDATE competition_teams SET out_since = '2027-01-01' WHERE pro_team_id = 3")
+    let_time_run_out()
+    assert state()["status"] == "complete" and spot_of(("team", 3))["slot"] == "Team"
 
 
 def test_an_empty_pool_stops_the_draft(kick_off):
