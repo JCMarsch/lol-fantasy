@@ -65,6 +65,11 @@ def _token(value):
     return value
 
 
+def _tap(body):
+    """Which tap this is, so that the engine can tell an old one that arrives late from a new one."""
+    return draft.Tap(_token(body.get("page")), _number(body.get("tap")), _number(body.get("knows")))
+
+
 # ── Which draft, and who asks ────────────────────────────────────────────────
 
 def _league_id():
@@ -113,10 +118,14 @@ def _state(draft_id, seen=None, seen_mine=None):
         answer = draft.state(_league_id(), draft_id, _team_id(), seen, seen_mine)
         if "status" in answer:                           # the long answer
             draft_page.complete(draft_id, answer)
-            names = {team["team_id"]: team["who"] for team in answer["teams"]}       # as everywhere else on the page
-            answer["feed"] = draft_text.feed(_league_id(), draft_id, names)
+            answer["feed"] = draft_text.feed(_league_id(), draft_id, _names(answer))
             answer["practice"] = draft_mock.playing_in(_league_id(), _team_id())
         return answer
+
+
+def _names(answer):
+    """What the room calls each team: by its manager, not by the name of the team."""
+    return {team["team_id"]: team["who"] for team in answer["teams"]}
 
 
 def _json_answer(view):
@@ -145,8 +154,10 @@ def _refused(error, draft_id):
         return {"ok": False, "error": error, "message": draft_text.REFUSED.get(error, error)}, 404
     body = request.get_json(silent=True)
     item = body.get("item") if isinstance(body, dict) else None
-    message = draft_text.refusal(error, _league_id(), draft_id, item if error == "taken" else None, draft.now_ms())
-    return ({"ok": False, "error": error, "message": message, "state": _state(draft_id)},
+    state_now = _state(draft_id)
+    message = draft_text.refusal(error, _league_id(), draft_id, item if error == "taken" else None, draft.now_ms(),
+                                 _names(state_now))
+    return ({"ok": False, "error": error, "message": message, "state": state_now},
             400 if error == "bad_request" else 409)
 
 
@@ -196,14 +207,14 @@ def players(draft_id):
 def choose(draft_id):
     body = _body()
     item = None if body.get("item") is None else _item(body["item"])
-    draft.choose(_league_id(), draft_id, _number(body.get("turn")), _team_id(), item)
+    draft.choose(_league_id(), draft_id, _number(body.get("turn")), _team_id(), item, tap=_tap(body))
     return _done(draft_id, saved=item)
 
 
 def pick(draft_id):
     body = _body()
     result = draft.pick(_league_id(), draft_id, _number(body.get("turn")), _team_id(), _item(body.get("item")),
-                        _token(body.get("token")), g.user["id"])
+                        _token(body.get("token")), g.user["id"], tap=_tap(body))
     return _done(draft_id, result=result)
 
 

@@ -9,6 +9,7 @@ REFUSED = {
     "turn_passed": "Too late, that turn is over. Nothing was changed.",
     "not_your_turn": "It is not your turn.",
     "not_their_turn": "That team is not up now.",
+    "older_choice": "Not saved. Your choice has changed since then.",
     "taken": "That player has just been drafted.",
     "not_available": "That player can't be drafted in this league.",
     "no_slot": "You have no free place for that role.",
@@ -36,16 +37,18 @@ REFUSED = {
 }
 
 
-def refusal(code, league_id, draft_id, item=None, now=None):
-    """The sentence for an error code. For a taken player it says who has them, and since when."""
+def refusal(code, league_id, draft_id, item=None, now=None, names=None):
+    """The sentence for an error code. For a taken player it says who has them, and since when.
+    names = {team id: what to call it}, as for feed()."""
     if code == "taken" and item:
         player_id, pro_team_id = columns(item)
-        row = db.one("""SELECT t.name, s.made_ms FROM draft_selections s
+        row = db.one("""SELECT s.team_id, t.name, s.made_ms FROM draft_selections s
                         JOIN fantasy_teams t ON t.league_id = s.league_id AND t.id = s.team_id
                         WHERE s.league_id = ? AND s.draft_id = ? AND (s.player_id = ? OR s.pro_team_id = ?)""",
                      (league_id, draft_id, player_id, pro_team_id))
         if row:
-            return f"{row['name']} got {name_of(item)}{_ago(now - row['made_ms']) if now else ''}."
+            who = names[row["team_id"]] if names else row["name"]
+            return f"{who} got {name_of(item)}{_ago(now - row['made_ms']) if now else ''}."
     return REFUSED.get(code, code)
 
 

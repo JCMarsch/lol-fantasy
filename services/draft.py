@@ -18,6 +18,7 @@ import json
 import logging
 import random
 import uuid
+from collections import namedtuple
 from datetime import datetime, timedelta, timezone
 
 import clock
@@ -90,10 +91,16 @@ def _team_on_clock(league_id, draft):
     return turn["team_id"] if turn else None
 
 
-def _clear_selections(league_id, draft_id):
-    """Forget what anybody had selected, because the turns have moved."""
-    db.query("""UPDATE draft_teams SET chosen_player_id = NULL, chosen_pro_team_id = NULL, my_version = my_version + 1
-                WHERE league_id = ? AND draft_id = ?""", (league_id, draft_id))
+def _clear_selections(league_id, draft_id, team_id=None):
+    """Forget what this team had selected, or everybody if the turns have moved.
+
+    choice_no goes up as well. So a tap from before this moment is an old one, even if an undo brings the same
+    turn back.
+    """
+    db.query("""UPDATE draft_teams SET chosen_player_id = NULL, chosen_pro_team_id = NULL, choice_page = NULL,
+                       choice_tap = NULL, choice_no = choice_no + 1, my_version = my_version + 1
+                WHERE league_id = ? AND draft_id = ? AND (team_id = ? OR ? IS NULL)""",
+             (league_id, draft_id, team_id, team_id))
 
 
 # ── The clock ────────────────────────────────────────────────────────────────
@@ -220,8 +227,7 @@ def _take(league_id, draft, team_id, item, source, user_id, token, now, kind, **
                                               role, source, made_by, made_ms, token)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
              (league_id, draft_id, draft["turn_no"], team_id, *columns(item), role, source, user_id, now, token))
-    db.query("""UPDATE draft_teams SET chosen_player_id = NULL, chosen_pro_team_id = NULL, my_version = my_version + 1
-                WHERE league_id = ? AND draft_id = ? AND team_id = ?""", (league_id, draft_id, team_id))
+    _clear_selections(league_id, draft_id, team_id)
     log(league_id, draft_id, kind, now, user_id, turn=draft["turn_no"], team=team_id, item=item,
         name=name_of(item), role=role, source=source, **detail)
 
@@ -247,15 +253,50 @@ def _finish(league_id, draft, now):
     log(league_id, draft["id"], "complete", now)
 
 
-def _my_turn(league_id, draft_id, turn, team_id, now):
-    """The draft, if this team may act on this turn right now. Otherwise a DraftError."""
+# ── Which tap is the newer one? ──────────────────────────────────────────────
+#
+# Requests can overtake each other. A manager taps A, the network holds that back, they tap B and read "Saved", and
+# then A arrives after all. Without a rule A would replace B, and in the last second A would be drafted.
+#
+# The time of a tap is no help, because the clocks of two devices are never quite the same. So the server counts
+# the changes of a team's choice (choice_no), and each tap, also Lock in, says three things:
+#     page   = which open page it comes from. Every page makes up its own name when it is loaded, so two tabs, two
+#              devices and the page after a reload are all different pages.
+#     number = 1, 2, 3, ... the taps on that page.
+#     knows  = the choice_no that this page had last heard of when the tap was made.
+#
+# A tap is newer than what is saved in two cases only:
+#   1. The page knew what is saved, or more. So the person changed it on purpose, from whatever device.
+#   2. What is saved came from this very page, with an earlier tap (or the same one, sent once more).
+# Everything else is refused, and the answer shows what counts now. Sometimes nobody can say which tap was first:
+# one on the phone and one on the laptop, neither of which had heard of the other. Then the first to arrive stays,
+# because it may have been shown as "Saved" already, and that is a promise. The other page says that its tap was
+# not saved, and one more tap there counts, because by then it knows.
+
+Tap = namedtuple("Tap", "page number knows")
+
+
+def _is_older(seat, tap):
+    if tap is None:                                      # not from a page: made here and now
+        return False
+    if tap.knows >= seat["choice_no"]:                   # case 1
+        return False
+    return tap.page != seat["choice_page"] or tap.number < seat["choice_tap"]                # case 2
+
+
+def _my_turn(league_id, draft_id, turn, team_id, tap, now):
+    """The draft, if this team may act on this turn right now, and this tap is not an old one. Otherwise a DraftError."""
     draft = _catch_up(league_id, draft_id, now)
-    if draft["status"] != "running":
+    if draft["status"] not in ("running", "paused"):
         raise DraftError(draft["status"])
     if draft["turn_no"] != turn or _too_late(draft, now):
         raise DraftError("turn_passed")
     if _team_on_clock(league_id, draft) != team_id:
         raise DraftError("not_your_turn")
+    if _is_older(get_seat(league_id, draft_id, team_id), tap):
+        raise DraftError("older_choice")
+    if draft["status"] == "paused":                      # the last question: a page sends its tap again after a pause,
+        raise DraftError("paused")                       # but an old one is old for good
     return draft
 
 
@@ -266,18 +307,19 @@ def _already_done(league_id, draft_id, team_id, token):
                   (league_id, draft_id, team_id, token)) is not None
 
 
-def pick(league_id, draft_id, turn, team_id, item, token, user_id=None, now=None):
+def pick(league_id, draft_id, turn, team_id, item, token, user_id=None, now=None, tap=None):
     """Lock in. `team_id` is always the signed-in manager's own team, also for the commissioner.
 
     turn  = the turn the page was showing, so a late tap cannot land on the next one.
     token = made up by the page for this tap. Sending the same tap twice makes one pick.
+    tap   = see Tap. A Lock in that arrives after a newer choice was saved drafts nobody.
     """
     token = f"{team_id}:{token}"
     arrived = now_ms(now)                                # a tap must not become late by waiting for the lock
     with db.transaction():
         if _already_done(league_id, draft_id, team_id, token):
             return "already_done"
-        draft = _my_turn(league_id, draft_id, turn, team_id, arrived)
+        draft = _my_turn(league_id, draft_id, turn, team_id, tap, arrived)
         reason = Board(league_id, draft).why_not(team_id, item)
         if reason:
             raise DraftError(reason)
@@ -288,30 +330,37 @@ def pick(league_id, draft_id, turn, team_id, item, token, user_id=None, now=None
     return "ok"
 
 
-def choose(league_id, draft_id, turn, team_id, item, now=None):
+def choose(league_id, draft_id, turn, team_id, item, now=None, tap=None):
     """Select a player on your turn, without locking in. item=None clears the selection.
 
     It is saved at once and used if time runs out. The page may write "Saved" only after this has
-    answered, and must send the next tap only after the answer to the last one.
+    answered. It need not wait for that with the next tap: see Tap for what happens if they overtake each other.
     """
     arrived = now_ms(now)
     with db.transaction():
-        draft = _my_turn(league_id, draft_id, turn, team_id, arrived)
+        draft = _my_turn(league_id, draft_id, turn, team_id, tap, arrived)
+        seat = get_seat(league_id, draft_id, team_id)
+        if tap and (tap.page, tap.number) == (seat["choice_page"], seat["choice_tap"]):
+            return                                       # saved before. Only the answer had got lost
         reason = Board(league_id, draft).why_not(team_id, item) if item else None
         if reason:
             raise DraftError(reason)
-        db.query("""UPDATE draft_teams SET chosen_player_id = ?, chosen_pro_team_id = ?
+        page, number = (tap.page, tap.number) if tap else (None, None)
+        db.query("""UPDATE draft_teams SET chosen_player_id = ?, chosen_pro_team_id = ?, choice_page = ?, choice_tap = ?,
+                           choice_no = choice_no + 1
                     WHERE league_id = ? AND draft_id = ? AND team_id = ?""",
-                 (*columns(item), league_id, draft_id, team_id))
+                 (*columns(item), page, number, league_id, draft_id, team_id))
         _tell_his_devices(league_id, draft_id, team_id)
         i_am_here(league_id, draft_id, team_id, arrived)
 
 
-def set_queue(league_id, draft_id, team_id, items, before, now=None):
+def set_queue(league_id, draft_id, team_id, items, before, now=None, in_the_room=True):
     """Replace the whole wish list. Any time until the draft is over, also when it is not your turn.
 
     before = the list the page was showing. If another device has changed it since, nothing is saved,
              so an old page can never overwrite a newer list.
+    in_the_room = False for the Players page. The list counts at once, but whoever saves it there does not see
+             the draft. They are still away, so a short countdown goes on and the others don't wait for them.
     Returns the entries that were not saved, each with the reason: [(item, 'twice'), ...]
     """
     items = [tuple(item) for item in items]
@@ -335,7 +384,8 @@ def set_queue(league_id, draft_id, team_id, items, before, now=None):
                 raise DraftError("changed_on_another_device")
             _write_list(league_id, draft_id, team_id, good)
             _tell_his_devices(league_id, draft_id, team_id)
-        i_am_here(league_id, draft_id, team_id, now)
+        if in_the_room:
+            i_am_here(league_id, draft_id, team_id, now)
     return problems
 
 
@@ -798,6 +848,7 @@ def _public_state(league_id, draft):
 def _private_state(league_id, draft, seat):
     """What only this manager may see: their list, their selection, their next pick.
 
+    choice_no = how often their selection has changed. The page sends it back with the next tap, see Tap.
     blocked = {role: reason} for the roles they cannot take now, so the page can grey them out.
     """
     team_id = seat["team_id"]
@@ -809,6 +860,7 @@ def _private_state(league_id, draft, seat):
     reasons = {role: board.why_not_role(team_id, role) for role in sorted(set(board.free.values()))}
     return {
         "chosen": item_of(seat["chosen_player_id"], seat["chosen_pro_team_id"]),
+        "choice_no": seat["choice_no"],
         "queue": [{"item": item, "problem": board.why_not(team_id, item), "taken_by": board.owner.get(item)}
                   for item in wishes],
         "suggested": board.suggestion(team_id),

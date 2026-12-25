@@ -132,12 +132,12 @@ def test_36_two_managers_want_the_same_player(start, time):
     time.wait(25, tom, priya)
     assert tom.lock_in(wish)
     time.wait(1, priya)                                  # within two seconds: at her next question
-    assert priya.suggested() == (second, "queue") and priya.state["suggested"]["place"] == 2
+    assert priya.suggested() == (second, "queue") and priya.state["suggested"]["place"] == 1
     assert priya.state["queue"][0]["problem"] == "taken" and priya.state["queue"][0]["taken_by"] == 1
     assert priya.seconds_left() == 59
     time.wait(1, tom, priya)
     assert not priya.lock_in(wish)
-    assert priya.answer["error"] == "taken" and priya.answer["message"] == "Team1 got Mid1 2 seconds ago."
+    assert priya.answer["error"] == "taken" and priya.answer["message"] == "User 1 got Mid1 2 seconds ago."
     assert len(made()) == 1 and priya.lock_in(second)
 
 
@@ -227,6 +227,35 @@ def test_38_two_missed_turns_and_then_the_short_countdown(start, time):
     assert [seconds for team, seconds in lengths.values() if team == 2] == [30, 30, 15, 15, 15]
 
 
+def test_38_the_players_page_is_not_the_room(start, time):
+    """She said that she can't make it. On the train she puts somebody on her list, on the Players page. The list
+    counts at once, but she is not in the room, so the countdown goes on and the others don't wait."""
+    tom, priya = start(teams=2)
+    priya.poll()
+    assert priya.post("autopick", on=True)
+    time.wait(40, tom)
+    assert tom.lock_in(free("Mid")) and tom.seconds_left() == 15
+    time.wait(5, tom)
+    wish = free("Support", 3)
+    press = {"item": f"player-{wish[1]}", "do": "add", "before": ""}
+    assert priya.client.post("/l/1/players/list", data=press).status_code == 302
+    time.wait(1, tom)
+    assert (tom.state["is_countdown"], tom.seconds_left(), tom.state["here"]) == (1, 9, [1])
+    seat = draft_board.get_seat(1, 1, 2)
+    assert seat["autopick"] == 1 and draft_board.get_list(1, 1, 2) == [wish]
+    time.wait(11, tom)
+    assert made()[1] == (wish, "queue")
+
+
+def test_38_a_change_to_the_list_in_the_room_is_being_in_the_room(start, time):
+    tom, priya = start(teams=2)
+    priya.poll()
+    assert priya.post("autopick", on=True)
+    time.wait(40, tom)
+    assert tom.lock_in(free("Mid"))
+    assert priya.save_list([free("Top")]) and priya.state["is_countdown"] == 0 and priya.seconds_left() == 60
+
+
 def test_39_a_list_changed_on_the_phone_changes_the_suggestion_on_the_laptop(start, time, app):
     laptop, _ = start(teams=2)
     phone = Browser(app, 1)
@@ -262,6 +291,145 @@ def test_a_selection_on_one_device_shows_on_the_other(start, time, app):
     laptop.choose(free("Top"))
     time.wait(1, phone)
     assert phone.suggested() == (free("Top"), "chosen")
+
+
+# ── An older tap that comes after a newer one ────────────────────────────────
+
+@pytest.fixture
+def mine(start, app, time):
+    """mine() is Tom's own turn. He has the room open on a laptop and on a phone, and both are up to date."""
+    def make():
+        laptop, _ = start(teams=2)
+        phone = Browser(app, 1)
+        laptop.poll(), phone.poll()
+        return laptop, phone
+    return make
+
+
+def refused_as_older(browser, path, tap, still):
+    """The old tap changes nothing, and the answer says what counts now."""
+    assert not browser.post(path, **tap) and (browser.status, browser.answer["error"]) == (409, "older_choice")
+    assert browser.answer["message"] and tuple(browser.answer["state"]["suggested"]["item"]) == still
+
+
+def test_an_older_tap_that_arrives_in_the_last_second_is_not_drafted(mine, time):
+    """He taps Top, the network holds it back, he taps Mid and reads "Saved". Then Top arrives after all."""
+    laptop, _ = mine()
+    time.wait(58, laptop)
+    old = laptop.tap_on(free("Top"))
+    assert laptop.choose(free("Mid")) and laptop.suggested() == (free("Mid"), "chosen")
+    time.wait(3, laptop)
+    refused_as_older(laptop, "choose", old, still=free("Mid"))
+    time.wait(1, laptop)
+    assert made() == [(("player", 3), "chosen")]
+
+
+def test_the_newer_of_two_taps_wins_in_either_order(mine):
+    laptop, _ = mine()
+    first, second = laptop.tap_on(free("Top")), laptop.tap_on(free("Mid"))
+    assert laptop.post("choose", **first) and laptop.post("choose", **second)
+    assert laptop.suggested() == (free("Mid"), "chosen")
+
+
+def test_a_tap_that_did_not_know_of_the_other_device_is_refused(mine):
+    """The phone had no signal while he tapped there three times. Meanwhile he has read "Saved" on the laptop."""
+    laptop, phone = mine()
+    taps = [phone.tap_on(free(role)) for role in ("Top", "ADC", "Support")]
+    assert laptop.choose(free("Mid"))
+    for tap in reversed(taps):
+        refused_as_older(phone, "choose", tap, still=free("Mid"))
+    assert phone.choose(free("Top"))                     # now the phone knows, so this one is newer
+    assert laptop.poll() and laptop.suggested() == (free("Top"), "chosen")
+    assert laptop.choose(free("Mid"))
+
+
+def test_an_old_tap_from_this_page_after_the_other_device_had_its_say(mine):
+    laptop, phone = mine()
+    old = laptop.tap_on(free("Top"))
+    assert phone.choose(free("ADC"))
+    laptop.poll()
+    assert laptop.choose(free("Mid"))
+    refused_as_older(laptop, "choose", old, still=free("Mid"))
+
+
+def test_an_old_tap_from_before_a_reload(mine, app):
+    """After a reload the page starts to count again. It is another page now, and it knows what the server knows."""
+    laptop, _ = mine()
+    for role in ("Support", "ADC", "Jungle"):
+        assert laptop.choose(free(role))
+    old = laptop.tap_on(free("Top"))
+    reloaded = Browser(app, 1)
+    reloaded.poll()
+    assert reloaded.choose(free("Mid"))                  # its first tap, against the fourth of the page before
+    refused_as_older(laptop, "choose", old, still=free("Mid"))
+
+
+def test_the_same_tap_sent_again_is_no_conflict(mine):
+    """Only the answer got lost. The other device hears of one change, not of two."""
+    laptop, phone = mine()
+    tap = laptop.tap_on(free("Mid"))
+    assert laptop.post("choose", **tap)
+    phone.poll()
+    assert laptop.post("choose", **tap) and laptop.suggested() == (free("Mid"), "chosen")
+    assert phone.choose(free("Top"))
+    refused_as_older(laptop, "choose", tap, still=free("Top"))
+
+
+def test_an_old_lock_in_is_not_drafted_either(mine):
+    """He taps Lock in for Top, nothing happens, and he changes his mind. Mid is saved. Then the Lock in arrives."""
+    laptop, phone = mine()
+    old = {**laptop.tap_on(free("Top")), "token": "a-lock-in"}
+    assert laptop.choose(free("Mid"))
+    refused_as_older(laptop, "pick", old, still=free("Mid"))
+    assert made() == [] and laptop.lock_in(free("Mid"))
+
+
+def test_a_lock_in_that_is_faster_than_the_tap_before_it(mine):
+    laptop, _ = mine()
+    tap = laptop.tap_on(free("Mid"))
+    assert laptop.lock_in(free("Mid"))
+    laptop.post("choose", **tap)
+    assert laptop.answer["error"] == "turn_passed" and made() == [(("player", 3), "manual")]
+
+
+def test_taps_from_before_an_undo_are_old(mine):
+    """The pick is taken back, so it is the same turn of the same manager once more. Nothing from before counts."""
+    laptop, phone = mine()
+    assert laptop.choose(free("ADC"))
+    taps = [laptop.tap_on(free("Top")) for _ in range(5)]
+    lock = {**laptop.tap_on(free("Top")), "token": "a-lock-in"}
+    assert laptop.lock_in(free("Mid"))
+    assert phone.poll() and phone.post("admin/undo", turn=1, current_turn=2)
+    usual = phone.suggested()[0]
+    refused_as_older(laptop, "pick", lock, still=usual)  # while it is paused
+    assert phone.post("admin/resume")
+    for tap in taps:
+        refused_as_older(laptop, "choose", tap, still=usual)
+    refused_as_older(laptop, "pick", lock, still=usual)
+    assert laptop.choose(free("Support")) and laptop.suggested() == (free("Support"), "chosen")
+
+
+def test_a_tap_from_before_the_commissioner_picked_and_took_it_back(mine):
+    laptop, phone = mine()
+    old = laptop.tap_on(free("Top"))
+    assert phone.post("admin/assign", turn=1, team=1, item=free("Mid"), token="one-of-theirs")
+    assert not laptop.post("choose", **old) and laptop.answer["error"] == "turn_passed"
+    assert phone.post("admin/undo", turn=1, current_turn=2) and phone.post("admin/resume")
+    refused_as_older(laptop, "choose", old, still=phone.suggested()[0])
+
+
+def test_a_pause_keeps_the_choice_and_the_order_of_the_taps(mine, time):
+    laptop, phone = mine()
+    old = laptop.tap_on(free("Top"))
+    assert laptop.choose(free("Mid"))
+    assert phone.post("admin/pause") and phone.poll()["suggested"]["source"] == "chosen"
+    late = laptop.tap_on(free("ADC"))
+    assert not laptop.post("choose", **late) and laptop.answer["error"] == "paused"
+    assert phone.post("admin/resume")
+    refused_as_older(laptop, "choose", old, still=free("Mid"))
+    assert laptop.post("choose", **late)                 # the page sends it once more, and nothing newer has come
+    time.wait(62, laptop)
+    assert made()[0] == (("player", 4), "chosen")
 
 
 def test_an_old_page_cannot_pick_for_the_next_turn(start, time, app):
@@ -426,9 +594,15 @@ def test_nobody_sees_another_managers_list(start, app):
     ("autopick", {}), ("autopick", {"on": "no"}), ("ready", {"on": 1}),
     ("admin/clock", {}), ("admin/clock", {"pick_seconds": -5}), ("admin/clock", {"add_seconds": 0}),
     ("admin/order", {"teams": None}), ("admin/undo", {"turn": 1}),
-    ("admin/assign", {"turn": 1, "item": ["player", 3], "token": "x" * 8})])
+    ("admin/assign", {"turn": 1, "item": ["player", 3], "token": "x" * 8}),
+    ("choose", {"turn": 1, "item": ["player", 3], "page": None}), ("choose", {"turn": 1, "item": ["player", 3], "page": "x"}),
+    ("choose", {"turn": 1, "item": ["player", 3], "tap": "2"}), ("choose", {"turn": 1, "item": ["player", 3], "knows": None}),
+    ("pick", {"turn": 1, "item": ["player", 3], "token": "x" * 8, "tap": None}),
+    ("pick", {"turn": 1, "item": ["player", 3], "token": "x" * 8, "knows": -1})])
 def test_nonsense_is_refused_politely(start, path, body):
     tom, _ = start(teams=2)
+    if path in ("choose", "pick"):                       # everything else is right, so each is refused for its own fault
+        body = {"page": tom.page, "tap": 1, "knows": 0, **body}
     assert not tom.post(path, **body) and tom.status == 400
     assert tom.answer["error"] == "bad_request" and tom.answer["message"]
     assert made() == [] and state()["status"] == "running"

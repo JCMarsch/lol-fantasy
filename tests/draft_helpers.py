@@ -196,6 +196,7 @@ class Browser:
         self.query = {"draft": draft_id} if draft_id else {}
         self.state = {}
         self.answer = None                               # of the last POST
+        self.page, self.taps = str(uuid.uuid4()), 0      # as the page makes them when it is loaded
 
     def poll(self):
         known = {"v": self.state["version"], "mine": self.state["mine"]} if self.state else {}
@@ -215,11 +216,17 @@ class Browser:
 
     # What a person can do in the room. Each one uses what the page was showing, right or wrong.
 
+    def tap_on(self, item):
+        """A tap as the page writes it down at that moment. Send it later with post() and it is an old one."""
+        self.taps += 1
+        return {"turn": self.state["turn_no"], "item": item, "page": self.page, "tap": self.taps,
+                "knows": self.state.get("choice_no", 0)}
+
     def choose(self, item):
-        return self.post("choose", turn=self.state["turn_no"], item=item)
+        return self.post("choose", **self.tap_on(item))
 
     def lock_in(self, item, token=None):
-        return self.post("pick", turn=self.state["turn_no"], item=item, token=token or str(uuid.uuid4()))
+        return self.post("pick", **self.tap_on(item), token=token or str(uuid.uuid4()))
 
     def my_list(self):
         return [entry["item"] for entry in self.state["queue"]]

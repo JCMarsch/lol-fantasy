@@ -8,8 +8,9 @@ import time
 
 from database import connection as db
 from services import draft
-from tests.browser.test_draft_room import (BEST_FIRST, THREE, all_well, begin, item_of_key, picks, saved_list, turn_no,
-                                           until)
+from tests import draft_helpers as h
+from tests.browser.test_draft_room import (BEST_FIRST, THREE, all_well, almost_over, begin, item_of_key, picks, saved_list,
+                                           turn_no, until)
 
 HOLD = "document.querySelector('#suggestion .hold').dataset.key"
 
@@ -44,11 +45,44 @@ def test_an_old_tap_reaches_the_server_after_the_newer_one(website, enter):
     tom.run(f"Draft.choose('{a}')")
     tom.wait_for("Draft.tap.status === 'failed'")
     tom.run(f"Draft.choose('{b}')")
-    until(lambda: turn_state()["chosen_player_id"] == item_of_key(a)[1], 5)      # the server has the older one now
-    tom.wait_for("!Draft.tap", 8)
     until(lambda: turn_state()["chosen_player_id"] == item_of_key(b)[1], 5)
+    ends = time.monotonic() + 3                          # meanwhile A arrives, and it must not count for one moment
+    while time.monotonic() < ends:
+        assert turn_state()["chosen_player_id"] == item_of_key(b)[1]
+        time.sleep(0.02)
+    assert turn_state()["choice_no"] == 1
+    tom.wait_for("!Draft.tap", 8)
     tom.wait_to_see("Your choice Saved", where="#suggestion")
+    assert tom.suggested()[0] == b and "another device" not in tom.sees()
+
+
+def test_an_old_tap_in_the_last_second_is_not_drafted(website, enter):
+    """Tom reads "Saved" beside B, with a second to go. A is still on its way, and arrives after 0:00."""
+    site, tom = begin(website, enter, users=[1], pick_seconds=12)
+    a, b = BEST_FIRST[4], BEST_FIRST[7]
+    ends = tom.state("deadline_ms")
+    until(lambda: ends - draft.now_ms() < 2200, 15)
+    tom.network({"path": "/draft/choose", "what": "arrive late", "ms": 2800, "times": 1})
+    tom.run(f"Draft.choose('{a}')")
+    tom.run(f"Draft.choose('{b}')")
+    tom.wait_to_see("Your choice Saved", 2, where="#suggestion")
     assert tom.suggested()[0] == b
+    until(lambda: turn_no() == 2, 10)
+    assert picks()[0][:3] == (1, b, "chosen")
+
+
+def test_an_old_lock_in_arrives_after_a_change_of_mind(website, enter):
+    """Lock in does not get through, so Tom selects somebody else and reads "Saved". Then the Lock in arrives."""
+    site, tom = begin(website, enter, users=[1], pick_seconds=60)
+    b = BEST_FIRST[7]
+    tom.wait_for("!Draft.facts.tooSoon()")
+    tom.network({"path": "/draft/pick", "what": "arrive late", "ms": 2500, "times": 1})
+    tom.do("lock")
+    tom.wait_to_see("Not locked in yet", where="#suggestion")
+    tom.run(f"Draft.choose('{b}')")
+    tom.wait_to_see("Your choice Saved", where="#suggestion")
+    time.sleep(3.5)
+    assert picks() == [] and tom.suggested()[0] == b
 
 
 def turn_state(team_id=1):
@@ -85,6 +119,35 @@ def test_a_tap_that_never_got_through_does_not_undo_what_the_laptop_chose_later(
     assert turn_state()["chosen_player_id"] == item_of_key(BEST_FIRST[7])[1]
     phone.wait_to_see("on another device")
     assert phone.suggested()[0] == laptop.suggested()[0] == BEST_FIRST[7]
+
+
+def test_two_devices_that_had_not_heard_of_each_other(website, enter):
+    """Tom taps on the phone and right after it on the laptop. The first one is shown as saved, so it stays, and the
+    laptop says what became of the other. One more tap there counts."""
+    site, phone = begin(website, enter, users=[1], pick_seconds=60)
+    laptop = enter(site, 1, name="laptop", phone=False)
+    first, second = BEST_FIRST[4], BEST_FIRST[7]
+    laptop.network({"path": "/draft/choose", "what": "delay", "ms": 1500, "times": 1})
+    laptop.run(f"Draft.choose('{second}')")
+    phone.run(f"Draft.choose('{first}')")
+    phone.wait_to_see("Your choice Saved", where="#suggestion")
+    laptop.wait_to_see("on another device")
+    assert turn_state()["chosen_player_id"] == item_of_key(first)[1]
+    assert phone.suggested()[0] == laptop.suggested()[0] == first
+    laptop.run(f"Draft.choose('{second}')")
+    shows(phone, second)
+    laptop.wait_to_see("Your choice Saved", where="#suggestion")
+
+
+def test_a_reload_starts_to_count_again(website, enter):
+    site, tom = begin(website, enter, users=[1], pick_seconds=60)
+    for key in BEST_FIRST[4:7]:
+        tom.run(f"Draft.choose('{key}')")
+        tom.wait_for(f"!Draft.tap && Draft.keyOf(Draft.state.chosen) === '{key}'")
+    tom.order("reload")
+    tom.wait_for("window.Draft && Draft.facts && Draft.facts.myTurn()")
+    tom.run(f"Draft.choose('{BEST_FIRST[8]}')")
+    tom.wait_for(f"!Draft.tap && Draft.keyOf(Draft.state.chosen) === '{BEST_FIRST[8]}'")
 
 
 def test_a_lock_in_that_never_got_through_is_dropped_too(website, enter):
@@ -290,6 +353,24 @@ def test_undo_while_a_change_is_being_saved(website, enter):
     tom.do("lock")
     ann.wait_for("Draft.facts.myTurn()")
     assert ann.suggested()[1].startswith("Suggested")
+
+
+def test_the_feed_and_the_room_count_the_list_in_the_same_way(website, enter):
+    """Two of Ann's three are gone. Her room calls the third the 1st on her list, and so does the feed for everybody."""
+    site = website(teams=2, roster=THREE, pick_seconds=60)
+    saved_list(2, *BEST_FIRST[:3])
+    boss, ann = enter(site, 1, 2)
+    with db.transaction():
+        found = draft.open_lobby(1)
+        draft.kick_off(1, found, h.points(), 1)
+        for turn, team, key in ((1, 1, BEST_FIRST[0]), (2, 2, BEST_FIRST[6]), (3, 2, BEST_FIRST[7]), (4, 1, BEST_FIRST[1]),
+                                (5, 1, BEST_FIRST[8])):
+            draft.assign(1, found, turn, team, item_of_key(key), 1, f"assign-{turn}")
+    ann.wait_for("Draft.facts.myTurn()")
+    assert ann.suggested()[0] == BEST_FIRST[2] and "1st on your list" in ann.sees("#suggestion")
+    almost_over()
+    until(lambda: db.one("SELECT status FROM drafts WHERE league_id = 1")["status"] == "complete")
+    boss.wait_for("Draft.state.feed.some((line) => line.text.endsWith(', 1st on their list.'))")
 
 
 # ── When the room has to stand still ─────────────────────────────────────────

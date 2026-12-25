@@ -11,7 +11,7 @@
 --   * Queries that read a league table say `WHERE league_id = ?`. A test reads the code and checks.
 --   * "One of player_id / pro_team_id": a roster spot holds either a player or a whole pro team.
 
-PRAGMA user_version = 3;
+PRAGMA user_version = 4;
 
 -- ═══ PEOPLE ══════════════════════════════════════════════════════════════════
 
@@ -493,7 +493,7 @@ CREATE TABLE trade_votes (
 ) STRICT;
 
 -- ═══ DRAFT ═══════════════════════════════════════════════════════════════════
--- Private to one manager: draft_queue_items, and chosen_* in draft_teams. Pages send them only to that team.
+-- Private to one manager: draft_queue_items, and chosen_* and choice_* in draft_teams. Pages send them only to that team.
 
 CREATE TABLE drafts (
     id           INTEGER PRIMARY KEY,
@@ -530,6 +530,9 @@ CREATE TABLE draft_teams (
     last_seen_ms INTEGER,
     chosen_player_id   INTEGER REFERENCES players(id),    -- selected in the room this turn, not confirmed yet.
     chosen_pro_team_id INTEGER REFERENCES pro_teams(id),  -- Used first if time runs out
+    choice_no    INTEGER NOT NULL DEFAULT 0,         -- goes up each time the two lines above change, also when they are cleared
+    choice_page  TEXT,                               -- the open page that made this choice, and which of its taps it was.
+    choice_tap   INTEGER,                            -- An older tap is refused with these three, see Tap in services/draft.py
     my_version   INTEGER NOT NULL DEFAULT 1,         -- goes up when this manager's queue or choice changes, so his other devices notice
     PRIMARY KEY (draft_id, team_id),
     UNIQUE (league_id, draft_id, team_id),

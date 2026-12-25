@@ -136,7 +136,7 @@ def change_list():
     try:
         draft_id = draft.open_lobby(g.league["id"], g.user["id"])
         after = _changed(before, item, request.form.get("do"))
-        problems = draft.set_queue(g.league["id"], draft_id, g.team["id"], after, before)
+        problems = draft.set_queue(g.league["id"], draft_id, g.team["id"], after, before, in_the_room=False)
     except DraftError as error:
         flash(draft_text.refusal(str(error), g.league["id"], None), "error")
     else:

@@ -194,8 +194,12 @@ class Board:
 
     def suggestion(self, team_id):
         """What this team gets if time runs out:
-            {"item": ("player", 7), "source": "queue", "place": 2}      2nd on their list
+            {"item": ("player", 7), "source": "queue", "place": 1}      1st on their list
         source is 'chosen' (selected in the room), 'queue' (their list) or 'auto' (best projected).
+
+        place counts as the room does: only those on the list who are still free and fit. The others stand under
+        "Skipped" there and have no number. So whoever goes in from the list is always the 1st on it at that moment,
+        also if two others stood above them when the draft began. The feed uses the same number.
 
         This is the ONLY place that decides it. The page shows this answer and the clock drafts it,
         so the two cannot disagree. None if nobody fits.
@@ -205,9 +209,9 @@ class Board:
         if chosen and self.why_not(team_id, chosen) is None:
             return {"item": chosen, "source": "chosen", "place": None}
 
-        for place, item in enumerate(get_list(self.league_id, self.draft_id, team_id), 1):
+        for item in get_list(self.league_id, self.draft_id, team_id):
             if self.why_not(team_id, item) is None:
-                return {"item": item, "source": "queue", "place": place}
+                return {"item": item, "source": "queue", "place": 1}
 
         best = self.best_who_fit(team_id, 1)
         return {"item": best[0], "source": "auto", "place": None} if best else None
