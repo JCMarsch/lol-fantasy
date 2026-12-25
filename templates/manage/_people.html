@@ -1,0 +1,8 @@
+{# Everybody in the league, each on their team's colour. #}
+<ul class="mgr">
+  {% for person in people %}{% set worn = kit(person.fantasy_team_id) %}
+  <li class="{{ 'kit-' ~ worn[0] if person.fantasy_team_id else 'no-team' }}">{% if person.fantasy_team_id %}{{ crest(worn, 30) }}{% endif %}
+    <span class="t"><b>{{ person.team_name or "No team" }}</b><small>{{ person.display_name }}{% if person.user_id == g.user.id %}, you{% endif %}{% if person.role == "commissioner" %}. Runs the league{% endif %}</small></span>
+    <a class="btn" href="{{ url_for('manage.member', user_id=person.user_id) }}" aria-label="Manage {{ person.display_name }}">Manage</a></li>
+  {% endfor %}
+</ul>

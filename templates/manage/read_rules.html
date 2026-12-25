@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% set tab = "league" %}
+{% set page = "rules" %}
+{% block title %}Rules{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/leagues.css') }}">{% endblock %}
+{% macro table(caption, keys) %}
+<table class="kv"><caption>{{ caption }}</caption>{% for key in keys if rules.scoring[key] %}
+  <tr><th scope="row">{{ words.QUESTIONS["scoring." ~ key][0] }}{% if words.QUESTIONS["scoring." ~ key][1] %}<small>{{ words.QUESTIONS["scoring." ~ key][1] }}</small>{% endif %}</th><td>{{ "+" if rules.scoring[key] > 0 }}{{ words.number(rules.scoring[key]) }}</td></tr>{% endfor %}</table>
+{% endmacro %}
+{% block content %}
+{% call ui.strip("Rules", "How points are scored and moves are made.", champion=champion) %}{% if g.member.role == "commissioner" and league.status != "complete" %}<a class="btn white" href="{{ url_for('manage.rules') }}">Edit rules</a>{% endif %}{% endcall %}
+{% if not rules %}<div class="narrow"><section class="panel">{{ ui.empty("No rules yet", "They appear here as soon as they are set.") }}</section></div>
+{% else %}
+<div class="wrap cols"><div>
+  {% if coming %}<section class="panel"><h2>What changes soon</h2>{% for start, lines in coming %}<p><b>From {{ start|day }}</b></p><ul class="plainlist">{% for line in lines %}<li>{{ line }}</li>{% endfor %}</ul>{% endfor %}</section>{% endif %}
+  <section class="panel rules">
+    <h2 id="scoring">Scoring</h2>
+    <p class="note">A player scores in every game they play. For example {{ example.said }}:</p>
+    <p class="sumline">{% for part in example.parts %}{% if loop.first %}{{ words.number(part) }}{% else %}{{ " \u2212 " if part < 0 else " + " }}{{ words.number(part|abs) }}{% endif %}{% endfor %} = <b>{{ words.number(example.total) }}</b></p>
+    <div class="split">{{ table("Each game a player plays", words.PLAYER_POINTS) }}
+      {% if rules.season.roster|selectattr("slot", "equalto", "Team")|list %}{{ table("Each game your pro team plays", words.TEAM_POINTS) }}{% endif %}</div>
+    {% set pays = words.CHOICES["season.series"]|selectattr(0, "equalto", rules.season.series)|first %}
+    <table class="kv rl"><tr><th scope="row">Longer matches</th><td>{{ pays[1] }}<small>{{ pays[2] }}</small></td></tr></table>
+    {% for title, rows in groups %}
+    <h2>{{ title }}</h2>
+    <table class="kv rl">
+      {% if title == "Season" %}
+      <tr><th scope="row">Competition</th><td>{{ competition.name if competition else "Not chosen yet" }}</td></tr>
+      <tr><th scope="row">Managers</th><td>{{ g.teams|length if league.status in ("active", "complete") else league.max_teams }}</td></tr>
+      <tr><th scope="row">Length</th><td>{% if weeks %}{{ weeks|length }} week{{ "s" if weeks|length != 1 }}<small>{{ weeks[0].starts_on|day }} to {{ weeks[-1].ends_on|day }}</small>{% else %}Known when the fixtures are published{% endif %}</td></tr>
+      {% endif %}
+      {% for asked, answer, meaning in rows %}<tr><th scope="row">{{ asked }}</th><td>{{ answer }}{% if meaning %}<small>{{ meaning }}</small>{% endif %}</td></tr>{% endfor %}
+    </table>
+    {% endfor %}
+  </section>
+</div>
+<aside class="rail">
+  <section><h2>Who sets these</h2><p class="note">{{ runs_it|join(" and ") }} run{{ "s" if runs_it|length == 1 }} this league and can change them. During the season a change starts with the next week that hasn't begun, so points from before stay as they are.</p></section>
+  <section><h2>Last change</h2>{% if last_change %}<p class="note">{{ last_change.who or "The server" }}, {{ last_change.at|when }}</p>{% if last_change.changes %}<ul class="plainlist">{% for line in last_change.changes %}<li>{{ line }}</li>{% endfor %}</ul>{% else %}<p>{{ last_change.message }}</p>{% endif %}{% else %}<p class="note">None since the season started.</p>{% endif %}</section>
+</aside></div>
+{% endif %}
+{% endblock %}

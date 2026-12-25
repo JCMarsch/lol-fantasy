@@ -1,0 +1,25 @@
+{# The frame of every Admin page: the list of sections on the left, and the page itself. On a phone the list is the first
+   page, and the others have a link back to it. An Admin page fills the block "section_body". #}
+{% extends "base.html" %}
+{% import "_shared/forms.html" as forms with context %}
+{% import "_shared/bands.html" as bands with context %}
+{% set tab = "league" %}
+{% set page = "manage" %}
+{% block title %}Admin{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/leagues.css') }}">{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/leagues.js') }}"></script>{% endblock %}
+{% block content %}
+{{ ui.strip("Admin", "Only those who run the league see this.", champion=champion) }}
+<div class="wrap setcols{{ ' first' if section == 'index' }}">
+  <nav class="side-nav" aria-label="Admin"><ul>
+    <li class="wide-only"><a href="{{ url_for('manage.index') }}"{% if section == "index" %} aria-current="page"{% endif %}><span>Overview</span></a></li>
+    {% for key, title, now, address in sections %}
+    <li><a href="{{ address }}"{% if section == key %} aria-current="page"{% endif %}><span>{{ title }}<small>{{ now }}</small></span>{{ icon("right", 18) }}</a></li>
+    {% endfor %}
+  </ul></nav>
+  <div class="setbody">
+    {% if section != "index" %}<a class="setback" href="{{ url_for('manage.index') }}">{{ icon("left", 18) }}All settings</a>{% endif %}
+    {% block section_body %}{% endblock %}
+  </div>
+</div>
+{% endblock %}

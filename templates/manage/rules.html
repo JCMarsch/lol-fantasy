@@ -1,0 +1,33 @@
+{% extends "manage/_frame.html" %}
+{% import "manage/_rules.html" as rule_form with context %}
+{% block title %}Edit rules{% endblock %}
+{% block section_body %}
+{% set status = league.status %}
+{% set fixed = ["season.format", "season.roster", "draft"] if status == "active" else [] %}
+{% set last_season = league.previous_league_id %}
+{% if status == "drafting" %}
+<section class="panel"><h2>The rules are set</h2><p>They can't change between the setup and the end of the draft. If something is wrong, open the setup again on the <a href="{{ url_for('manage.index') }}">Overview</a>.</p>
+  <div class="acts"><a class="btn" href="{{ url_for('manage.read_rules') }}">Read the rules</a></div></section>
+{% else %}
+<p class="setintro">{% if status == "setup" %}Everything can change until the setup is done.{% elif next_week %}A rule you change starts with {{ next_week.label }} on {{ next_week.starts_on|day }}. Weeks before that keep their points.{% else %}The last week has begun, so no rule can change any more.{% endif %}</p>
+{% if errors %}<p class="ferr top" role="alert">Nothing is saved yet. {{ errors.season or errors.league or "Have a look at the marked answers." }}</p>{% endif %}
+<form method="post" class="rulesform" data-competitions="competitions">{{ ui.csrf() }}
+  {% for key, title, first, advanced in words.SECTIONS %}
+  <section class="panel" id="{{ key }}"><h2>{{ title }}</h2>
+    {% if key == "season" %}
+    {{ ui.field("League name", "name", request.form.get("name", league.name), maxlength=40, required=true) }}
+    {% if errors.name %}<p class="ferr">{{ errors.name }}</p>{% endif %}
+    {% if status == "setup" %}{{ forms.stepper("teams", "Managers", request.form.get("teams", league.max_teams), [2, g.teams|length]|max, most_teams, error=errors.teams) }}
+    <p class="cap" data-capacity hidden></p>{% endif %}
+    {% endif %}
+    {% if fixed and (key == "draft" or key in ("season", "lineup")) %}<p class="lockn">{{ icon("lock", 16) }}<span>{{ "The draft is over. You can change this for next season." if key == "draft" else "Set by the draft: " ~ ("how somebody wins" if key == "season" else "who is in each team") ~ ". You can change it for next season." }}</span></p>{% endif %}
+    {{ rule_form.questions(first, fixed) }}
+    {% if advanced and key == "draft" and fixed %}{{ rule_form.questions(advanced, fixed) }}
+    {% elif advanced %}{% call forms.more("Advanced", words.advanced_now(advanced, rules)) %}{{ rule_form.questions(advanced, fixed) }}{% endcall %}{% endif %}
+  </section>
+  {% endfor %}
+  {% call forms.save_bar() %}<button class="btn main">Save the rules</button><a class="btn plain" href="{{ url_for('manage.read_rules') }}">Cancel</a>{% endcall %}
+</form>
+<script type="application/json" id="competitions">{{ ([fits] if fits else [])|tojson }}</script>
+{% endif %}
+{% endblock %}

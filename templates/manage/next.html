@@ -1,0 +1,16 @@
+{% extends "manage/_frame.html" %}
+{% import "manage/_rules.html" as rule_form with context %}
+{% block title %}Next season{% endblock %}
+{% block section_body %}
+<section class="panel"><h2>Start next season</h2>
+  <p>{{ people|length }} {{ "people come" if people|length != 1 else "person comes" }} along, with their teams, names, crests and rules. You can still change all of it before the draft.</p>
+  {% if errors.league %}<p class="ferr">{{ errors.league }}</p>{% endif %}
+</section>
+<form method="post">{{ ui.csrf() }}
+  <h2 class="between">Which competition?</h2>
+  {{ rule_form.competitions_list(competitions, form.competition_id, errors.competition_id) }}
+  <section class="panel"><h2>When do you draft?</h2>{{ rule_form.when_to_draft(form.draft_day or "", form.draft_time or "", errors.draft_day) }}
+    <p class="note">The weeks come from the fixture list. A week that has already begun is left out. If the fixtures aren't published yet, the weeks follow later.</p>
+    <div class="acts"><button class="btn main"{% if not competitions %} disabled{% endif %}>Start next season</button></div></section>
+</form>
+{% endblock %}

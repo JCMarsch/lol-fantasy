@@ -1,0 +1,59 @@
+{# Making a league: one form, shown one step at a time by leagues.js. Without JavaScript all steps stand below each other. #}
+{% extends "base.html" %}
+{% import "_shared/forms.html" as forms with context %}
+{% import "manage/_rules.html" as rule_form with context %}
+{% block title %}Create a league{% endblock %}
+{% block body_class %}wizard{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/leagues.css') }}">{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/leagues.js') }}"></script>{% endblock %}
+{% macro step(number, name, title, say="") %}
+<section class="wstep" data-step-name="{{ name }}" aria-labelledby="step-{{ number }}">
+  <p class="stepno">Step {{ number }} of 5</p><h1 class="wtitle" id="step-{{ number }}" tabindex="-1">{{ title }}</h1>{% if say %}<p class="sub-p">{{ say }}</p>{% endif %}
+  {{ caller() }}
+</section>
+{% endmacro %}
+{% block content %}
+<form method="post" class="wrap wiz rulesform" data-wizard data-competitions="competitions" novalidate>{{ ui.csrf() }}
+  <ol class="steps" aria-label="Steps" hidden></ol>
+  <div class="wbody">
+    {% if errors %}<p class="ferr top" role="alert">Nothing is saved yet. Have a look at the marked answers.</p>{% endif %}
+    {% call step(1, "Competition", "Which competition?", "Your league follows its real matches.") %}
+      <div class="chips js-only" role="group" aria-label="Region"{% if regions|length < 2 %} hidden{% endif %}><button type="button" data-show-region="" aria-pressed="true">All</button>{% for region in regions %}<button type="button" data-show-region="{{ region }}" aria-pressed="false">{{ region }}</button>{% endfor %}</div>
+      {{ rule_form.competitions_list(competitions, form.competition_id, errors.competition_id) }}
+      <p class="note">No date yet? You can set the league up all the same. Its weeks are filled in when the fixtures are published.</p>
+    {% endcall %}
+    {% call step(2, "Managers and season", "Who's playing, and how?") %}
+      <div class="panel">
+        {{ ui.field("League name", "name", form.name or "", maxlength=40, required=true, autocomplete="off") }}
+        {% if errors.name %}<p class="ferr">{{ errors.name }}</p>{% endif %}
+        {{ ui.field("Your team's name", "team_name", form.team_name or "", help="Up to 30 characters, so it fits on everyone's phone. Leave it empty if you only run the league.", maxlength=30, autocomplete="off") }}
+        {% if errors.team_name %}<p class="ferr">{{ errors.team_name }}</p>{% endif %}
+        {{ forms.stepper("teams", "Managers", form.teams or 8, 2, most_teams, help="With you", error=errors.teams) }}
+        <p class="cap" data-capacity hidden></p>
+      </div>
+      <div class="panel">{{ rule_form.questions(["season.format", "playoffs.teams"]) }}<p class="cap" data-length hidden></p></div>
+    {% endcall %}
+    {% call step(3, "Line-up and scoring", "Line-up and scoring", "These are the usual rules. Change what you like, or carry on.") %}
+      <div class="panel">{{ rule_form.questions(["season.roster"]) }}</div>
+      <div class="panel"><h2>Points</h2>{{ rule_form.questions(["scoring", "season.series"]) }}</div>
+    {% endcall %}
+    {% call step(4, "Adding players and trades", "Adding players and trades") %}
+      <div class="panel">{{ rule_form.questions(["waivers.mode"]) }}
+        {% call forms.more("Advanced", words.advanced_now(words.SECTIONS[3][3], rules)) %}{{ rule_form.questions(words.SECTIONS[3][3]) }}{% endcall %}</div>
+      <div class="panel">{{ rule_form.questions(["trades.veto"]) }}
+        {% call forms.more("Advanced", words.advanced_now(words.SECTIONS[4][3], rules)) %}{{ rule_form.questions(["trades.veto_votes", "trades.veto_hours"]) }}
+        <p class="note" data-rule="trades.deadline_week" data-if="trades.veto" data-is="managers commissioner none">A last week for trades can be set in the rules, once the league has its weeks.</p>{% endcall %}</div>
+      <div class="panel">{% call forms.more("Advanced: when line-ups lock", words.advanced_now(words.SECTIONS[1][3], rules)) %}{{ rule_form.questions(words.SECTIONS[1][3]) }}{% endcall %}</div>
+    {% endcall %}
+    {% call step(5, "Draft", "When do you draft?", "You can change the date later. Everyone sees it in their own time.") %}
+      <div class="panel">{{ rule_form.when_to_draft(form.draft_day or "", form.draft_time or "", errors.draft_day) }}</div>
+      <div class="panel">{{ rule_form.questions(words.SECTIONS[5][2]) }}
+        {% call forms.more("Advanced", words.advanced_now(words.SECTIONS[5][3], rules)) %}{{ rule_form.questions(words.SECTIONS[5][3]) }}{% endcall %}</div>
+    {% endcall %}
+    <div class="wnav"><button type="button" class="btn plain" data-back hidden>Back</button><button type="button" class="btn main" data-next hidden>Next</button><button class="btn main" data-send{% if not competitions %} disabled{% endif %}>Create league</button></div>
+  </div>
+  <aside class="wsum" hidden><div class="panel"><h2 data-sum="name">Your league</h2>
+    <dl><dt>Competition</dt><dd data-sum="competition"></dd><dt>Managers</dt><dd data-sum="teams"></dd><dt>Format</dt><dd data-sum="format"></dd><dt>Each team has</dt><dd data-sum="roster"></dd></dl></div></aside>
+</form>
+<script type="application/json" id="competitions">{{ competitions|tojson }}</script>
+{% endblock %}

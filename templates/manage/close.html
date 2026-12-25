@@ -1,0 +1,13 @@
+{% extends "manage/_frame.html" %}
+{% block title %}Close league{% endblock %}
+{% block section_body %}
+<section class="panel"><h2>Close league</h2>
+  <p>When the season is over, close it. The table, the teams and the history stay for everyone to read, and nothing in them can change any more. After that you can start the next season.</p>
+  {% for line in unfinished %}<p class="cap tight">{{ line }}</p>{% endfor %}
+  <form method="post">{{ ui.csrf() }}
+    {{ forms.select("champion", "Who won?", choices, likely or "", "Their name goes in the list of champions") }}
+    {{ forms.toggle("sure", "I'm sure", False, "It can't be opened again from here.") }}
+    <div class="acts"><button class="btn danger">Close the league</button></div>
+  </form>
+</section>
+{% endblock %}

@@ -1,0 +1,31 @@
+{% extends "manage/_frame.html" %}
+{% block title %}Weeks{% endblock %}
+{% block section_body %}
+<section class="panel flush"><div class="phd"><h2>Weeks</h2>
+  <p>{% if competition %}They follow the fixtures of {{ competition.name }}. A week that has begun never moves.{% else %}This league follows no competition yet.{% endif %}</p></div>
+  {% if weeks %}
+  <ul class="rows weekrows">
+    {% for week in weeks %}
+    <li><div class="t"><b class="name">{{ week.label }}{% if week.kind == "playoff" %} <span class="tag">Playoffs</span>{% endif %}</b>
+        <small>{{ week.starts_on|day }} to {{ week.ends_on|day }}</small>
+        {% if week.state in ("open", "locked") %}<small>{% if week.locks_at %}Line-ups lock {{ week.locks_at|when }}{% if week.claims_at %}, claims are settled {{ week.claims_at|when }}{% endif %}{% else %}No lock yet: the times of the matches aren't known{% endif %}</small>
+        {% if week.hours_open is not none %}<small{% if week.hours_open < 12 %} class="tight"{% endif %}>Line-ups can be changed for {{ week.hours_open }} hours before it</small>{% endif %}{% endif %}
+        {% if week.is_over %}<small>Still missing: {{ week.missing|join(". ") or "nothing. It closes by itself in a moment" }}.</small>{% endif %}</div>
+      {{ ui.week_state(week.state) }}
+      {% if week.is_over %}<form method="post" action="{{ url_for('manage.close_week', week_no=week.week_no) }}">{{ ui.csrf() }}<button class="btn">Close it anyway</button></form>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}{{ ui.empty("No weeks yet", "They come from the fixture list. If it isn't published yet, you can type them yourself.") }}{% endif %}
+</section>
+{% if league.status != "complete" %}
+<section class="panel"><h2>Look at the fixtures again</h2><p class="note">This happens by itself when the fixture list changes. Do it now if a week looks wrong.</p>
+  <form class="acts" method="post" action="{{ url_for('manage.refresh_weeks') }}">{{ ui.csrf() }}<button class="btn">Get the weeks from the fixtures</button></form></section>
+<section class="panel">{% call forms.more("Type a week yourself", "For fixtures that aren't published yet") %}
+  <form method="post" class="stack" action="{{ url_for('manage.add_week') }}">{{ ui.csrf() }}
+    {{ ui.field("Name", "label", placeholder="Week " ~ (weeks|length + 1), maxlength=40) }}
+    <div class="two">{{ ui.field("First day", "starts_on", type="date", required=true) }}{{ ui.field("Last day", "ends_on", type="date", required=true) }}</div>
+    <p class="note">It goes after the last week. A typed week keeps its days, whatever the fixture list says later.</p>
+    <div class="acts"><button class="btn">Add the week</button></div></form>{% endcall %}</section>
+{% endif %}
+{% endblock %}

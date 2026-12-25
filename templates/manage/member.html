@@ -1,0 +1,20 @@
+{% extends "manage/_frame.html" %}
+{% block title %}{{ person.display_name }}{% endblock %}
+{% block section_body %}
+{% set me = person.user_id == g.user.id %}
+<section class="panel"><h2>{{ person.display_name }}{{ ", you" if me }}</h2>
+  <p class="note">{{ person.team_name or "No team" }}. In the league since {{ person.joined_at[:10]|day }}.</p>
+  <form method="post">{{ ui.csrf() }}
+    {{ forms.toggle("runs_it", "Runs the league", person.role == "commissioner", "They can change everything on these pages, as you can.") }}
+    <div class="acts"><button class="btn main">Save</button></div>
+  </form>
+</section>
+<section class="panel"><h2>{{ "Leave the league" if me else "Take them out" }}</h2>
+  <p class="note">{{ "You are" if me else "They are" }} out at once and can't open the league any more. {% if person.team_name %}{{ person.team_name }} stays, with its players and points, and somebody else can take it over.{% endif %}</p>
+  <div class="acts"><button type="button" class="btn danger" data-open="sure">{{ "Leave" if me else "Take " ~ person.display_name ~ " out" }}</button></div>
+</section>
+<dialog id="sure" aria-labelledby="sure-title"><div class="sh"><h2 id="sure-title">{{ "Leave this league?" if me else "Take " ~ person.display_name ~ " out?" }}</h2><button type="button" class="tool" data-close aria-label="Close">{{ icon("x", 22) }}</button></div>
+  <form class="bd" method="post" action="{{ url_for('manage.remove_member', user_id=person.user_id) }}">{{ ui.csrf() }}
+    <p>{{ "You" if me else "They" }} can only come back with a new link.</p>
+    <div class="acts"><button class="btn danger">{{ "Leave" if me else "Take them out" }}</button><button type="button" class="btn plain" data-close>Cancel</button></div></form></dialog>
+{% endblock %}

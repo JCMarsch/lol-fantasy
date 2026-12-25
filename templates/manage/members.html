@@ -1,0 +1,7 @@
+{% extends "manage/_frame.html" %}
+{% block title %}Managers{% endblock %}
+{% block section_body %}
+<section class="panel flush"><div class="phd"><h2>Managers</h2><p>Choose somebody to let them run the league too, or to take them out.</p></div>
+  {% include "manage/_people.html" %}</section>
+<p class="note outside">To change whose team is whose, go to <a href="{{ url_for('manage.teams') }}">Teams</a>. To let somebody new in, send them <a href="{{ url_for('manage.invites') }}">a link</a>.</p>
+{% endblock %}

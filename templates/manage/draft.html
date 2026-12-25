@@ -1,0 +1,13 @@
+{% extends "manage/_frame.html" %}
+{% import "manage/_rules.html" as rule_form with context %}
+{% block title %}Draft date{% endblock %}
+{% block section_body %}
+<section class="panel"><h2>Draft date</h2>
+  <p class="note">{% if at %}It is set for {{ at|when }}.{% else %}There is no date yet.{% endif %} Everyone sees it in their own time. The draft never starts by itself: you start it in the draft room.</p>
+  <form method="post">{{ ui.csrf() }}
+    {{ rule_form.when_to_draft(*local) }}
+    <div class="acts"><button class="btn main">Save</button></div>
+  </form>
+</section>
+<p class="note outside">Pick order and the time for each pick are in the <a href="{{ url_for('manage.rules') }}#draft">rules</a>.</p>
+{% endblock %}
