@@ -37,6 +37,7 @@
 .checks li { display: flex; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
 .checks li:first-child { border-top: 0; }
 .checks a { flex: 1; min-height: 44px; color: var(--text); }
+.checks a:not(:has(small)) { margin-block: -11px; padding-block: 11px; }   /* one line: easy to tap, without a gap below */
 .checks b, .checks small { display: block; }
 .checks small { color: var(--text-2); line-height: 1.4; }
 .checks .i { flex: none; margin-top: 2px; color: var(--text-2); }

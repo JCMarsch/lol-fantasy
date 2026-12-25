@@ -80,7 +80,7 @@ def index():
                       url_for("site.names")))
     if labels:
         to_do.append((f"{len(labels)} label{'s' if len(labels) > 1 else ''} without a competition",
-                      "Only matters if a league plays with them.", url_for("site.competitions") + "#labels"))
+                      f"Only matters if a league plays with {'them' if len(labels) > 1 else 'it'}.", url_for("site.competitions") + "#labels"))
     to_do += [(sentence, "", url_for("site.jobs")) for sentence in jobs.problems()]
     to_do += [(f"{job['title']}: the last run had a problem", "", url_for("site.jobs"))
               for job in jobs.overview() if job["problem"]]

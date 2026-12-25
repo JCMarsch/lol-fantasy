@@ -44,3 +44,4 @@
 .said.bad { color: var(--loss); }
 .linkbox { margin: 12px 0; padding: 12px 14px; border-radius: var(--r-ctl); background: var(--sunken); font-weight: 600; word-break: break-all; }
 .checks .todo + .todo { margin-top: 8px; }
+.panel > form.acts:not(:last-child) { margin-bottom: 18px; }   /* "Fetch the results now", with a line and a fold-out below it */
