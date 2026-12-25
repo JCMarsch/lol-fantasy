@@ -23,6 +23,7 @@ USER_AGENT = "fantasy-league-importer/1.0"
 
 PAUSE_SECONDS = 3                        # before every request
 BACK_OFF_SECONDS = (15, 60, 180)         # when told to slow down, then we give up
+LONGEST_WAIT = 600                       # told to stay away for longer than this: give up at once
 PAGE_SIZE = 500                          # the most one request may return
 MOST_PAGES = 40                          # a stop, in case something goes round in circles
 TRY_LATER = ("ratelimited", "maxlag", "readonly")
@@ -42,10 +43,10 @@ def _ask(params):
         error = (data or {}).get("error")
 
         if response.status_code in (429, 503) or (error and error.get("code") in TRY_LATER):
-            if back_off is None:
-                break
             asked_for = base.whole_number(response.headers.get("Retry-After")) or 0
-            time.sleep(min(max(back_off, asked_for), 600))
+            if back_off is None or asked_for > LONGEST_WAIT:
+                break
+            time.sleep(max(back_off, asked_for))
             continue
         if error:
             raise base.SourceError(f"Leaguepedia refused the question: {error.get('info') or error.get('code')}")
@@ -53,7 +54,7 @@ def _ask(params):
             raise base.SourceError(f"Leaguepedia sent no data (status {response.status_code}). "
                                    "Try again later, or upload a CSV.")
         return [row["title"] for row in data["cargoquery"]]
-    raise base.SourceError("Leaguepedia asked us to slow down, more than once. Try again later.")
+    raise base.SourceError("Leaguepedia asked us to slow down. Try again later.")
 
 
 def _json(response):
@@ -200,11 +201,15 @@ def _game_from(row):
         minutes = round(float(row.get("Gamelength Number") or ""), 2)
     except ValueError:
         pass
+    if minutes is not None and not 0 < minutes < 1000:   # 'nan' and 'inf' are numbers to Python
+        minutes = None
     game = base.Game(key=row["GameId"], series_key=row["MatchId"], label=row["OverviewPage"],
                      game_no=base.whole_number(row.get("N GameInMatch")), minutes=minutes)
-    winner = row.get("WinTeam")
-    for side in ("1", "2"):
-        team = _team(row.get(f"Team{side}"))
+    sides = [_team(row.get("Team1")), _team(row.get("Team2"))]
+    winner = _team(row.get("WinTeam"))
+    if winner not in sides:                              # another spelling: that does not make two losers
+        winner = None
+    for side, team in zip(("1", "2"), sides):
         if team:
             game.teams.append(base.TeamLine(
                 team, int(team == winner) if winner else None,

@@ -33,6 +33,9 @@ SERIES_PLAN = ("team_a_id", "team_b_id", "best_of", "starts_at", "match_date", "
 PLAYER_COLUMNS = ("player_id", "pro_team_id", "champion", "kills", "deaths", "assists", "cs", "win", "corrected")
 TEAM_COLUMNS = ("pro_team_id", "win", "deaths", "barons", "dragons", "corrected")
 
+# A played match whose day was wrong at the source is looked for this many days around.
+A_FEW_DAYS = 7
+
 
 class IngestError(Exception):
     """str(error) is a sentence for the site admin."""
@@ -85,6 +88,9 @@ def _import(competition_id, source, games):
     batch = source.fetch(dict(competition), labels, games=games)     # may be slow: no transaction is open yet
 
     with db.transaction():
+        if pro.labels_of(competition_id, source.name) != labels:
+            # The fixture list in hand is not the whole one any more. Storing it could cancel matches.
+            raise IngestError("The labels were changed while the source was read. Run the import again.")
         importer = _Import(competition, source.name, _now())
         importer.store(batch, set(labels))
         kind = "results" if games else "schedule"
@@ -231,6 +237,8 @@ class _Import:
             return number
 
         row = _merged(old, new, self.in_charge)
+        if row["state"] == "cancelled" and old["games"]:
+            self.problem(f"The match on {row['match_date']} is cancelled but has statistics. They still count.")
         if row != old:
             pro.save_series(row)
             self.report["changed_series"] += 1
@@ -250,8 +258,9 @@ class _Import:
     # ── Games ────────────────────────────────────────────────────────────────
 
     def _store_games(self, games, series_ids):
-        """Returns {player id: (match day, team id, role)} from the newest game of each player."""
+        """Returns {player id: (match day, team id, role, may it change him)} from each player's newest game."""
         newest = {}
+        self._free_reused_keys(games, series_ids)
         all_keys = {game.key for game in games}
         for game in sorted(games, key=lambda item: item.key):
             try:
@@ -262,15 +271,32 @@ class _Import:
                 continue
             if stored is None:
                 continue
-            day, players = stored
+            day, players, may_change = stored
             for line in game.players:
                 number = self.player_ids[line.player]
                 if number in players and line.role and (number not in newest or day >= newest[number][0]):
-                    newest[number] = (day, self.team_ids[line.team], line.role)
+                    newest[number] = (day, self.team_ids[line.team], line.role, may_change)
         return newest
 
+    def _free_reused_keys(self, games, series_ids):
+        """Leaguepedia's ids are places in a list. When a match is put in front of others, or two are
+        swapped, an id we stored now means another match. The stored game gives its id up, and is
+        found again by its match and number."""
+        for game in games:
+            stored = pro.game_from_source(self.source, game.key)
+            series_id = series_ids.get(game.series_key)
+            if not stored or not series_id or stored["series_id"] == series_id:
+                continue
+            old = pro.series(stored["series_id"])
+            if {self.team_ids.get(line.team) for line in game.teams} != {old["team_a_id"], old["team_b_id"]}:
+                pro.take_over_game(stored["id"], self.source, f"{game.key} (was game {stored['id']})")
+
     def _store_game(self, game, series_ids, all_keys):
-        """Returns (match day, ids of the players stored), or None if the game was not stored."""
+        """Returns (match day, the players stored, may this source change the game), or None if the
+        game was not stored."""
+        if not all(line.team for line in game.teams + game.players):
+            self.problem(f"Game {game.key} has a line without a team. Not stored.")
+            return None
         known = all(self.team_ids.get(line.team) for line in game.teams + game.players) \
             and all(self.player_ids[line.player] for line in game.players)
         if not known:
@@ -288,6 +314,10 @@ class _Import:
             return None
         if any(line.win is None for line in game.teams + game.players):
             self.problem(f"Game {game.key} has no winner yet. Not stored.")
+            return None
+        won = {self.team_ids[line.team]: line.win for line in game.teams}
+        if sum(won.values()) != 1 or any(line.win != won.get(self.team_ids[line.team]) for line in game.players):
+            self.problem(f"Game {game.key} does not say clearly who the winner is. Not stored.")
             return None
         if not game.game_no:
             self.problem(f"Game {game.key} has no game number. Not stored.")
@@ -325,7 +355,9 @@ class _Import:
             self.report["changed_games"] += 1
         if changed:
             self.days.add(series["match_date"])
-        return series["match_date"], players
+        if len(game.players) != 10:                      # who is missing scores nothing, so somebody has to know
+            self.problem(f"Game {game.key} lists {len(game.players)} players, not 10.")
+        return series["match_date"], players, may_change
 
     def _store_player_lines(self, game_id, game, may_change):
         """Returns ({player id: team id} of the lines taken from the source, did anything change)."""
@@ -352,12 +384,20 @@ class _Import:
 
         # A line the source has since given to somebody else must go, or the game counts twice.
         # Only when the new list of that team is complete, so a half-loaded page removes nothing.
+        # A line of a team that is not in this match goes too: its name was matched wrongly before.
         complete = {team_id for team_id, players in Counter(listed.values()).items() if players == 5}
+        teams = {self.team_ids[line.team] for line in game.teams}
         for number, old in stored.items():
-            if may_change and number not in listed and old["pro_team_id"] in complete and not old["corrected"]:
+            gone = number not in listed and (old["pro_team_id"] in complete or old["pro_team_id"] not in teams)
+            if may_change and gone and not self._kept_by_hand(game, old):
                 pro.delete_player_line(game_id, number)
                 changed = True
         return listed, changed
+
+    def _kept_by_hand(self, game, line):
+        if line["corrected"]:
+            self.problem(f"Game {game.key} has a line corrected by hand that the source no longer has. It was kept.")
+        return line["corrected"]
 
     def _store_team_lines(self, game_id, game, may_change):
         stored = {row["pro_team_id"]: _only(row, TEAM_COLUMNS) for row in pro.team_lines(game_id)}
@@ -371,15 +411,20 @@ class _Import:
             if row != old:
                 pro.save_team_line(game_id, row)
                 changed = True
+        for team_id, old in stored.items():              # a team that is not in this match, see above
+            gone = team_id not in [self.team_ids[line.team] for line in game.teams]
+            if may_change and gone and not self._kept_by_hand(game, old):
+                pro.delete_team_line(game_id, team_id)
+                changed = True
         return changed
 
     # ── The pool ─────────────────────────────────────────────────────────────
 
     def _store_pool(self, newest, pool):
         """Who can be drafted, with which team and role. A game played says more than a team list."""
-        for number, (day, team_id, role) in sorted(newest.items()):
+        for number, (day, team_id, role, may_change) in sorted(newest.items()):
             if day >= pro.latest_day(self.competition_id, number):      # an old file does not move him back
-                self._set_pool(number, team_id, role)
+                self._set_pool(number, team_id, role, may_change)
 
         listed = {}
         for entry in pool:
@@ -392,10 +437,12 @@ class _Import:
                 continue                                 # his games already say where he plays
             if len({team_id for team_id, _ in player["places"]}) > 1:
                 self.problem(f"{player['name']} is on the lists of two teams. Check which one is right.")
-            self._set_pool(number, *player["places"][0])
+            self._set_pool(number, *player["places"][0], self.in_charge)
 
-    def _set_pool(self, number, team_id, role):
+    def _set_pool(self, number, team_id, role, may_change):
         row = pro.pool_row(self.competition_id, number)
+        if row and not may_change:
+            return
         if row and (row["set_by_admin"] or (row["pro_team_id"], row["role"]) == (team_id, role)):
             return
         active = row["active"] if row else 1
@@ -412,7 +459,12 @@ def _match_series(found, stored, stored_id_of, complete_schedule):
     The surest sign is tried first for all matches, then the next one for those left over.
     """
     def holds_its_games(new, old):
-        return old["id"] == stored_id_of.get(new["key"])
+        if old["id"] != stored_id_of.get(new["key"]):
+            return False
+        # An id can come to mean another match (see _free_reused_keys). Then the stored one is still
+        # on the list, under a new id.
+        return _same_teams(new, old) or not any(_same_teams(other, old) and _days_apart(other, old) <= A_FEW_DAYS
+                                                for other in found)
 
     def has_its_lolesports_id(new, old):
         return new["lolesports_id"] is not None and old["lolesports_id"] == new["lolesports_id"]
@@ -429,6 +481,14 @@ def _match_series(found, stored, stored_id_of, complete_schedule):
     def moved_to_another_day(new, old):
         return complete_schedule and _same_teams(new, old) and not old["games"] and old["state"] != "finished"
 
+    def day_was_put_right(new, old):                     # a played match whose date was wrong
+        return complete_schedule and _same_teams(new, old) and new["state"] in ("live", "finished") \
+            and _days_apart(new, old) <= A_FEW_DAYS
+
+    def one_team_was_put_right(new, old):                # nobody plays two matches at the same moment
+        shared = {new["team_a_id"], new["team_b_id"]} & {old["team_a_id"], old["team_b_id"]} - {None}
+        return bool(shared) and new["starts_at"] is not None and new["starts_at"] == old["starts_at"]
+
     def teams_were_not_known(new, old):
         teams_new = {new["team_a_id"], new["team_b_id"]}
         teams_old = {old["team_a_id"], old["team_b_id"]}
@@ -439,7 +499,7 @@ def _match_series(found, stored, stored_id_of, complete_schedule):
     free = {old["id"]: old for old in stored}
     matches = {}
     for is_same in (holds_its_games, has_its_lolesports_id, same_teams_same_day, same_teams_about_the_same_time,
-                    moved_to_another_day, teams_were_not_known):
+                    moved_to_another_day, day_was_put_right, one_team_was_put_right, teams_were_not_known):
         for new in found:
             candidates = [old for old in free.values() if new["key"] not in matches and is_same(new, old)]
             if candidates:

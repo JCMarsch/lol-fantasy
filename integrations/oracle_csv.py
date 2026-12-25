@@ -57,6 +57,8 @@ class OracleCsv:
                     raise base.SourceError("This is not an Oracle's Elixir match file. "
                                            f"It has no column called {', '.join(missing)}.")
                 for row in reader:
+                    if any(row[name] is None for name in NEEDED):
+                        continue                         # the file was cut off in this line
                     label = f"{row['league']}|{row['year']}|{row['split']}"
                     games.setdefault(label, set()).add(row["gameid"])
                     if label in wanted and row["gameid"]:

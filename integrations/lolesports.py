@@ -9,7 +9,8 @@ and last day. It has no labels of its own.
 
 import os
 import time
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import requests
 
@@ -39,14 +40,24 @@ class Lolesports:
         seen = set()
         for event in _events(competition["lolesports_league_id"], first, last):
             series = _series_from(event)
-            if series and series.key not in seen and first <= (series.starts_at or "")[:10] <= last:
+            if series and series.key not in seen and first <= _local_day(series, competition["time_zone"]) <= last:
                 seen.add(series.key)
                 batch.series.append(series)
         return batch
 
 
+def _local_day(series, zone):
+    """The day where the match is played. An evening in Los Angeles is already the next day in UTC."""
+    if not series.starts_at:
+        return ""
+    return str(datetime.fromisoformat(series.starts_at.replace("Z", "+00:00")).astimezone(ZoneInfo(zone)).date())
+
+
 def _events(league_id, first, last):
     """All events around the competition's dates, page by page, older and newer."""
+    # The pages are in UTC and the dates are local, so look one day further on both sides.
+    first = str(date.fromisoformat(first) - timedelta(days=1))
+    last = str(date.fromisoformat(last) + timedelta(days=1))
     start = _page(league_id, None)
     events = list(start.get("events") or [])
     for direction, wanted in (("older", lambda days: min(days) >= first),

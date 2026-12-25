@@ -8,7 +8,7 @@ Permission is checked by the pages that call this, not here.
 
 import json
 from collections import Counter
-from datetime import timedelta
+from datetime import date, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import clock
@@ -19,6 +19,9 @@ from services import rules, scoring
 KINDS = ("league", "cup", "international")
 PLAYER_NUMBERS = ("kills", "deaths", "assists", "cs", "win", "champion")
 TEAM_NUMBERS = ("win", "deaths", "barons", "dragons")
+
+# After this, a result that has not come is left to the daily fetch. A forfeited match never gets statistics.
+DAYS_TO_ASK_OFTEN = 4
 
 
 class CompetitionError(Exception):
@@ -61,7 +64,20 @@ def set_dates(competition_id, starts_on, ends_on, confirmed):
     pro.set_dates(competition_id, starts_on, ends_on, confirmed)
 
 
+def _check_day(day):
+    """Days are compared as text, so they must all be written the same way."""
+    try:
+        if str(date.fromisoformat(day)) == day:
+            return
+    except (TypeError, ValueError):
+        pass
+    raise CompetitionError(f"{day!r} is not a day. Write it like 2027-04-06.")
+
+
 def _check_dates(starts_on, ends_on):
+    for day in (starts_on, ends_on):
+        if day is not None:
+            _check_day(day)
     if starts_on and ends_on and ends_on < starts_on:
         raise CompetitionError("The last day is before the first day.")
 
@@ -73,10 +89,24 @@ def map_label(source, label, competition_id):
         current = pro.label(source, label)
         was_main = bool(current and current["is_main"] and current["competition_id"] == competition_id)
         pro.set_label(source, label, competition_id, was_main or pro.main_source(competition_id) is None)
+        _keep_in_charge(current)
 
 
 def unmap_label(source, label):
-    pro.set_label(source, label, None, False)
+    with db.transaction():
+        current = pro.label(source, label)
+        pro.set_label(source, label, None, False)
+        _keep_in_charge(current)
+
+
+def _keep_in_charge(before):
+    """`before` = a label as it was. If it left a competition where its source was in charge, and that
+    source has another label there, the source stays in charge. Otherwise every source would be."""
+    if not before or not before["is_main"] or pro.main_source(before["competition_id"]):
+        return
+    others = pro.labels_of(before["competition_id"], before["source"])
+    if others:
+        pro.set_label(before["source"], others[0], before["competition_id"], True)
 
 
 def set_main(source, label):
@@ -137,6 +167,8 @@ def new_team(source, name, short_name=None):
 def new_player(source, key, name):
     """A player we have never had. Returns his id. Two people may share a name."""
     with db.transaction():
+        if pro.player_id(source, key):                   # the button was pressed twice
+            raise CompetitionError(f"{name} is matched already.")
         number = pro.add_player(name)
         pro.set_player_name(source, key, number)
     return number
@@ -168,7 +200,9 @@ def match_same_spelling():
 
 def add_the_new_ones():
     """The admin's "these are all new": create every waiting team and player that has no candidate.
-    Names with a candidate are left for a person to decide. Returns how many were created."""
+    Names with a candidate are left for a person to decide. So is a player that two sources brought:
+    he is created once, and the other source's name for him then has a candidate.
+    Returns how many were created."""
     with db.transaction():
         waiting = unmapped()                             # worked out before anything is created
         done = 0
@@ -179,10 +213,15 @@ def add_the_new_ones():
                 else:
                     new_team(entry["source"], entry["name"])
                     done += 1
+        source_of = {}                                   # the players created here
         for entry in waiting["players"]:
-            if not entry["candidates"]:
-                new_player(entry["source"], entry["key"], entry["name"])
-                done += 1
+            if entry["candidates"]:
+                continue
+            same_name = pro.players_spelled(entry["key"], entry["name"])
+            if any(source_of.get(number, entry["source"]) != entry["source"] for number in same_name):
+                continue
+            source_of[new_player(entry["source"], entry["key"], entry["name"])] = entry["source"]
+            done += 1
     return done
 
 
@@ -213,6 +252,7 @@ def knock_out(competition_id, pro_team_id, day):
 
     A person says this: no source states it reliably, and a guess would empty the pool."""
     _in_competition(competition_id, pro_team_id)
+    _check_day(day)
     pro.set_out_since(competition_id, pro_team_id, day)
 
 
@@ -334,7 +374,8 @@ def standings(competition_id, stage=None):
 
 
 def waiting_for_results(competition_id):
-    """Has a match started two hours ago or more without its result, or finished without all its
-    statistics? Then the results job has reason to ask the source often."""
+    """Has a match of the last days started two hours ago or more without its result, or finished
+    without all its statistics? Then the results job has reason to ask the source often."""
     started_before = (clock.now_utc() - timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    return bool(pro.waiting_for_results(competition_id, started_before))
+    since_day = (clock.now_utc() - timedelta(days=DAYS_TO_ASK_OFTEN)).strftime("%Y-%m-%d")
+    return bool(pro.waiting_for_results(competition_id, started_before, since_day))

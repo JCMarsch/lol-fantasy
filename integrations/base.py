@@ -108,7 +108,7 @@ class Batch:
 def whole_number(text):
     """'7' or '7.0' -> 7. Blank, unreadable or below zero -> None, never 0."""
     text = str(text).strip().removesuffix(".0")
-    return int(text) if text.isdecimal() else None
+    return int(text) if text.isdecimal() and len(text) < 10 else None      # longer is no statistic
 
 
 def role(text):
@@ -128,6 +128,8 @@ def moment(text):
     try:
         parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
     except ValueError:
+        return None
+    if not 2000 <= parsed.year <= 2100:  # a typing mistake, and the edges of the calendar cannot be converted
         return None
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=timezone.utc)

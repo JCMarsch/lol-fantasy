@@ -250,14 +250,15 @@ def save_series(row):
               row["starts_at"], row["match_date"], row["state"], row["wins_a"], row["wins_b"], row["id"]))
 
 
-def waiting_for_results(competition_id, started_before):
-    """Matches that started before this moment and are not finished, or finished without all their statistics."""
+def waiting_for_results(competition_id, started_before, since_day):
+    """Matches that started before this moment and are not finished, or finished without all their
+    statistics. Only from `since_day` on."""
     return db.query("""SELECT s.id FROM pro_series s
-                       WHERE s.competition_id = ?
+                       WHERE s.competition_id = ? AND s.match_date >= ?
                          AND ((s.state IN ('scheduled', 'live') AND s.starts_at < ?)
                               OR (s.state = 'finished'
                                   AND (SELECT COUNT(*) FROM pro_games g WHERE g.series_id = s.id) < s.wins_a + s.wins_b))""",
-                    (competition_id, started_before))
+                    (competition_id, since_day, started_before))
 
 
 # ── Games and their statistics ───────────────────────────────────────────────
@@ -285,7 +286,7 @@ def add_game(series_id, game_no, source, source_game_id, minutes):
 
 
 def take_over_game(game_id, source, source_game_id):
-    """The source in charge now brings a game another source brought first, or renamed one."""
+    """The source in charge now brings a game another source brought first, or a source gave it another id."""
     db.query("UPDATE pro_games SET source = ?, source_game_id = ? WHERE id = ?", (source, source_game_id, game_id))
 
 
@@ -325,6 +326,10 @@ def save_team_line(game_id, row):
                 ON CONFLICT (game_id, pro_team_id) DO UPDATE SET win = excluded.win, deaths = excluded.deaths,
                     barons = excluded.barons, dragons = excluded.dragons, corrected = excluded.corrected""",
              (game_id, row["pro_team_id"], row["win"], row["deaths"], row["barons"], row["dragons"], row["corrected"]))
+
+
+def delete_team_line(game_id, pro_team_id):
+    db.query("DELETE FROM team_games WHERE game_id = ? AND pro_team_id = ?", (game_id, pro_team_id))
 
 
 def team_deaths(game_id, pro_team_id):
