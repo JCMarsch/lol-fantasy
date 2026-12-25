@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% set tab = "week" %}
+{% block title %}This week{% endblock %}
+{% block content %}
+{% if g.league.status == "active" %}
+{{ ui.strip("No weeks yet", "The weeks are made from the list of matches. As soon as that is known, your first week stands here.") }}
+{% elif g.league.status == "complete" %}
+{{ ui.strip("The season is over", "No week of it was ever played.") }}
+{% else %}
+{% call ui.strip("The draft comes first", "It is planned for " ~ draft_at|when ~ "." if draft_at else "Weekly play starts after it. No time has been set yet.") %}
+{% if page_url("draft.room") %}<a class="btn" href="{{ page_url('draft.room') }}">Go to the draft</a>{% endif %}
+{% endcall %}
+{% endif %}
+<div class="wrap"><section class="panel"><h2>{{ g.teams|length }} of {{ g.league.max_teams }} teams are in</h2>
+  {% if g.teams %}<p>{% for team in g.teams %}{{ team.name }}{{ ", " if not loop.last }}{% endfor %}</p>{% else %}<p>Nobody has made a team yet.</p>{% endif %}
+</section></div>
+{% endblock %}

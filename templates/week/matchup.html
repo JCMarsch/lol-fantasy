@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% import "_shared/bands.html" as bands with context %}
+{% import "_shared/bouts.html" as bouts with context %}
+{% import "week/_games.html" as slots with context %}
+{% set tab = "week" %}
+{% set is_over = week.state in ("provisional", "final") %}
+{% set is_before = week.state in ("open", "locked") %}
+{% block title %}{{ week.name }}, {{ left.who }} v {{ right.who }}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/reading.css') }}">{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/week.js') }}"></script>{% endblock %}
+
+{# One half of the picture at the top: the champion's painting and the player in front, or the team's badge. #}
+{% macro half(its_kit, which, slot) %}
+{% set player = slot.players[-1] if slot else none %}
+{% set champion = looks()[player.item].champion if player and player.item in looks() else "" %}
+<span class="half {{ which }} kit-{{ its_kit[0] }}">
+  {% if champion and find_picture("champions", champ_key(champion)) %}{{ art("champions", champion) }}{{ pic(player.item, "man") }}
+  {% else %}<span class="art plain"></span>{{ crest(its_kit, 200) }}{% endif %}
+</span>
+{% endmacro %}
+
+{# One score. The side that is ahead is cut wide, the other narrow. #}
+{% macro score(side, other, which, result) %}
+<div class="sd {{ which }}{{ ' hi' if side[key] >= other[key] }}">
+  <p class="nm"><b>{{ side.team }}</b></p>
+  <p class="total">{% if is_before %}<span class="sr">Projected </span>{% endif %}{{ side[key]|pts }}<span class="sr"> points</span></p>
+  <p class="pj">{% if is_before %}<span>projected</span>{% elif week.state == "in play" %}<span>{{ side.projected|pts }} proj</span>{% elif result %}<b class="res">{{ result }}</b>{% endif %}
+    <small>{{ side.who }}{% if side.record.won + side.record.drawn + side.record.lost %}, {{ side.record.place|ordinal }}, {{ side.record.won }}–{{ side.record.lost }}{% if side.record.drawn %}–{{ side.record.drawn }}{% endif %}{% endif %}</small></p>
+</div>
+{% endmacro %}
+
+{% block content %}
+{% set lk, rk = kit(left.team_id), kit(right.team_id) %}
+{% set gap = (left[key]|round(1) - right[key]|round(1))|round(1) %}
+<h1 class="sr">{{ week.name }}, {{ left.team }} v {{ right.team }}</h1>
+<section class="arena" aria-label="Matchup" data-vars="--ln:{{ ln }};--n:{{ rows|length }}">
+  <div class="ring">
+    <div class="bg" aria-hidden="true">{{ half(lk, "a", pair[0] if pair) }}{{ half(rk, "b", pair[1] if pair) }}<i class="seam"></i></div>
+    <div class="call">
+      {{ bouts.week_line(week, before, after, progress) }}
+      <p class="big">{{ headline }}</p>
+      <p class="say">{{ more }}</p>
+    </div>
+    <div class="flds">
+      {{ score(left, right, "a", results[0]) }}
+      {% if gap %}<p class="lean"><span>{{ (left if gap > 0 else right).who }}</span><b>{{ gap|abs|signed }}</b></p>{% endif %}
+      {{ score(right, left, "b", results[1]) }}
+    </div>
+    {% if pair %}
+    <div class="capt" aria-label="The widest gap">
+      <span class="tag kit-{{ lk[0] }}">{{ pair[0].players[-1].name }} <b>{{ (pair[0][key] or 0)|pts }}</b></span>
+      <span class="rl">{{ pair[0].slot|role_name }}</span>
+      <span class="tag b kit-{{ rk[0] }}">{{ pair[1].players[-1].name }} <b>{{ (pair[1][key] or 0)|pts }}</b></span>
+    </div>
+    {% endif %}
+  </div>
+  <ul class="lu" aria-label="Line-ups">
+    {% for row in rows %}
+    <li><details class="duel"><summary>{{ bands.pair(row.left, row.right, row.slot|role_name, key) }}</summary>
+      <div class="more">
+        <div class="mo-s"><p class="of">{{ left.who }}</p>{% for player in left.slots[loop.index0].players %}{{ slots.games(player) }}{% else %}<p>Nobody in this place.</p>{% endfor %}</div>
+        <div class="mo-s"><p class="of">{{ right.who }}</p>{% for player in right.slots[loop.index0].players %}{{ slots.games(player) }}{% else %}<p>Nobody in this place.</p>{% endfor %}</div>
+      </div>
+    </details></li>
+    {% endfor %}
+  </ul>
+</section>
+
+<section class="after-lu"><p>{% if week.state == "in play" %}Big figures are points now, small ones are projected finals. {{ week.counted|length }} of {{ week.matches|length }} series are counted. {% elif is_before %}Figures are projected points. {% endif %}Open a row for {{ "who they play" if is_before else "every game" }}. The line leans over whoever is behind: 1% of the width for every 3 points, up to 15%.</p>
+{% if waiting and waiting.offers %}
+<ul class="todo">{% for offer in waiting.offers %}
+  <li><{{ "a" if offer.url else "div" }} class="todo-l"{% if offer.url %} href="{{ offer.url }}"{% endif %}>{{ crest(offer.kit, 34) }}<span><b>Answer {{ offer.who }}'s trade offer</b><small>You get {{ offer.gives or "nothing" }} for {{ offer.gets or "nothing" }}</small></span>{% if offer.url %}{{ icon("right", 18) }}{% endif %}</{{ "a" if offer.url else "div" }}></li>{% endfor %}
+</ul>
+{% endif %}
+</section>
+
+<div class="under3">
+  {% if differences %}
+  <section class="panel"><h2>{% if not mine or not gap %}Slot by slot{% elif week.state == "final" %}{{ "Where you won it" if gap > 0 else "Where you lost it" }}{% else %}{{ "Where you are ahead" if gap > 0 else "Where you are behind" }}{% endif %}</h2>
+    <p class="note">{{ "Your points" if mine else left.who ~ "'s points" }} minus {{ right.who }}'s</p>
+    <table class="kv"><tbody>{% for one in differences %}<tr><th scope="row">{{ one.slot|role_name }}<small>{{ one.names }}</small></th><td>{{ ui.diff(one.points, loss=mine) }}</td></tr>{% endfor %}
+    <tr class="sum"><th scope="row">Total</th><td>{{ gap|signed }}</td></tr></tbody></table></section>
+  {% endif %}
+  {% if coming and not is_over %}
+  <section class="panel"><h2>{{ "First up this week" if is_before else "Series left" }}</h2>
+    <ul class="nexts">{% for one in coming if one.ours or one.theirs %}{% if loop.index <= 6 %}
+      <li><time>{{ one.day }}{% if one.time %}<b>{{ one.time }}</b>{% endif %}</time><div>
+        <p class="mt">{% if one.match.team_a_id %}{{ pic(("team", one.match.team_a_id), "mini") }}{% endif %}{{ one.match.short_a or "?" }} v {{ one.match.short_b or "?" }}{% if one.match.team_b_id %}{{ pic(("team", one.match.team_b_id), "mini") }}{% endif %}{% if one.begun %} <small>started</small>{% endif %}</p>
+        {% if one.ours %}<p class="in kit-{{ lk[0] }}"><b>{{ left.who }}</b> {{ one.ours|join(", ") }}</p>{% endif %}
+        {% if one.theirs %}<p class="in kit-{{ rk[0] }}"><b>{{ right.who }}</b> {{ one.theirs|join(", ") }}</p>{% endif %}
+      </div></li>{% endif %}{% else %}<li><div>Nobody from this matchup plays in them.</div></li>{% endfor %}</ul>
+    {% if page_url("matches.index") %}<a class="link" href="{{ page_url('matches.index', week=week.week_no) }}">All matches of this week</a>{% endif %}
+  </section>
+  {% endif %}
+  {% if waiting and waiting.moves and not is_over %}
+  <section class="panel"><h2>Lined up</h2>
+    <ul>{% for move in waiting.moves %}<li class="lined">{{ pic(move.item, "tile") }}<div>
+      <b>{{ move.arrives or move.leaves }}{% if move.arrives and move.leaves %} for {{ move.leaves }}{% endif %}</b>
+      <small>{% if move.status == "queued" %}Happens when rosters open again{% if week.unlocks_at %}, {{ week.unlocks_at|when }}{% endif %}{% elif week.claims_at and week.state == "open" and not week.claims_done_at %}Decided at the claim run, {{ week.claims_at|when }}{% else %}Waits for the next claim run{% endif %}</small></div></li>{% endfor %}</ul></section>
+  {% endif %}
+  {% if others %}
+  <section class="panel wide3"><h2>{{ "Other results" if week.state == "final" else "Also this week" }}</h2>
+    <ul class="bouts">{% for one in others %}{{ bouts.card(one) }}{% endfor %}</ul></section>
+  {% endif %}
+</div>
+{% endblock %}

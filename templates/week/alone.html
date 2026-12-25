@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% import "_shared/bouts.html" as bouts with context %}
+{% import "week/_games.html" as games with context %}
+{% set tab = "week" %}
+{% set is_before = week.state in ("open", "locked") %}
+{% block title %}{{ week.name }}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/reading.css') }}">{% endblock %}
+{% block content %}
+<div class="on-ink">{{ bouts.week_line(week, before, after, progress) }}</div>
+{{ ui.strip(title, say, champion=champion) }}
+<div class="wrap cols">
+<div>
+  {% if ranking %}
+  <section class="panel flush"><div class="phd"><h2>{{ "Projected for this week" if is_before else "This week" }}</h2><p>The points of this week alone</p></div>
+    <ul class="mgr">{% for row in ranking %}
+      <li class="kit-{{ kit(row.team_id)[0] }}{{ ' mine' if row.team_id == season.me }}"><b class="nr">{{ row.place }}</b>{{ crest(kit(row.team_id), 32) }}<span class="t"><b>{{ row.team }}</b><small>{{ row.who }}{% if week.state == "in play" %}, {{ row.projected|pts }} projected{% endif %}</small></span><strong>{{ row[key]|pts }}</strong></li>{% endfor %}
+    </ul></section>
+  {% endif %}
+  {% if cards %}
+  <section class="panel"><h2>The matchups</h2><ul class="bouts">{% for one in cards %}{{ bouts.card(one) }}{% endfor %}</ul></section>
+  {% elif not ranking %}
+  <section class="panel">{{ ui.empty("No matchups to show", "Once the teams of this round are known they stand here.") }}</section>
+  {% endif %}
+</div>
+{% if slots %}
+<aside class="rail"><section><h2>Your line-up</h2>
+  <p class="note">{{ mine[key]|pts }} {{ "projected" if is_before else "points" }}{% if week.state == "in play" %}, {{ mine.projected|pts }} projected in the end{% endif %}</p>
+  <ul class="rows">{% for one in slots %}<li>{{ ui.who(one.item, one.name, one.slot|role_name ~ (", " ~ one.say if one.say else "")) }}{% if one[key] is not none %}<b class="big">{{ one[key]|pts }}</b>{% endif %}</li>{% endfor %}</ul>
+</section></aside>
+{% endif %}
+</div>
+{% endblock %}

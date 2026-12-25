@@ -1,0 +1,246 @@
+"""SQL for the pages that show a league: This week, the table, the fixtures and the pro matches.
+
+Only reading, and only SQL. What the numbers mean is worked out in services/week_facts.py.
+A player or a pro team is an "item" here, ("player", 7) or ("team", 3), as in services/rosters.py.
+"""
+
+from database import connection as db
+
+
+def item_of(row):
+    return ("player", row["player_id"]) if row["player_id"] else ("team", row["pro_team_id"])
+
+
+# ── The league ───────────────────────────────────────────────────────────────
+
+def has_rules(league_id):
+    """False for a league that somebody has only just made."""
+    return bool(db.one("SELECT 1 FROM league_rules WHERE league_id = ?", (league_id,)))
+
+
+def calendar(league_id):
+    """Every week of the season."""
+    return db.query("SELECT * FROM fantasy_weeks WHERE league_id = ? ORDER BY week_no", (league_id,))
+
+
+def matchups(league_id):
+    """The whole season, playoffs too. In the playoffs a team is NULL until it is known."""
+    return db.query("SELECT * FROM matchups WHERE league_id = ? ORDER BY week_no, round_no, id", (league_id,))
+
+
+def week_points(league_id):
+    """{(week number, team id): {"points", "is_partial"}}"""
+    rows = db.query("SELECT * FROM week_points WHERE league_id = ?", (league_id,))
+    return {(row["week_no"], row["fantasy_team_id"]): {"points": row["points"], "is_partial": bool(row["is_partial"])}
+            for row in rows}
+
+
+def managers(league_id):
+    """{team id: the name of its manager}. A team without a manager is not in it."""
+    rows = db.query("""SELECT m.fantasy_team_id, u.display_name
+                       FROM league_members m JOIN users u ON u.id = m.user_id
+                       WHERE m.league_id = ? AND m.fantasy_team_id IS NOT NULL
+                       ORDER BY m.joined_at DESC, u.id DESC""", (league_id,))
+    return {row["fantasy_team_id"]: row["display_name"] for row in rows}      # two managers: the first one stays
+
+
+def draft_time(league_id):
+    """When the real draft is planned, or None."""
+    row = db.one("""SELECT scheduled_at FROM drafts
+                    WHERE league_id = ? AND kind = 'real' AND status IN ('lobby', 'running', 'paused')
+                    ORDER BY id DESC LIMIT 1""", (league_id,))
+    return row["scheduled_at"] if row else None
+
+
+# ── Pro matches ──────────────────────────────────────────────────────────────
+
+def competitions(league_id):
+    return db.query("""SELECT c.* FROM league_competitions lc JOIN competitions c ON c.id = lc.competition_id
+                       WHERE lc.league_id = ? ORDER BY lc.position""", (league_id,))
+
+
+def matches(league_id, first_day, last_day):
+    """The series of these days, in the order they are played. `games` = how many have statistics."""
+    return db.query("""SELECT s.*, c.code AS competition, a.name AS name_a, a.short_name AS short_a,
+                              b.name AS name_b, b.short_name AS short_b,
+                              (SELECT COUNT(*) FROM pro_games g WHERE g.series_id = s.id) AS games
+                       FROM league_competitions lc
+                       JOIN competitions c ON c.id = lc.competition_id
+                       JOIN pro_series s ON s.competition_id = c.id
+                       LEFT JOIN pro_teams a ON a.id = s.team_a_id
+                       LEFT JOIN pro_teams b ON b.id = s.team_b_id
+                       WHERE lc.league_id = ? AND s.match_date BETWEEN ? AND ? AND s.state <> 'cancelled'
+                       ORDER BY s.match_date, s.starts_at, s.id""", (league_id, first_day, last_day))
+
+
+def match(league_id, series_id):
+    """One series, if it is played in a competition of this league."""
+    return db.one("""SELECT s.*, c.code AS competition, a.name AS name_a, a.short_name AS short_a,
+                            b.name AS name_b, b.short_name AS short_b,
+                            (SELECT COUNT(*) FROM pro_games g WHERE g.series_id = s.id) AS games
+                     FROM league_competitions lc
+                     JOIN competitions c ON c.id = lc.competition_id
+                     JOIN pro_series s ON s.competition_id = c.id
+                     LEFT JOIN pro_teams a ON a.id = s.team_a_id
+                     LEFT JOIN pro_teams b ON b.id = s.team_b_id
+                     WHERE lc.league_id = ? AND s.id = ?""", (league_id, series_id))
+
+
+def last_results(league_id):
+    """Every finished series of the league's competitions, for the tables of the pro teams."""
+    return db.query("""SELECT s.competition_id, s.team_a_id, s.team_b_id, s.wins_a, s.wins_b
+                       FROM league_competitions lc JOIN pro_series s ON s.competition_id = lc.competition_id
+                       WHERE lc.league_id = ? AND s.state = 'finished'""", (league_id,))
+
+
+def pro_teams(league_id):
+    """Who plays in the league's competitions, with their groups."""
+    return db.query("""SELECT ct.*, t.name, t.short_name
+                       FROM league_competitions lc
+                       JOIN competition_teams ct ON ct.competition_id = lc.competition_id
+                       JOIN pro_teams t ON t.id = ct.pro_team_id
+                       WHERE lc.league_id = ? ORDER BY lc.position, ct.group_name, t.name""", (league_id,))
+
+
+def player_games(league_id, series_id):
+    """Every player of every game of one series, by role. fantasy_team_id = the team that had him that day."""
+    return db.query("""SELECT x.*, g.game_no, g.minutes, p.name,
+                              (SELECT cp.role FROM competition_players cp
+                               WHERE cp.competition_id = s.competition_id AND cp.player_id = x.player_id) AS role,
+                              (SELECT r.fantasy_team_id FROM roster_spots r
+                               WHERE r.league_id = ? AND r.player_id = x.player_id AND r.from_date <= s.match_date
+                                 AND (r.to_date IS NULL OR r.to_date >= s.match_date)) AS fantasy_team_id
+                       FROM pro_games g
+                       JOIN pro_series s ON s.id = g.series_id
+                       JOIN player_games x ON x.game_id = g.id
+                       JOIN players p ON p.id = x.player_id
+                       WHERE g.series_id = ?
+                       ORDER BY g.game_no, x.pro_team_id,
+                                CASE role WHEN 'Top' THEN 1 WHEN 'Jungle' THEN 2 WHEN 'Mid' THEN 3 WHEN 'ADC' THEN 4 ELSE 5 END,
+                                p.name""", (league_id, series_id))
+
+
+def results_fetched_at():
+    """When the results were last fetched without a problem, or None."""
+    row = db.one("SELECT MAX(finished_at) AS at FROM job_runs WHERE job = 'results' AND status = 'ok'")
+    return row["at"]
+
+
+# ── Who played for whom ──────────────────────────────────────────────────────
+
+def roster_spots(league_id, first_day, last_day):
+    """Everybody who held a slot on one of these days. The first holder of a slot comes first."""
+    return db.query("""SELECT r.*, COALESCE(p.name, t.name) AS name, t.short_name
+                       FROM roster_spots r
+                       LEFT JOIN players p ON p.id = r.player_id
+                       LEFT JOIN pro_teams t ON t.id = r.pro_team_id
+                       WHERE r.league_id = ? AND r.from_date <= ? AND (r.to_date IS NULL OR r.to_date >= ?)
+                       ORDER BY r.fantasy_team_id, r.slot, r.from_date""", (league_id, last_day, first_day))
+
+
+def slot_scores(league_id, first_day, last_day):
+    """What each player and pro team scored for a fantasy team in these days, per slot."""
+    return db.query("""SELECT s.fantasy_team_id, s.slot, s.player_id, s.pro_team_id, COALESCE(p.name, t.name) AS name,
+                              t.short_name, SUM(s.points) AS points, SUM(s.games) AS games, MAX(s.is_partial) AS is_partial,
+                              MIN(s.match_date) AS first_day
+                       FROM scores s
+                       LEFT JOIN players p ON p.id = s.player_id
+                       LEFT JOIN pro_teams t ON t.id = s.pro_team_id
+                       WHERE s.league_id = ? AND s.match_date BETWEEN ? AND ?
+                       GROUP BY s.fantasy_team_id, s.slot, s.player_id, s.pro_team_id
+                       ORDER BY s.fantasy_team_id, s.slot, first_day""", (league_id, first_day, last_day))
+
+
+def player_lines(league_id, team_id, first_day, last_day):
+    """Every game that the players of a fantasy team played for it in these days."""
+    return _lines(league_id, team_id, first_day, last_day, "player_games", "player_id")
+
+
+def team_lines(league_id, team_id, first_day, last_day):
+    """The same for the pro team that a fantasy team has."""
+    return _lines(league_id, team_id, first_day, last_day, "team_games", "pro_team_id")
+
+
+def _lines(league_id, team_id, first_day, last_day, table, who):
+    """A game counts for the fantasy team that had him on that day, and only if the match was not cancelled.
+    `table` and `who` come from the two functions above, never from a visitor."""
+    return db.query(f"""
+        SELECT x.*, r.slot, g.game_no, s.id AS series_id, s.match_date, s.best_of, s.state, s.team_a_id, s.wins_a, s.wins_b,
+               CASE WHEN s.team_a_id = x.pro_team_id THEN b.short_name ELSE a.short_name END AS against,
+               (SELECT COUNT(*) FROM pro_games other WHERE other.series_id = s.id) AS stored
+        FROM roster_spots r
+        JOIN {table} x ON x.{who} = r.{who}
+        JOIN pro_games g ON g.id = x.game_id
+        JOIN pro_series s ON s.id = g.series_id
+        JOIN league_competitions lc ON lc.competition_id = s.competition_id AND lc.league_id = r.league_id
+        LEFT JOIN pro_teams a ON a.id = s.team_a_id
+        LEFT JOIN pro_teams b ON b.id = s.team_b_id
+        WHERE r.league_id = ? AND r.fantasy_team_id = ? AND s.match_date BETWEEN ? AND ? AND s.state <> 'cancelled'
+          AND s.match_date >= r.from_date AND (r.to_date IS NULL OR s.match_date <= r.to_date)
+        ORDER BY s.match_date, s.starts_at, s.id, g.game_no""", (league_id, team_id, first_day, last_day))
+
+
+def best_players(league_id):
+    """{team id: item}: of everybody on the team now, the player with the most points per game for this team.
+    Nobody has played yet: the first one of the roster."""
+    rows = db.query("""SELECT r.fantasy_team_id, r.player_id, r.pro_team_id,
+                              (SELECT SUM(s.points) / SUM(s.games) FROM scores s
+                               WHERE s.league_id = r.league_id AND s.fantasy_team_id = r.fantasy_team_id
+                                 AND s.player_id = r.player_id) AS per_game
+                       FROM roster_now r WHERE r.league_id = ?
+                       ORDER BY r.fantasy_team_id, r.player_id IS NULL, per_game DESC, r.slot""", (league_id,))
+    found = {}
+    for row in rows:
+        found.setdefault(row["fantasy_team_id"], item_of(row))
+    return found
+
+
+# ── What is waiting, and what has happened ───────────────────────────────────
+
+def offers_to(league_id, team_id):
+    """Trades that somebody has offered this team and that wait for an answer."""
+    return db.query("""SELECT t.*, f.name AS from_name FROM trades t
+                       JOIN fantasy_teams f ON f.league_id = t.league_id AND f.id = t.from_team_id
+                       WHERE t.league_id = ? AND t.to_team_id = ? AND t.status = 'offered' ORDER BY t.offered_at""",
+                    (league_id, team_id))
+
+
+def trade_names(league_id, trade_id):
+    """{giver's team id: [names]}"""
+    given = {}
+    for row in db.query("""SELECT i.giver_id, COALESCE(p.name, t.name) AS name FROM trade_items i
+                           LEFT JOIN players p ON p.id = i.player_id
+                           LEFT JOIN pro_teams t ON t.id = i.pro_team_id
+                           WHERE i.league_id = ? AND i.trade_id = ? ORDER BY name""", (league_id, trade_id)):
+        given.setdefault(row["giver_id"], []).append(row["name"])
+    return given
+
+
+def moves_waiting(league_id, team_id):
+    """Adds and claims of this team that have not been carried out yet."""
+    return db.query("""SELECT m.*, COALESCE(p.name, t.name) AS arrives, COALESCE(q.name, u.name) AS leaves
+                       FROM roster_moves m
+                       LEFT JOIN players p ON p.id = m.add_player_id
+                       LEFT JOIN pro_teams t ON t.id = m.add_pro_team_id
+                       LEFT JOIN players q ON q.id = m.drop_player_id
+                       LEFT JOIN pro_teams u ON u.id = m.drop_pro_team_id
+                       WHERE m.league_id = ? AND m.fantasy_team_id = ? AND m.status IN ('queued', 'waiting')
+                       ORDER BY m.submitted_at, m.id""", (league_id, team_id))
+
+
+def latest_moves(league_id, how_many):
+    """The last moves that went through, the newest first."""
+    return db.query("""SELECT m.*, m.resolved_at AS at, COALESCE(p.name, t.name) AS arrives, COALESCE(q.name, u.name) AS leaves
+                       FROM roster_moves m
+                       LEFT JOIN players p ON p.id = m.add_player_id
+                       LEFT JOIN pro_teams t ON t.id = m.add_pro_team_id
+                       LEFT JOIN players q ON q.id = m.drop_player_id
+                       LEFT JOIN pro_teams u ON u.id = m.drop_pro_team_id
+                       WHERE m.league_id = ? AND m.status = 'done'
+                       ORDER BY m.resolved_at DESC, m.id DESC LIMIT ?""", (league_id, how_many))
+
+
+def latest_trades(league_id, how_many):
+    return db.query("""SELECT t.*, t.resolved_at AS at FROM trades t
+                       WHERE t.league_id = ? AND t.status = 'completed'
+                       ORDER BY t.resolved_at DESC, t.id DESC LIMIT ?""", (league_id, how_many))

@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% import "_shared/bands.html" as bands with context %}
+{% import "_shared/forms.html" as forms with context %}
+{% set tab = "league" %}
+{% set page = "matches" %}
+{% block title %}{{ title }}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/reading.css') }}">{% endblock %}
+{% block content %}
+{{ ui.strip(title, week.name ~ ": " ~ progress ~ "." if week else "Last week and the next two.", champion=champion) }}
+<div class="wrap cols">
+<div>
+  {% if season.weeks %}
+  <nav class="chips wk-chips" aria-label="Week">{% for one in season.weeks %}<a href="{{ url_for('matches.index', week=one.week_no) }}" aria-label="{{ one.name }}"{% if week and one.week_no == week.week_no %} aria-current="page"{% endif %}>{{ one.week_no }}</a>{% endfor %}</nav>
+  {% endif %}
+  <section class="panel flush">
+    <div class="phd"><h2>{{ week.name if week else "Around today" }}</h2><p>{% if week %}{{ week.first_day|day }} to {{ week.last_day|day }}{% endif %}</p></div>
+    {% for heading, matches in days %}
+    <h3 class="dayh">{{ heading }}</h3>
+    <ul class="px">{% for match in matches %}
+      {% call bands.pro_match({"short": match.short_a or "", "name": match.name_a or "Not known yet", "wins": match.wins_a if match.has_result else none},
+                              {"short": match.short_b or "", "name": match.name_b or "Not known yet", "wins": match.wins_b if match.has_result else none}) %}
+        <time>{{ match.time or "No time yet" }}</time>
+        {% if several %}<span>{{ match.competition }}</span>{% endif %}
+        {% if match.state == "live" %}<span>Started</span>{% endif %}
+        {% for side in match.people %}<span class="kit-{{ side.kit[0] }}"><b>{{ side.who }}</b> {{ side.names|join(", ") }}</span>{% endfor %}
+        {% if people and not match.people %}<span>{{ "Nobody from your matchup" if people|length > 1 else "None of your players" }}</span>{% endif %}
+        {% if match.games or match.has_result %}<a href="{{ url_for('matches.series', series_id=match.id) }}">Every game<span class="sr"> of {{ match.name_a }} against {{ match.name_b }}</span></a>{% endif %}
+      {% endcall %}{% endfor %}
+    </ul>
+    {% else %}
+    {{ ui.empty("No matches known", "They stand here as soon as the dates are out.") }}
+    {% endfor %}
+    {% if days %}<p class="hint">{% if lengths|length == 1 %}{{ "Every match is a single game." if lengths[0] == 1 else "Every series is a best of " ~ {2: "two", 3: "three", 5: "five", 7: "seven"}[lengths[0]] ~ "." }} {% endif %}Times are in your time zone, {{ g.user.time_zone|replace("_", " ") }}.</p>{% endif %}
+  </section>
+</div>
+{% if tables %}
+<aside class="rail">{% for one in tables %}
+  <section><h2>{{ one.title }}</h2>
+  <table class="kv protable"><thead><tr><td></td><th scope="col" class="l">Team</th><th scope="col">Series</th><th scope="col">Games</th></tr></thead><tbody>
+    {% for row in one.rows %}<tr{% if row.out_since %} class="out"{% endif %}><td>{{ loop.index }}</td><th scope="row">{{ pic(("team", row.pro_team_id), "badge") }}<span>{{ row.name }}{% if row.out_since %}<small>Out</small>{% endif %}</span></th>
+      <td>{{ row.won }}–{{ row.lost }}{% if row.drawn %}–{{ row.drawn }}{% endif %}</td><td class="mute">{{ row.games_won }}–{{ row.games_lost }}</td></tr>{% endfor %}</tbody></table></section>{% endfor %}
+</aside>
+{% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% import "_shared/bouts.html" as bouts with context %}
+{% set tab = "week" %}
+{% block title %}{{ title }}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/reading.css') }}">{% endblock %}
+{% block content %}
+{% call ui.strip(title, say, team_kit=kit(champion) if champion else none, champion=face) %}
+{% if page_url("table.index") %}<a class="btn" href="{{ page_url('table.index') }}">The final table</a>{% endif %}
+{% endcall %}
+<div class="wrap cols">
+<div>
+  {% if cards %}
+  <section class="panel"><h2>{{ week.name }}</h2><ul class="bouts">{% for one in cards %}{{ bouts.card(one) }}{% endfor %}</ul></section>
+  {% endif %}
+</div>
+<aside class="rail"><section><h2>Every week</h2>
+  <ul class="wks">{% for one in season.weeks|reverse %}<li><a href="{{ url_for('week.one_week', week_no=one.week_no) }}"><b>{{ one.name }}</b> <span>{{ one.first_day|day }} to {{ one.last_day|day }}</span></a></li>{% endfor %}</ul>
+</section></aside>
+</div>
+{% endblock %}
