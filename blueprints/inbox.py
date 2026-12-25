@@ -19,7 +19,7 @@ def _now():
 @bp.get("/inbox")
 @login_required
 def index():
-    found = messages.latest(g.user["id"], ON_A_PAGE + 1, request.args.get("before", type=int))
+    found = messages.latest(g.user["id"], ON_A_PAGE + 1, helpers.whole_number(request.args.get("before")))
     shown = found[:ON_A_PAGE]
     return render_template("inbox/index.html", new=[one for one in shown if not one["read_at"]],
                            earlier=[one for one in shown if one["read_at"]], unread_in_all=helpers.unread(),
@@ -49,5 +49,5 @@ def _our_page(link):
 @bp.post("/inbox/read")
 @login_required
 def read_all():
-    messages.mark_all_read(g.user["id"], request.form.get("newest", 0, type=int), _now())
+    messages.mark_all_read(g.user["id"], helpers.whole_number(request.form.get("newest")) or 0, _now())
     return redirect(url_for("inbox.index"))

@@ -416,7 +416,7 @@ def test_week_results_go_to_both_managers_once(season, set_clock):
     [(kind, text, link)] = inbox_of(MANAGER)
     assert kind == "week" and link == f"/l/2/week/6/{matchup['id']}"
     won = matchup["winner_team_id"] == 201
-    assert text.startswith("Week 6 is final. " + ("You won against" if won else "You lost against"))
+    assert text.startswith("Final result, Week 6. " + ("You won against" if won else "You lost against"))
     mine, theirs = (matchup["home_points"], matchup["away_points"]) if matchup["home_team_id"] == 201 else (matchup["away_points"], matchup["home_points"])
     assert text.endswith(f"{mine:.1f} to {theirs:.1f}.")
     assert inbox_of(WATCHER) == []                                                   # they have no team

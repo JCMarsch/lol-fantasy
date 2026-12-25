@@ -610,9 +610,11 @@ def kick_off(league_id, draft_id, points, user_id=None, now=None):
                  (now, json.dumps(setup), rules.pick_seconds(league_rules), league_id, draft_id))
         _open_turn(league_id, draft_id, now)
         log(league_id, draft_id, "kick_off", now, user_id)
-        if draft["kind"] == "real":                      # whoever is first has just been told that it is their turn
-            away = [seat["team_id"] for seat in get_seats(league_id, draft_id) if not is_here(seat, now)]
-            _tell(league_id, set(away) - {team_ids[0]}, "The draft has started.", f"start:{draft_id}")
+        if draft["kind"] == "real":
+            # Whoever is first has just been told that it is their turn, unless their list drafts for them.
+            away = [seat["team_id"] for seat in get_seats(league_id, draft_id)
+                    if not is_here(seat, now) and (seat["team_id"] != team_ids[0] or seat["autopick"])]
+            _tell(league_id, away, "The draft has started.", f"start:{draft_id}")
 
 
 def _league_is_drafting(league_id):

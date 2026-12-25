@@ -184,6 +184,12 @@ def signed(points):
     return ("+" if round(points, 1) > 0 else "") + pts(points)
 
 
+def whole_number(text):
+    """What somebody wrote in an address or a form, as a number. None if it is none, or longer than SQLite can store."""
+    text = text or ""
+    return int(text) if len(text) <= 18 and text.isascii() and text.isdigit() else None
+
+
 def ordinal(number):
     """3 -> "3rd"."""
     if number % 100 in (11, 12, 13):

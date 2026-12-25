@@ -4,6 +4,7 @@ The people of a league, their teams and the invites are in services/league_peopl
 Everything about a league is decided by the person who runs it. Nothing here asks the site admin.
 """
 
+import unicodedata
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -128,12 +129,19 @@ def read_moment(day_text, time_text, time_zone, now):
     return in_utc
 
 
-def clean_name(text, longest, field, what):
-    """Without spaces around it, never two in a row, and without signs that nobody can see: with those a name
-    could look empty, or the same as another one. One of them is allowed, because it holds some emojis together."""
+def tidy(text):
+    """A name without spaces around it, never two in a row, and without signs that nobody can see: with those it
+    could look empty, or the same as another one. One of them is allowed, because it holds some emojis together.
+    NFC: some devices write an accented letter as two signs. It becomes one, so that the same name is always the same."""
     joiner = "\u200d"
-    seen = "".join(sign for sign in " ".join(text.split()) if sign.isprintable() or sign == joiner)
-    name = seen.strip(" " + joiner)
+    text = unicodedata.normalize("NFC", text)
+    seen = "".join(sign for sign in text if sign.isprintable() or sign.isspace() or sign == joiner)
+    return " ".join(seen.split()).strip(" " + joiner)
+
+
+def clean_name(text, longest, field, what):
+    """The tidy name, or a LeagueError if it is too short or too long."""
+    name = tidy(text)
     if not 1 <= len(name) <= longest:
         raise LeagueError({field: f"{what} needs 1 to {longest} characters."})
     return name
@@ -497,7 +505,10 @@ def reopen(league_id, user_id, now):
         league = users.league(league_id)
         if league is None or league["status"] != "complete":
             raise LeagueError({"league": "This season isn't over."})
-        store.reopen(league_id, "active")
+        # A league that was given up before its draft has no season to go on with. It goes back to the setup.
+        real_draft = draft.real_draft(league_id)
+        was_drafted = real_draft is not None and real_draft["status"] == "complete"
+        store.reopen(league_id, "active" if was_drafted else "setup")
         store.add_log(league_id, user_id, "league_reopened", "The season was opened again by the person who runs this site.", now)
 
 

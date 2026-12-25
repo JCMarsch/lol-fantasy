@@ -221,24 +221,33 @@ def _write_week(league_id, week_no):
                             (league_id, week_no)):
         home = round(points.get(matchup["home_team_id"], 0), 2)
         away = round(points.get(matchup["away_team_id"], 0), 2)
+        winner = _winner(matchup, home, away)
         db.query("""UPDATE matchups SET home_points = ?, away_points = ?, winner_team_id = ?, is_final = 1
-                    WHERE league_id = ? AND id = ?""",
-                 (home, away, _winner(matchup, home, away), league_id, matchup["id"]))
+                    WHERE league_id = ? AND id = ?""", (home, away, winner, league_id, matchup["id"]))
+        if matchup["is_final"] and winner != matchup["winner_team_id"]:
+            _tell_result(league_id, matchup["id"], "Corrected result", key=None)        # it comes here once for each turn-round
 
 
 def tell_results(league_id, week_no):
-    """A message to every manager who had a match that week: who won, and the points."""
-    week = db.one("SELECT label FROM fantasy_weeks WHERE league_id = ? AND week_no = ?", (league_id, week_no))
+    """A message to every manager who had a match that week: who won, and the points. Once for each match."""
+    for matchup in db.query("SELECT id FROM matchups WHERE league_id = ? AND week_no = ? AND is_final = 1", (league_id, week_no)):
+        _tell_result(league_id, matchup["id"], "Final result", key=f"result:{matchup['id']}")
+
+
+def _tell_result(league_id, matchup_id, what, key):
+    """To both sides: "Final result, Week 3. You won against Smite Club, 210.4 to 180.0." The words fit every week,
+    also one that is called Semi-finals or Final. key: see notify.send_once()."""
+    matchup = db.one("SELECT * FROM matchups WHERE league_id = ? AND id = ?", (league_id, matchup_id))
+    week = db.one("SELECT label FROM fantasy_weeks WHERE league_id = ? AND week_no = ?", (league_id, matchup["week_no"]))
     names = {row["id"]: row["name"] for row in db.query("SELECT * FROM fantasy_teams WHERE league_id = ?", (league_id,))}
-    for matchup in db.query("SELECT * FROM matchups WHERE league_id = ? AND week_no = ? AND is_final = 1", (league_id, week_no)):
-        home, away = matchup["home_team_id"], matchup["away_team_id"]
-        sides = [(home, matchup["home_points"], away, matchup["away_points"]),
-                 (away, matchup["away_points"], home, matchup["home_points"])]
-        for team, points, other, other_points in sides:
-            result = {None: "You drew", team: "You won"}.get(matchup["winner_team_id"], "You lost")
-            text = f"{week['label']} is final. {result} against {names[other]}, {points:.1f} to {other_points:.1f}."
-            notify.send_once(_managers_of(league_id, team), league_id, "week", text,
-                             f"/l/{league_id}/week/{week_no}/{matchup['id']}", key=f"result:{matchup['id']}")
+    home, away = matchup["home_team_id"], matchup["away_team_id"]
+    sides = [(home, matchup["home_points"], away, matchup["away_points"]),
+             (away, matchup["away_points"], home, matchup["home_points"])]
+    for team, points, other, other_points in sides:
+        result = {None: "You drew", team: "You won"}.get(matchup["winner_team_id"], "You lost")
+        text = f"{what}, {week['label']}. {result} against {names[other]}, {points:.1f} to {other_points:.1f}."
+        notify.send_once(_managers_of(league_id, team), league_id, "week", text,
+                         f"/l/{league_id}/week/{matchup['week_no']}/{matchup_id}", key)
 
 
 def _managers_of(league_id, team_id):
@@ -277,6 +286,7 @@ def _play_on(league_id, by_hand=False):
                                WHERE m.league_id = ? AND m.kind = 'playoff' AND m.round_no = ? AND m.is_final = 0
                                  AND w.finalised_at IS NOT NULL""", (league_id, round_no)):
             _write_week(league_id, row["week_no"])
+            tell_results(league_id, row["week_no"])
     _store_champion(league_id)
     _tell_commissioner(league_id)
 

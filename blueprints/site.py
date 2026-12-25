@@ -116,7 +116,7 @@ def add_competition():
     form = {name: request.form.get(name, "").strip() for name in
             ("code", "year", "split", "name", "region", "time_zone", "kind", "starts_on", "ends_on", "lolesports_league_id")}
     needed = ("code", "split", "name", "region", "time_zone")
-    if not all(form[name] for name in needed) or not form["year"].isdigit() or not 2000 <= int(form["year"][:6]) <= 2100:
+    if not all(form[name] for name in needed) or not 2000 <= (helpers.whole_number(form["year"]) or 0) <= 2100:
         return _show_competitions("Fill in everything above the dates. The year is a number such as 2027."), 400
     try:
         number = competitions.add(form["code"], int(form["year"]), form["split"], form["name"], form["region"],
@@ -169,7 +169,7 @@ def save_label():
     """What a source calls a competition. do = "match" (competition_id says which), "take off" or "in charge"."""
     form = request.form
     source, label, do = form.get("source", ""), form.get("label", "").strip(), form.get("do", "match")
-    number = form.get("competition_id", type=int)
+    number = helpers.whole_number(form.get("competition_id"))
     page = {"page": "competition", "competition_id": number} if number and pro.competition(number) else {"page": "competitions"}
     if source not in SOURCES or not label or len(label) > 200:
         return _back(message="Give the label exactly as the source writes it.", kind="error", **page)
@@ -258,7 +258,7 @@ def save_name():
     entry = next((one for one in waiting if one["source"] == source and one.get("key", one["name"]) == name), None)
     if entry is None:
         return _back("names", "That name is matched already.", "warn")
-    if chosen != "new" and not chosen.isdigit():
+    if chosen != "new" and helpers.whole_number(chosen) is None:
         return _back("names", "Choose who it is first.", "error")
     try:
         if what == "team":
@@ -312,7 +312,7 @@ def list_leagues():
 @bp.post("/leagues/reopen")
 @site_admin_required
 def reopen():
-    number = request.form.get("league", type=int)
+    number = helpers.whole_number(request.form.get("league"))
     if request.form.get("sure") != "1" or not number:
         return _back("leagues", "Tick the box first.", "error")
     try:

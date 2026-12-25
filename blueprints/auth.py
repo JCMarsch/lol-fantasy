@@ -15,7 +15,7 @@ import helpers
 import pictures
 from blueprints._league import ask_to_sign_in, login_required, open_to_all
 from database import users
-from services import accounts, league_people, notify
+from services import accounts, league_people, leagues, notify
 
 bp = Blueprint("auth", __name__)
 
@@ -88,14 +88,15 @@ def login():
         return _sign_in_page("")
 
     username = request.form.get("username", "").strip()
-    name_key, address_key = ("name", username.lower()), ("address", request.remote_addr)
+    tidy_name = leagues.tidy(username)                   # as sign_up() saves it. Some old names were never tidied
+    name_key, address_key = ("name", tidy_name.lower()), ("address", request.remote_addr)
     now = clock.now_utc()
     wait = _start_try([name_key, address_key], now)
     if wait > timedelta(0):
         flash(_wait_words(wait), "error")
         return _sign_in_page(username), 429
 
-    user = users.by_name(username)
+    user = users.by_name(tidy_name) or users.by_name(username)
     password = request.form.get("password", "")
     if not check_password_hash(user["password_hash"] if user else _NOBODY, password) or not user:
         flash("That username and password don't match.", "error")

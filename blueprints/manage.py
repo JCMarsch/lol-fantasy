@@ -52,21 +52,22 @@ def _tell_everyone(kind, text, page):
     notify.send(others, g.league["id"], kind, text, url_for(page))
 
 
-def _tell_the_date(league_id, moment):
-    """When the draft is, to each person in their own time."""
+def _tell_the_date(league_id, moment, key=None):
+    """When the draft is, to each person in their own time. key: see notify.send_once()."""
     for one in store.members(league_id):
         if one["user_id"] != g.user["id"]:
             zone = users.get(one["user_id"])["time_zone"]
-            notify.send([one["user_id"]], league_id, "draft", f"The draft is on {helpers.when(moment, zone)}.",
-                        url_for("manage.read_rules", league_id=league_id))
+            notify.send_once([one["user_id"]], league_id, "draft", f"The draft is on {helpers.when(moment, zone)}.",
+                             url_for("manage.read_rules", league_id=league_id), key)
 
 
 def _tell_about_next_season(league_id, moment):
+    """With keys, because the form can be sent twice at the same moment."""
     others = [one["user_id"] for one in store.members(league_id) if one["user_id"] != g.user["id"]]
-    notify.send(others, league_id, "league", "The next season is ready, and you're in it.",
-                url_for("manage.read_rules", league_id=league_id))
+    notify.send_once(others, league_id, "league", "The next season is ready, and you're in it.",
+                     url_for("manage.read_rules", league_id=league_id), key=f"next:{league_id}")
     if moment:
-        _tell_the_date(league_id, moment)
+        _tell_the_date(league_id, moment, key=f"first-date:{league_id}")
 
 
 def _champion(role):
@@ -249,7 +250,8 @@ def start():
         leagues.start_season(g.league["id"], g.user["id"])
     except (LeagueError, DraftError) as error:
         return _refused(error, "index")
-    _tell_everyone("draft", "The setup is done. The draft can start.", "manage.read_rules")
+    if _is("setup"):                                     # as it was before this click: not when the form was sent twice
+        _tell_everyone("draft", "The setup is done. The draft can start.", "manage.read_rules")
     return _done("Everything is set. The draft can start.", "index")
 
 
@@ -585,8 +587,11 @@ def draft_date():
             return _refused(error, "draft")
         except DraftError:
             return _refused("The draft has already started", "draft")
-        if moment:
+        before = real_draft["scheduled_at"] if real_draft else None
+        if moment and moment != before:
             _tell_the_date(g.league["id"], moment)
+        elif before and not moment:
+            _tell_everyone("draft", "The draft has no date for now.", "manage.read_rules")
         return _done("Saved. Everyone sees it in their own time." if moment else "Saved. There is no date for now.", "draft")
     at = real_draft["scheduled_at"] if real_draft else None
     return _show("draft", "draft", at=at, local=_local(at))
