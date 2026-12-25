@@ -185,11 +185,15 @@ def open_waiver(league_id, item):
 
 
 def open_waivers(league_id):
-    """Everybody on waivers, the first to be settled first."""
+    """Everybody on waivers, the first to be settled first. Not somebody whom the commissioner has given to a team
+    meanwhile (rosters.correct)."""
     return db.query("""SELECT w.*, COALESCE(p.name, t.name) AS name FROM waivers w
                        LEFT JOIN players p ON p.id = w.player_id
                        LEFT JOIN pro_teams t ON t.id = w.pro_team_id
-                       WHERE w.league_id = ? AND w.status = 'open' ORDER BY w.clears_at, w.id""", (league_id,))
+                       WHERE w.league_id = ? AND w.status = 'open'
+                         AND NOT EXISTS (SELECT 1 FROM roster_now r WHERE r.league_id = w.league_id
+                                         AND (r.player_id = w.player_id OR r.pro_team_id = w.pro_team_id))
+                       ORDER BY w.clears_at, w.id""", (league_id,))
 
 
 def start_waiver(league_id, item, team_id, now, clears_at):

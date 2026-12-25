@@ -1,6 +1,7 @@
 """Who plays whom, the results, the playoffs and the table. The pairs themselves come from schedule.py.
 
     draw(league_id)                   who plays whom, for the whole season
+    draw_or_tell(league_id)           the same, where nothing may be stopped by it
     write_results(league_id, day)     a week is closed or corrected: results, playoffs and champion follow
     standings(league_id)              the table
     seats_in_doubt(league_id)         a correction changed the playoffs after a round had begun
@@ -39,7 +40,7 @@ def draw(league_id):
         season_rules = rules.for_day(league_id, "9999-12-31")
         if season_rules["season"]["format"] == "points":
             return
-        if any(match["home_team_id"] or match["away_team_id"] for match in _playoff_matches(league_id)):
+        if playoffs_are_set(league_id):
             _set_aside_weeks_after_the_final(league_id)
             return
         teams = [row["id"] for row in db.query("SELECT id FROM fantasy_teams WHERE league_id = ? ORDER BY id",
@@ -51,6 +52,20 @@ def draw(league_id):
         _draw_regular_weeks(league_id, teams)
         _draw_playoffs(league_id, places)
         _play_on(league_id)                              # the regular weeks may all be closed already
+
+
+def draw_or_tell(league_id):
+    """draw() after the last pick of the draft and after a new fixture list. Those must not fail because of the
+    matchups. If they can't be drawn yet, the commissioner is told why, once."""
+    try:
+        draw(league_id)
+    except MatchupError as error:
+        _tell_once(league_id, "no_matchups", f"The matchups can't be drawn yet. {error}", f"/l/{league_id}/manage/weeks")
+
+
+def playoffs_are_set(league_id):
+    """Is at least one team of the playoffs known? From then on their number and their weeks stay as they are."""
+    return any(match["home_team_id"] or match["away_team_id"] for match in _playoff_matches(league_id))
 
 
 def playoff_teams(season_rules, teams):
@@ -162,8 +177,9 @@ def _draw_playoffs(league_id, places):
     rounds = len(playoff_rounds(places))
     if len(weeks) != rounds:
         raise MatchupError(f"The playoffs need {rounds} weeks that have not begun, and there are {len(weeks)}.")
-    # A knockout always has one match less than teams, so the number says whether it is still the right one.
-    if len(stored) == len(matches) and all(match["week_no"] == weeks[match["round_no"] - 1] for match in stored):
+    # A knockout always has one match less than teams, so rounds and weeks say whether it is still the right one.
+    wanted = [(match["round"], weeks[match["round"] - 1]) for match in matches]
+    if sorted((match["round_no"], match["week_no"]) for match in stored) == sorted(wanted):
         return
 
     db.query("DELETE FROM matchups WHERE league_id = ? AND kind = 'playoff'", (league_id,))
@@ -330,13 +346,17 @@ def _tell_commissioner(league_id):
         text = (f"A corrected result changed the playoffs after round {seat['round_no']} had begun: "
                 f"{names[seat['should_be']]} should be playing instead of {names[seat['now']]}. "
                 "The commissioner decides on the Fixtures page.")
-        if db.one("SELECT 1 FROM league_log WHERE league_id = ? AND action = 'playoffs_in_doubt' AND message = ?",
-                  (league_id, text)):
-            continue
-        _log(league_id, None, "playoffs_in_doubt", text)
-        people = [row["user_id"] for row in db.query(
-            "SELECT user_id FROM league_members WHERE league_id = ? AND role = 'commissioner'", (league_id,))]
-        notify.send(people, league_id, "playoffs", text, f"/l/{league_id}/fixtures")
+        _tell_once(league_id, "playoffs_in_doubt", text, f"/l/{league_id}/fixtures")
+
+
+def _tell_once(league_id, action, text, url):
+    """A message to the commissioner, and a line in the history. Not again if the same line is there already."""
+    if db.one("SELECT 1 FROM league_log WHERE league_id = ? AND action = ? AND message = ?", (league_id, action, text)):
+        return
+    _log(league_id, None, action, text)
+    people = [row["user_id"] for row in db.query(
+        "SELECT user_id FROM league_members WHERE league_id = ? AND role = 'commissioner'", (league_id,))]
+    notify.send(people, league_id, "playoffs", text, url)
 
 
 def _log(league_id, user_id, action, message):

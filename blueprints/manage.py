@@ -403,8 +403,7 @@ def add_week():
     if not store.rule_dates(g.league["id"]):
         return _refused("Set the rules first", "weeks")
     try:
-        weeks.add(g.league["id"], label or f"Week {len(store.weeks(g.league['id'])) + 1}", first, last, _now())
-        leagues.mark_playoffs(g.league["id"])
+        leagues.add_week(g.league["id"], label, first, last, _now())
     except weeks.WeekError as error:
         return _refused(error, "weeks")
     return _done("The week is added.", "weeks")

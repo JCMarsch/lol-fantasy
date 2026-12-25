@@ -234,6 +234,7 @@ def _finish(league_id, draft, now):
             rosters.finish_draft(league_id, draft["id"], slots, as_text(now))
         except rosters.MoveError as error:
             raise DraftError("cannot_finish") from error
+        matchups.draw_or_tell(league_id)
     log(league_id, draft["id"], "complete", now)
 
 

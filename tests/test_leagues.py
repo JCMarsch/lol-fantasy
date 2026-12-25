@@ -340,7 +340,12 @@ def test_a_change_in_the_season_gets_words(season):
     assert leagues.coming_changes(RUNNING, "2027-05-15") == [("2027-05-17", [
         "Kill: 3 to 4", "Who can stop a trade: The other managers to nobody", "Teams in the playoffs: 4 to none"])]
     assert leagues.coming_changes(RUNNING, "2027-05-17") == []
-    assert [week["kind"] for week in store.weeks(RUNNING)][-2:] == ["playoff"] * 2               # the matchups are drawn already
+    # The last two weeks were for the playoffs. Now they are normal weeks, and everybody plays in them.
+    assert [week["kind"] for week in store.weeks(RUNNING)][-2:] == ["regular"] * 2
+    last_weeks = [week["week_no"] for week in store.weeks(RUNNING)][-2:]
+    for week_no in last_weeks:
+        drawn = db.query("SELECT * FROM matchups WHERE league_id = ? AND week_no = ?", (RUNNING, week_no))
+        assert len(drawn) == 4 and all(one["kind"] == "regular" and one["away_team_id"] for one in drawn)
 
 
 # ── The end of a season and the next one ─────────────────────────────────────

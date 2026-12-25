@@ -222,14 +222,28 @@ def _check_players(competition_id, roster, teams):
 # ── Weeks ────────────────────────────────────────────────────────────────────
 
 def make_weeks(league_id, now):
-    """Weeks from the fixture list. Before the draft, a week that has begun without us is left out.
-    Returns how many weeks the league has."""
+    """Weeks from the fixture list. Before the draft, a week that has begun without us is left out. During the
+    season the matchups follow the weeks. Returns how many weeks the league has."""
     with db.transaction():
         weeks.refresh(league_id, now)
         if users.league(league_id)["status"] in ("setup", "drafting"):
             drop_begun_weeks(league_id, now)
-        mark_playoffs(league_id)
+        fill_weeks(league_id)
         return len(store.weeks(league_id))
+
+
+def add_week(league_id, label, starts_on, ends_on, now):
+    """A week that the commissioner types, after the last one."""
+    with db.transaction():
+        weeks.add(league_id, label or f"Week {len(store.weeks(league_id)) + 1}", starts_on, ends_on, now)
+        fill_weeks(league_id)
+
+
+def fill_weeks(league_id):
+    """After a change to the weeks: which of them are playoffs and, once the draft is over, who plays whom."""
+    mark_playoffs(league_id)
+    if users.league(league_id)["status"] == "active":
+        matchups.draw_or_tell(league_id)
 
 
 def drop_begun_weeks(league_id, now):
@@ -371,11 +385,28 @@ def save_settings(league_id, user_id, name, teams, new_rules, today, now):
             if competition:
                 _check_players(competition["id"], new_rules["season"]["roster"], teams)
             store.set_max_teams(league_id, teams)
-        elif league["status"] == "active" and rules.check(new_rules) == rules.for_day(league_id, "9999-12-31"):
-            return None                                  # only the name: that works in the last week too
+        elif league["status"] == "active":
+            old_rules = rules.for_day(league_id, "9999-12-31")
+            new_rules = rules.check(new_rules)
+            if new_rules == old_rules:
+                return None                              # only the name: that works in the last week too
+            if new_rules["playoffs"] != old_rules["playoffs"] and store.has_matchups(league_id):
+                start = rules.change(league_id, user_id, new_rules, today, now)
+                _draw_other_playoffs(league_id)
+                return start
         start = rules.change(league_id, user_id, new_rules, today, now)
         mark_playoffs(league_id)
         return start
+
+
+def _draw_other_playoffs(league_id):
+    """More or fewer teams in the playoffs, although the matchups are drawn already. draw() reads the new rules."""
+    if matchups.playoffs_are_set(league_id):
+        raise LeagueError({"playoffs.teams": "The teams in the playoffs are known already, so this can't change any more."})
+    try:
+        matchups.draw(league_id)
+    except matchups.MatchupError as error:
+        raise LeagueError({"playoffs.teams": str(error)}) from None
 
 
 def start_season(league_id, user_id):
