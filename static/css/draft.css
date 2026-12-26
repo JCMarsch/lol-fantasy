@@ -23,7 +23,7 @@
 .bar .leave { padding: 0 8px 0 6px; }
 .bar .bmark { display: flex; align-items: center; gap: 6px; }
 .bar .bmark .wm { font-size: 16px; }
-.bar .where { flex: 1; min-width: 0; font-size: var(--t1); line-height: 1.25; text-align: right; }
+.bar .where { flex: 1; min-width: 0; margin-left: 10px; font-size: var(--t1); line-height: 1.25; text-align: right; }
 .bar .where:last-child { padding-right: 10px; }
 .where b, .where small { display: block; font-size: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .where b { font-weight: 650; }
@@ -36,6 +36,17 @@
 .time small { display: block; margin-top: 3px; font-size: var(--t2); font-weight: 650; font-stretch: 100%; letter-spacing: 0; }
 .low .time { margin-right: -4px; padding: 4px 9px; border-radius: var(--r-ctl); background: var(--metal); color: var(--on); }
 .upnext, .bar .wide { display: none; }
+/* On a phone the bar is 92px high, whatever it says, because the painting and the button under it count on that.
+   It grows only for somebody with large letters, or who has zoomed in: then the lines may break (under 320px) */
+@media (min-width: 320px) and (max-width: 739px) and (min-height: 481px) {
+  .draft-page:not(.done) .room:not(.lobby) .bar-in { min-height: 92px; }
+  .room:not(.lobby) .clock { min-height: 48px; padding-block: 0; }
+  .room:not(.lobby) .clock > .turn > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .turn .up { display: inline-block; max-width: calc(100% - 3.5em); overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }   /* a long name is cut, not the words after it */
+  .low .time { padding-block: 2px; }
+  .time.noted { font-size: 26px; }
+  .time.noted small { margin-top: 1px; line-height: 1.25; }
+}
 
 /* ---------- 2 the lobby ---------- */
 .room { position: relative; }

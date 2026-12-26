@@ -146,7 +146,7 @@ def test_34_nobody_comes_and_every_pick_is_the_best_of_the_list_who_fits(website
             until(lambda: turn_no() == turn + 1)
         else:
             boss.wait_for(f"Draft.state.turn_no === {turn}")
-            boss.wait_to_see("is away. Their list picks at 0:00")
+            boss.wait_to_see("Away. Their list picks at 0:00")
             almost_over()
             until(lambda: turn_no() == turn + 1, 15)
     mine = [key for team, key, _, _ in picks() if team == 1]
@@ -210,7 +210,7 @@ def test_38_an_absent_team_counts_down_in_full_and_coming_in_stops_it(website, e
     with db.transaction():
         draft.autopick(1, draft.real_draft(1)["id"], 2, True)
     tom.do("lock")
-    tom.wait_to_see("is away. Their list picks at 0:00")
+    tom.wait_to_see("Away. Their list picks at 0:00")
     assert 8 <= tom.seconds() <= 10
     time.sleep(3)
     ann = enter(site, 2)
@@ -619,10 +619,10 @@ def test_a_practice_draft_against_bots_to_the_end(website, enter):
 def test_somebody_without_a_team_can_watch_and_run_it(website, enter):
     site, tom = begin(website, enter, users=[1], pick_seconds=60)
     boss = enter(site, h.NO_TEAM, phone=False)
-    assert boss.sees("#bar h1") == "User 1 is picking"
+    assert boss.sees("#bar h1") == "User 1's pick"
     assert "My list" not in boss.sees()
     tom.do("lock")
-    boss.wait_to_see("User 1's pick")
+    boss.wait_for("document.querySelector('#suggestion h2').innerText.endsWith(\"User 1's pick\")")   # the last one, on the painting
     boss.do("admin")
     assert "Pause the draft" in boss.sees("#sheet")
 
@@ -634,6 +634,6 @@ def test_the_lobby_becomes_the_room_without_a_reload(website, enter):
     boss.wait_to_see("2 of 2 are here")
     boss.do("ask-start")
     boss.do("start")
-    ann.wait_to_see("is picking")
+    ann.wait_for("/'s pick$|^Your pick$/.test(document.querySelector('#bar h1').innerText)")
     assert ann.run("window.same_page && Boolean(document.getElementById('paint').children.length)")
     all_well(boss, ann)

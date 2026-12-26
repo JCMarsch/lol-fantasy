@@ -11,7 +11,7 @@
   function barHtml() {
     if (facts.isOver()) return doneBar();
     const up = facts.up(), now = facts.phase(), last = facts.lastPick();
-    let words = up === facts.me() ? "Your pick" : esc(facts.who(up)) + " is picking";
+    let words = up === facts.me() ? "Your pick" : '<span class="up">' + esc(facts.who(up)) + "</span>'s pick";
     if (facts.helping()) words = "Picking for " + esc(facts.who(up));
     if (now === "closing" && !aBotIsUp()) words = "Time's up";
     return '<div class="bar-in"><div class="bar-1">' +
@@ -46,11 +46,12 @@
     return '<div class="time' + (note && figures ? " noted" : "") + '">' + figures + (note ? "<small>" + note + "</small>" : "") + "</div>";
   }
 
+  // On a phone this has one line, about 28 letters. More of it is cut off, see "1 the bar" in draft.css.
   function underTheTurn(now) {
     if (facts.helping()) return "Their own pick goes in at 0:00";
     if (facts.up() === facts.me()) return underMyTurn(now);
-    if (facts.isEmpty(facts.up())) return "Nobody runs this team. The best projected goes in at 0:00";
-    if (facts.isShort()) return esc(facts.who(facts.up())) + " is away. Their list picks at 0:00";
+    if (facts.isEmpty(facts.up())) return "No manager. Auto-pick at 0:00";
+    if (facts.isShort()) return "Away. Their list picks at 0:00";
     if (facts.me() === null) return "You're watching";
     const next = facts.nextTurn(facts.me(), Draft.state.turn_no), wait = next - Draft.state.turn_no;
     if (!next) return "Your team is full";
@@ -61,10 +62,10 @@
     const pick = facts.serverPick();
     if (now === "held") return "Nothing goes in while it's paused";
     if (!pick) return "Nobody who is left fits your team";
-    if (now === "closing" && Draft.tap && Draft.tap.status === "saving") return "Waiting for your change to " + name(Draft.tap.key);
-    if (now === "closing") return name(pick.key) + " " + facts.isAre(pick.key) + " going in";
+    if (now === "closing" && Draft.tap && Draft.tap.status === "saving") return "Saving your change to " + shortName(Draft.tap.key);
+    if (now === "closing") return shortName(pick.key) + " " + facts.isAre(pick.key) + " going in";
     if (Draft.timeLeft() === null) return "Take your time. Nothing goes in by itself";
-    return "Auto-picks <b>" + name(pick.key) + '</b> <span class="nb">at 0:00</span>';
+    return "Auto-picks <b>" + shortName(pick.key) + '</b> <span class="nb">at 0:00</span>';
   }
 
   function nextTurns() {
@@ -188,10 +189,10 @@
       '<p>The commissioner has to look at it.</p></div></div>';
     const helped = facts.helping(), them = helped ? esc(facts.who(facts.up())) : "";
     const chosen = pick.by === "you", replaced = tookIsNew() && view.took.place === 0;
-    let label = chosen ? "Your choice" : replaced ? "New suggestion" : turn ? "Suggested" : "Your suggested pick";
+    let label = chosen ? "Your choice" : replaced ? "New suggestion" : "Suggested";
     if (helped) label = (chosen ? "Your choice for " : "Suggested for ") + them;
     if (turn && facts.phase() === "closing") label = "Going in now";
-    if (!turn) label += " at&nbsp;" + facts.nextOfMine();
+    if (!turn && !replaced) label += " for pick&nbsp;" + facts.nextOfMine();
     return '<div class="sug-in">' + holdHtml(pick.key) +
       '<div class="t"><p class="lab">' + label + (turn && !helped ? savedHtml(pick) : "") + "</p>" +
       '<h2><span class="sr named">' + name(pick.key) + ", </span>" + esc(whyThem(pick, replaced)) + "</h2>" +

@@ -63,9 +63,46 @@ def test_without_fixtures_the_way_on_is_one_tap(website, enter):
     tom.wait_for("Draft.state.status === 'running'")
     db.query("UPDATE drafts SET deadline_ms = 0 WHERE status = 'running' AND turn_no = 1")   # Tom's own first turn
     tom.wait_for("Draft.state.turn_no === 3", seconds=12)
-    assert "Nobody runs this team" in tom.sees("#bar")
+    assert "No manager. Auto-pick at 0:00" in tom.sees("#bar")
     assert "ran out of time" not in tom.sees("#bar")
     tom.wait_for("Draft.state.turn_no >= 5", seconds=20)
+
+
+@pytest.mark.parametrize("width", [320, 360, 390])
+def test_the_bar_keeps_its_height_so_that_the_button_stays_on_the_painting(website, enter, width):
+    """A longer line, a lost connection and the last seconds made the bar higher. That pushed the words into the big name,
+    and the button over the edge of the painting."""
+    site, _ = begin(website, enter, users=(1,), pick_seconds=300)
+    tom = enter(site, 1, width=width, name="narrow")
+    tom.run("window.first = JSON.stringify(Draft.state)")
+    states = {
+        "mine": "",
+        "my last seconds": "s.deadline_ms = s.now + 6000",
+        "paused": "s.status = 'paused'; s.paused_ms = 83000",
+        "no connection": "Draft.offline = true",
+        "nobody runs it": "s.order[s.turn_no - 1] = other.team_id; other.manager = null",
+        "a long name": "s.order[s.turn_no - 1] = other.team_id; other.who = 'Alexander the Great of Macedon'",
+        "a usual name": "s.order[s.turn_no - 1] = other.team_id; other.who = 'Alexander'",
+        "away": "s.order[s.turn_no - 1] = other.team_id; other.autopick = true; Draft.here = []",
+    }
+    for name, change in states.items():                  # drawn and measured in one go, before the next answer comes
+        seen = tom.run("""(function () {
+            const s = Draft.state = JSON.parse(window.first), other = s.teams.find(t => t.team_id !== Draft.facts.me());
+            s.deadline_ms = s.now + 83000;
+            Draft.offline = false;
+            %s;
+            Draft.draw(); Draft.tick();
+            const box = where => document.querySelector(where).getBoundingClientRect(), line = document.querySelector("#bar .turn h1");
+            return {bar: box("#bar").height, words: box("#bar .turn").bottom, name: box(".giant").top,
+                    button: box("#suggestion .sug-b").bottom, edge: box("#paint .paint").bottom, title: line.scrollWidth - line.clientWidth,
+                    cut: document.querySelector("#bar .up") && document.querySelector("#bar .up").scrollWidth > document.querySelector("#bar .up").clientWidth,
+                    about: getComputedStyle(document.querySelector("#suggestion .t p:not(.lab)")).whiteSpace};
+        })()""" % change)
+        assert seen["bar"] == 92, (name, seen)
+        assert seen["words"] < seen["name"] and seen["button"] < seen["edge"], (name, seen)
+        assert seen["title"] <= 0, (name, seen)          # "'s pick" is never cut off
+        assert not seen["cut"] or name == "a long name", (name, seen)
+        assert seen["about"] == "normal", (name, seen)   # the words about the player may take the lines they need
 
 
 def test_when_the_time_has_come_the_lobby_says_who_has_to_start(website, enter):
@@ -134,7 +171,7 @@ def test_a_bot_has_no_clock_that_runs_out(website, enter):
         document.getElementById('bar').textContent), 40); })()""")
     ann.wait_for("Draft.facts.myTurn()", 25)
     seen = ann.run("[...new Set(window.bar)].join(' ')")
-    assert " is picking" in seen and "Bot" in seen and "Time's up" not in seen and "0:00" not in seen
+    assert "'s pick" in seen and "Bot" in seen and "Time's up" not in seen and "0:00" not in seen
 
 
 # ── With the keyboard ────────────────────────────────────────────────────────
