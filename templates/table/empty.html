@@ -2,7 +2,8 @@
 {% set tab = "league" %}
 {% set page = "table" %}
 {% block title %}Table{% endblock %}
+{% block body_class %}dusk{% endblock %}
 {% block content %}
-{{ ui.strip("Table", "") }}
+{{ ui.strip("Table", "", champion=popular(1)) }}
 <div class="wrap"><section class="panel">{{ ui.empty("No teams yet", "The table begins with the first team.") }}</section></div>
 {% endblock %}

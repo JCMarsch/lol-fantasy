@@ -1,21 +1,24 @@
 {% extends "base.html" %}
 {% set tab = "week" %}
 {% block title %}This week{% endblock %}
+{% block body_class %}dusk{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/reading.css') }}">{% endblock %}
 {% block content %}
+{% set champion = popular() %}
 {% if g.league.status == "active" %}
-{{ ui.strip("No weeks yet", "The weeks are made from the list of matches. As soon as that is known, your first week stands here.") }}
+{{ ui.strip("No weeks yet", "The weeks are made from the list of matches. As soon as that is known, your first week stands here.", champion=champion, far=True) }}
 {% elif g.league.status == "complete" %}
-{{ ui.strip("The season is over", "No week of it was ever played.") }}
+{{ ui.strip("The season is over", "No week of it was ever played.", champion=champion, far=True) }}
 {% elif draft_is_on %}
-{% call ui.strip("The draft is on now", "Go to the draft room to see whose turn it is.") %}
+{% call ui.strip("The draft is on now", "Go to the draft room to see whose turn it is.", champion=champion, far=True) %}
 <a class="btn" href="{{ page_url('draft.room') }}">Go to the draft room</a>
 {% endcall %}
 {% else %}
-{% call ui.strip("The draft comes first", "It is planned for " ~ draft_at|when ~ "." if draft_at else "Weekly play starts after it. No time has been set yet.") %}
+{% call ui.strip("The draft comes first", "It is planned for " ~ draft_at|when ~ "." if draft_at else "Weekly play starts after it. No time has been set yet.", champion=champion, far=True) %}
 {% if page_url("draft.room") %}<a class="btn" href="{{ page_url('draft.room') }}">Go to the draft</a>{% endif %}
 {% endcall %}
 {% endif %}
 <div class="wrap"><section class="panel"><h2>{{ g.teams|length }} of {{ g.league.max_teams }} teams are in</h2>
-  {% if g.teams %}<p>{% for team in g.teams %}{{ team.name }}{{ ", " if not loop.last }}{% endfor %}</p>{% else %}<p>Nobody has made a team yet.</p>{% endif %}
+  {% if g.teams %}<ul class="whos-in">{% for team in g.teams %}<li>{{ crest(kit(team.id), 30) }}<b>{{ team.name }}</b></li>{% endfor %}</ul>{% else %}<p>Nobody has made a team yet.</p>{% endif %}
 </section></div>
 {% endblock %}

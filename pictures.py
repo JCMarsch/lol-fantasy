@@ -18,6 +18,7 @@ is not signed in, and blueprints/auth.py checks it again when the file itself is
 
 import json
 import os
+from collections import Counter
 from datetime import timedelta
 
 from flask import g, url_for
@@ -202,6 +203,16 @@ def looks():
             a_year_ago = str(clock.today_utc() - timedelta(days=365))
             g.looks = pro.looks(g.league["id"], a_year_ago)
     return g.looks
+
+
+def popular(place=0):
+    """The champion whom most people in the competitions of this league play most, for the head of a page about nobody
+    in particular. place 1 is the next one, and so on, so that not every page before the draft has the same. "" if
+    there is no art."""
+    if "popular" not in g:
+        played = Counter(look["champion"] for look in looks().values() if find_picture("champions", champ_key(look["champion"])))
+        g.popular = sorted(played, key=lambda champion: (-played[champion], champion))
+    return g.popular[place % len(g.popular)] if g.popular else ""
 
 
 def pro_colour(short_name):

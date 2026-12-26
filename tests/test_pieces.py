@@ -9,6 +9,7 @@ from flask import g, render_template_string
 import helpers
 from database import connection as db
 from database import users
+from tests.test_cards import contrast
 from tests.test_guard import template_mistakes
 
 PROJECT = Path(__file__).resolve().parent.parent
@@ -54,6 +55,15 @@ def test_form_bars(app):
     assert bars.count('class="d"') == 1 and bars.count('class="u"') == 2
     assert "Last 3 games: 10.0, 20.0, 30.0. Average 20.0" in bars
     assert helpers.form_bars([], 20) == "" and helpers.form_bars([1], 0) == "" and helpers.form_bars([1], None) == ""
+
+
+def test_words_can_be_read_on_the_ground_of_every_team():
+    css = (PROJECT / "static/css/ground.css").read_text(encoding="utf-8")
+    words = dict(re.findall(r"--(pen2?|mt): (#[0-9a-f]{6})", css))
+    grounds = {(kit, name): colour for kit, line in re.findall(r"\.kit-(\w+) +\{([^}]+)\}", css)
+               for name, colour in re.findall(r"--(kg|ks|kp): (#[0-9a-f]{6})", line)}
+    assert len(words) == 3 and len(grounds) == 3 * len(helpers.COLOURS)
+    assert not [(word, where) for word in words for where in grounds if contrast(words[word], grounds[where]) < 4.5]
 
 
 # ── Bands ────────────────────────────────────────────────────────────────────

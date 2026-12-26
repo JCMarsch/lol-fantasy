@@ -2,10 +2,18 @@
    1 the top: yours beside the one who would do better  2 search and filters  3 the list  4 beside it  5 wide screens */
 
 /* ---------- 1 the top ---------- */
-.pick-up { background: color-mix(in srgb, var(--c) 78%, var(--night)); color: #fff; }
+.pick-up {
+  position: relative; isolation: isolate; overflow: hidden; color: var(--pen); --sheet: var(--surface);
+  background: linear-gradient(transparent 55%, var(--ground)), radial-gradient(90% 90% at 80% 26%, var(--light), transparent 78%), var(--ground);
+}
+/* On a phone the list itself is the paper that comes up over the scene */
+@media (max-width: 739px) { .pick-up + .wrap > div > #pool { margin-top: 0; border-radius: 0; box-shadow: none; } }
 .pick-in { display: grid; gap: 12px; padding: 16px 16px 18px; }
 .pick-up h1 { margin-top: 5px; font-size: 21px; }
-.pick-up.plain h1 { font-size: 26px; }
+.pick-up.plain h1 { font-size: 31px; }
+.pick-up.plain .pu-t > p { max-width: 86%; }
+.pick-up.plain .ph-a .art { --tx: .8; }
+.pick-up.plain .pu-t { max-width: 66%; padding-top: 34px; }
 .pick-up p { font-size: 14px; }
 .pick-up.plain h1 + p { margin-top: 4px; }
 .pick-up :focus-visible { outline-color: #fff; }
@@ -17,7 +25,7 @@
 .pu-c .card > .win { --T1: .42; --cx: .24; --cy: .28; --T2: .5; --px: .62; --py: -.08; }
 .pu-a .btn { width: 100%; }
 .pu-links { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 4px; }
-.pu-links a { padding: 11px 0; color: #fff; font-weight: 640; text-decoration: underline; text-underline-offset: 3px; }
+.pu-links a { padding: 11px 0; color: var(--pen); font-weight: 640; text-decoration: underline; text-underline-offset: 3px; }
 
 @media (min-width: 960px) { .pu-links.to-list { display: none; } }
 
@@ -81,9 +89,10 @@ a.mute { display: inline-block; padding: 12px 0; text-decoration: underline; tex
   .pu-a { align-self: start; padding-bottom: 60px; }
   .pu-a .btn { width: auto; min-height: 48px; }
   .pick-up h1 { font-size: 36px; }
-  .pick-up.plain .pick-in { grid-template-columns: minmax(0, 1fr); padding: 28px 0 26px; }
-  .pick-up.plain h1 { font-size: 40px; }
-  .pick-up.plain .pu-t { max-width: none; }
+  .pick-up { --sheet: var(--page); }
+  .pick-up.plain .pick-in { grid-template-columns: minmax(0, 1fr); padding: 76px 0 22px; }
+  .pick-up.plain h1 { font-size: 52px; }
+  .pick-up.plain .pu-t { max-width: 50%; }
   .filters { grid-template-columns: minmax(0, 1fr) auto; padding: 20px 24px 14px; }
   .filters .chips { grid-column: 1 / -1; grid-row: 2; margin: 0; padding: 0; }
   .sortby { width: 160px; }

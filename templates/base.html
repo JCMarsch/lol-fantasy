@@ -11,6 +11,9 @@
    A page that is a painting, with its champion's colours, has one more line, and card.css and scene.css come with it:
      {% set painted = card_look(("player", 7)) %}
 
+   A page stands on the ground of your own team. {% set page_kit = kit(team.id) %} puts it on another team's. A page that is
+   there to be looked at stays dark to its foot: {% block body_class %}dusk{% endblock %}. See static/css/ground.css.
+
    Own files go into the blocks styles and scripts. The security rules allow no <style>, no style="..." and
    no script inside a page. Hand data to a script like this:
      <script type="application/json" id="data">{{ data|tojson }}</script>
@@ -20,6 +23,7 @@
 {% set league = g.get("league") %}
 {% set painted = painted|default(none) %}
 {% set mood_here = mood(painted.mood) if painted else none %}
+{% set page_kit = page_kit|default(none) %}
 <!doctype html>
 <html lang="en-GB">
 <head>
@@ -34,7 +38,7 @@
 {% block styles %}{% endblock %}
 </head>
 {% set bar = tabs() if league else [] %}
-<body class="kit-{{ my_kit()[0] }}{{ ' has-nav' if bar }} {% block body_class %}{% endblock %}{% if painted %} wears{{ ' day' if mood_here.day }}{% endif %}">
+<body class="kit-{{ (page_kit or my_kit())[0] }}{{ ' has-nav' if bar }} {% block body_class %}{% endblock %}{% if painted %} wears{{ ' day' if mood_here.day }}{% endif %}">
 {% if painted %}<div id="paint">{% block painting %}{{ card_macros.painting(painted) }}{% endblock %}</div>{% endif %}
 <a class="skip" href="#main">Skip to content</a>
 

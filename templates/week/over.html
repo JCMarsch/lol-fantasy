@@ -2,6 +2,7 @@
 {% import "_shared/bouts.html" as bouts with context %}
 {% set tab = "week" %}
 {% block title %}{{ title }}{% endblock %}
+{% block body_class %}dusk{% endblock %}
 {% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/reading.css') }}">{% endblock %}
 {% block content %}
 {% call ui.strip(title, say, team_kit=kit(champion) if champion else none, champion=face) %}

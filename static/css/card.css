@@ -13,7 +13,7 @@
    ms: the metal as a word. sunk: the ground behind a painting that has not loaded yet */
 :root {
   --stock: #f6eedd; --stock2: #e6d8b9; --sink: #17171b; --sink2: #54503f;
-  --metal: #d3b06a; --glow: #f7e6bd; --on: #1a1408; --ms: #765208; --sunk: #152a54;
+  --ms: #765208;
 }
 
 /* ---------- 2 the window ---------- */

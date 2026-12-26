@@ -30,7 +30,7 @@
 
 {% if best and not leaves %}
 {% set yours, other = people[best[0]] if best[0] else none, best[1] %}
-<section class="pick-up kit-{{ my_kit()[0] }}"><div class="pick-in"><div class="pu-t">{{ how_it_stands() }}
+<section class="pick-up sky kit-{{ my_kit()[0] }}"><div class="pick-in"><div class="pu-t">{{ how_it_stands() }}
   <h1><span class="sr">Players. </span>{{ other.name }} for {{ yours.name if yours else "your empty place" }} is worth <span class="nb">{{ other.gain|signed }}</span> {{ "this week" if not situation.locked_until and week.starts_on <= situation.counts_from else "in " ~ when_it_counts|lower }}</h1></div>
   <div class="pu-c">
     {% if yours %}<a class="card-slot" href="{{ player_url(yours['item']) }}">{{ cards.card(card_look(yours["item"]), yours.projected|pts, " projected", form_bars(yours["last"], yours.average), yours.role|role_name, "Yours", form_of(yours) == "up") }}</a>{% endif %}
@@ -39,7 +39,8 @@
   <div class="pu-a"><a class="btn white" href="{{ url_for('moves.new', add=about.code(other['item']), drop=about.code(yours['item']) if yours else none) }}">{{ about.verb(other, situation) }} {{ other.name }}</a></div>
 </div></section>
 {% else %}
-<section class="pick-up plain kit-{{ my_kit()[0] }}"><div class="pick-in"><div class="pu-t">{{ how_it_stands() }}
+<section class="pick-up plain sky kit-{{ my_kit()[0] }}">
+<div class="ph-a" aria-hidden="true">{% set star = (looks().get(leaves["item"]) or {}).champion if leaves else popular(4) %}{% if star and find_picture("champions", champ_key(star)) %}{{ art("champions", star) }}{% endif %}</div><div class="pick-in"><div class="pu-t">{{ how_it_stands() }}
   {% if leaves %}<h1>In place of {{ leaves.name }}</h1><p>{{ leaves.name }} is projected {{ leaves.projected|pts }}{% if week %} in {{ week.label|lower }}{% endif %}. Here is who could have the place.</p>
   <p class="pu-links"><a href="{{ url_for('players.index') }}">Everybody</a><a href="{{ url_for('moves.new', drop=about.code(leaves['item'])) }}">Drop without adding</a></p>
   {% else %}<h1>Players</h1>

@@ -9,7 +9,7 @@
 {% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/leagues.css') }}">{% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='js/leagues.js') }}"></script>{% endblock %}
 {% block content %}
-{{ ui.strip("Admin", "Only those who run the league see this.", champion=champion) }}
+{{ ui.strip("Admin", "Only those who run the league see this.", champion=champion or popular(2)) }}
 <div class="wrap setcols{{ ' first' if section == 'index' }}">
   <nav class="side-nav" aria-label="Admin"><ul>
     <li class="wide-only"><a href="{{ url_for('manage.index') }}"{% if section == "index" %} aria-current="page"{% endif %}><span>Overview</span></a></li>

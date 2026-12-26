@@ -6,6 +6,7 @@
 {% set is_over = week.state in ("provisional", "final") %}
 {% set is_before = week.state in ("open", "locked") %}
 {% block title %}{{ week.name }}, {{ left.who }} v {{ right.who }}{% endblock %}
+{% block body_class %}dusk{% endblock %}
 {% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/reading.css') }}">{% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='js/week.js') }}"></script>{% endblock %}
 
@@ -32,8 +33,8 @@
 {% block content %}
 {% set lk, rk = kit(left.team_id), kit(right.team_id) %}
 {% set gap = (left[key]|round(1) - right[key]|round(1))|round(1) %}
-<h1 class="sr">{{ week.name }}, {{ left.team }} v {{ right.team }}</h1>
-<section class="arena" aria-label="Matchup" data-vars="--ln:{{ ln }};--n:{{ rows|length }}">
+<section class="arena sky" aria-label="Matchup" data-vars="--ln:{{ ln }};--n:{{ rows|length }}">
+  <h1 class="sr">{{ week.name }}, {{ left.team }} v {{ right.team }}</h1>
   <div class="ring">
     <div class="bg" aria-hidden="true">{{ half(lk, "a", pair[0] if pair) }}{{ half(rk, "b", pair[1] if pair) }}<i class="seam"></i></div>
     <div class="call">

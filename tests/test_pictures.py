@@ -4,7 +4,7 @@ import os
 import zipfile
 
 import pytest
-from flask import g
+from flask import g, render_template_string
 
 import cards
 import pictures
@@ -46,6 +46,20 @@ def on_a_page(season_app):
 
 
 # ── Which picture ────────────────────────────────────────────────────────────
+
+def test_the_head_of_a_page_shows_a_champion_whom_we_have(on_a_page, art_folder):
+    played = [look["champion"] for look in pictures.looks().values() if look["champion"]]          # a pro team plays none
+    most, other = sorted(set(played), key=lambda champion: (-played.count(champion), champion))[:2]
+    put(art_folder, *(f"champions/{pictures.champ_key(champion)}.jpg" for champion in (most, other)))
+    assert [pictures.popular(place) for place in range(3)] == [most, other, most]
+    head = "{% import '_shared/ui.html' as ui with context %}{{ ui.strip('Rules', champion=champion) }}"
+    assert f"/art/champions/{pictures.champ_key(most)}.jpg" in render_template_string(head, champion=most)
+    assert "/art/" not in render_template_string(head, champion="Nobody we know")          # the badge is there instead
+
+
+def test_without_art_the_head_of_a_page_has_the_badge(on_a_page, art_folder):
+    assert pictures.popular() == "" and pictures.popular(3) == ""
+
 
 def test_a_player_stands_before_the_champion_they_play_most(on_a_page, art_folder):
     faker = player_item("Faker")

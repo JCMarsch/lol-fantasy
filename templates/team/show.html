@@ -10,10 +10,12 @@
 {% set week_name = week.name if week else "" %}
 {% set can_trade = g.team and not is_mine and situation and situation.rules.trades.veto != "no_trades" %}
 {% block title %}{{ "My team" if is_mine else team.name }}{% endblock %}
+{% set page_kit = worn %}
+{% block body_class %}dusk{% endblock %}
 {% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/card.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/team.css') }}">{% endblock %}
 {% block content %}
-<div class="deck kit-{{ worn[0] }}">
+<div class="deck sky kit-{{ worn[0] }}">
 {% call pieces.stage(worn, star, not is_mine) %}
   {% if is_mine %}
   {{ pieces.lockline(situation) }}

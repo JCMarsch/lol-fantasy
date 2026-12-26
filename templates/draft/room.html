@@ -4,7 +4,7 @@
 {% extends "base.html" %}
 {% set tab = "draft" %}
 {% block title %}{{ "Practice draft" if state.kind == "mock" else "Draft" }}{% endblock %}
-{% block body_class %}draft-page{{ " done" if state.status == "complete" }}{% endblock %}
+{% block body_class %}draft-page{{ " dusk" if not painted }}{{ " done" if state.status == "complete" }}{% endblock %}
 {% block styles %}
 {% if not painted %}{# the lobby. The room gets its painting without a reload when the draft starts #}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/card.css') }}">
@@ -21,6 +21,7 @@
 <template id="mark">{{ ui.mark(22) }}</template>
 
 <div class="room" id="room">
+  {% if not painted %}<div class="ph-a lob-scene" aria-hidden="true">{# the lobby has a champion too, until the draft paints the room #}{% if popular(5) %}{{ art("champions", popular(5)) }}{% else %}{{ crest(my_kit(), 200) }}{% endif %}</div>{% endif %}
   <header class="bar" id="bar"><noscript><p class="notice error">{{ icon("x", 20) }}<span>The draft room needs JavaScript. Your list still picks for you.</span></p></noscript></header>
   <main id="main" tabindex="-1">
     <div class="lob" id="lobby" hidden>{# draft-lobby.js #}

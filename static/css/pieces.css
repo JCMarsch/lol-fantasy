@@ -33,14 +33,14 @@
 /* ---------- 2 a row of two sides ---------- */
 /* .lu is a list of .pair. --p on a pair: how far the winner of the row comes past the middle, from push().
    --ln on the list or something around it: how far the line leans, from lean(). Without it the line is upright. */
-.lu { display: grid; gap: 2px; background: var(--night); overflow-x: clip; --r: calc(var(--ln, 0) * -1.25px); --sk: clamp(-14deg, calc(var(--ln, 0) * -1.3deg), 14deg); }
+.lu { display: grid; gap: 1px; background: var(--ground); overflow-x: clip; --r: calc(var(--ln, 0) * -1.25px); --sk: clamp(-14deg, calc(var(--ln, 0) * -1.3deg), 14deg); }
 .pair { --m: calc(50% + var(--p, 0) * 1%); display: block; position: relative; width: 100%; height: var(--rh, 56px); color: #fff; }
 .pair:hover { text-decoration: none; }
-.hf { position: absolute; inset: 0 auto 0 0; width: var(--m); display: block; --g: color-mix(in srgb, var(--c) 52%, var(--night)); }
+.hf { position: absolute; inset: 0 auto 0 0; width: var(--m); display: block; --g: color-mix(in srgb, var(--c) 22%, var(--kg)); --lit: var(--g); }
 .hf.b { left: var(--m); right: 0; width: auto; text-align: right; }
-.hf.hi { z-index: 2; --g: color-mix(in srgb, var(--c) 95%, var(--night)); }
-.hf::before { content: ""; position: absolute; inset: 0 -30px 0 0; background: var(--g); clip-path: polygon(0 0, calc(100% - 29.5px - var(--r) / 2) 0, calc(100% - 29.5px + var(--r) / 2) 100%, 0 100%); }
-.hf.b::before { inset: 0 0 0 -30px; clip-path: polygon(calc(30px - var(--r) / 2) 0, 100% 0, 100% 100%, calc(30px + var(--r) / 2) 100%); }
+.hf.hi { z-index: 2; --g: color-mix(in srgb, var(--c) 72%, var(--kg)); --lit: color-mix(in srgb, var(--c) 96%, #fff); }          /* lit from the line, where the duel is won */
+.hf::before { content: ""; position: absolute; inset: 0 -30px 0 0; background: linear-gradient(var(--from, 90deg), var(--g) var(--calm, 128px), var(--lit) 96%); clip-path: polygon(0 0, calc(100% - 29.5px - var(--r) / 2) 0, calc(100% - 29.5px + var(--r) / 2) 100%, 0 100%); }
+.hf.b::before { --from: 270deg; inset: 0 0 0 -30px; clip-path: polygon(calc(30px - var(--r) / 2) 0, 100% 0, 100% 100%, calc(30px + var(--r) / 2) 100%); }
 
 /* the picture at the outer end. It may stand out of the row at the top, over the row above */
 .hf .pic { --x0: 60px; --x1: 24px; --H: 47px; --X: var(--x0); --hair: -8px; position: absolute; inset: 0 auto 0 0; width: min(100%, var(--pw, 128px)); overflow: visible; background: none; clip-path: inset(-14px 0 0 0); }
@@ -69,9 +69,9 @@
 .hf .nx { display: none; }                               /* when they play: only where a row is tall enough */
 .hf .sb { font-size: 12px; line-height: 14px; font-weight: 500; font-stretch: 90%; white-space: nowrap; }
 
-/* the white chip on the line: the place, and how far ahead the better one is */
-.slt { position: absolute; z-index: 4; left: calc(var(--m) - var(--p, 0) * 1.2px); top: 50%; transform: translate(-50%, -50%); isolation: isolate; min-width: 46px; padding: 3px 7px 4px; color: var(--ink); font-size: 12px; line-height: 13px; font-weight: 600; text-align: center; white-space: nowrap; }
-.slt::before { content: ""; position: absolute; inset: 0; z-index: -1; background: #fff; border-radius: 3px; transform: skewX(var(--sk)); }
+/* the dark chip on the line: the place, and how far ahead the better one is */
+.slt { position: absolute; z-index: 4; left: calc(var(--m) - var(--p, 0) * 1.2px); top: 50%; transform: translate(-50%, -50%); isolation: isolate; min-width: 46px; padding: 3px 7px 4px; color: var(--pen); font-size: 12px; line-height: 13px; font-weight: 600; text-align: center; white-space: nowrap; }
+.slt::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--night); border-radius: 5px; transform: skewX(var(--sk)); }
 .slt b { display: block; font-size: 14px; line-height: 15px; font-weight: 800; font-stretch: 104%; letter-spacing: .015em; }
 :is(a, button).pair:focus-visible { outline: 3px solid #fff; outline-offset: -3px; z-index: 6; }
 @media (hover: hover) { :is(a, button).pair:hover .hf.hi::before { filter: brightness(1.1); } }
@@ -105,17 +105,25 @@
 .dayh.dayh + *, .phd.phd + * { margin-top: 0; }
 
 /* ---------- 4 the table ---------- */
-/* A real table on a dark ground, one band for each team. The band of your own team is larger and has a white edge */
-.lgd { background: var(--ink); color: #fff; overflow-x: clip; }
-.lgd table { border-collapse: separate; border-spacing: 0 2px; }
-.lgd thead th { padding: 0 6px; font-size: 12px; font-weight: 500; line-height: 14px; color: #c4cdd5; }
+/* A real table on the page's ground. Each row is lit by its team's colour from the left, where its best player stands, and
+   the figures at the right stand on the ground. Your own row is higher, lit all the way across, and stands on a brass
+   line: --lit is how strong the light is, --far how much of it is left at the right edge */
+.lgd { position: relative; color: var(--pen); overflow-x: clip; }
+.lgd table { position: relative; border-collapse: separate; border-spacing: 0 1px; }
+.lgd thead th { padding: 0 6px; font-size: 12px; font-weight: 500; line-height: 14px; color: var(--pen2); }
 .lgd :is(th, td).r { text-align: right; }
 .lgd :is(td, th):last-child { padding-right: 14px; }
-.band { position: relative; color: #fff; --g: color-mix(in srgb, var(--c) 90%, var(--night)); background: var(--g); }
-.band.low { --g: color-mix(in srgb, var(--c) 74%, var(--night)); }           /* below the playoff line */
-.band.mine { --g: var(--c); z-index: 3; box-shadow: 0 0 0 3px #fff, 0 4px 9px rgb(0 0 0 / .4); }
+.band { position: relative; color: #fff; --lit: 88%; --far: 0%; }
+.band.low { --lit: 58%; }                                /* below the playoff line */
+.band.mine { --lit: 94%; --far: 62%; z-index: 3; }
+.band .pics::before {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--c) var(--lit), var(--ground)), color-mix(in srgb, var(--c) var(--lit), var(--ground)) 34%,
+    color-mix(in srgb, var(--c) var(--far), var(--ground)) 86%);
+}
+.band.mine .pics::before { border-bottom: 2px solid var(--metal); }
 .band td { height: 54px; padding: 0 6px; position: relative; z-index: 1; }
-.band.mine td { height: 70px; }
+.band.mine td { height: 74px; }
 .band .pos { width: 36px; min-width: 36px; padding: 0; font-size: 24px; font-weight: 900; font-stretch: 112%; letter-spacing: -.012em; text-align: center; }
 .band.mine .pos { font-size: 32px; }
 .band td:is(.pics, .l) { position: static; }
@@ -136,16 +144,18 @@
 .band .pt { font-size: 14px; font-weight: 600; white-space: nowrap; }
 .lgd .w { display: none; }                               /* columns there is only room for on a wide screen */
 .pic.run { position: absolute; left: 36px; top: 0; bottom: 0; width: 240px; overflow: visible; background: none; clip-path: inset(-13px 0 0 0); --H: 46px; --X: 58px; --hair: -8px; z-index: 0; }
-.pic.run .art { right: auto; width: 136px; background: none; --tx: .17; --ty: .5; --z: 3.3; mask-image: linear-gradient(90deg, transparent, #000 5%); }
-.pic.run .art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent 52%, color-mix(in srgb, var(--g) 80%, transparent) 78%, var(--g) 97%); }
+.pic.run .art { right: auto; width: 136px; background: none; --tx: .17; --ty: .5; --z: 3.3; mask-image: linear-gradient(90deg, transparent, #000 26%, #000 42%, transparent 72%); }
 .pic.run.club { width: 84px; background: none; }
 .pic.run.club .code { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-size: 20px; }
 .pic.run.club .logo { position: absolute; left: 10px; top: 50%; width: 52px; height: 40px; margin-top: -20px; padding: 4px 6px; border-radius: 6px; }
 .pics:has(.run)::after { content: ""; display: block; width: 74px; }         /* keeps the words clear of the picture */
+.pic.run .fig img { -webkit-mask-image: linear-gradient(90deg, transparent, #000 9%, #000 68%, transparent 90%); mask-image: linear-gradient(90deg, transparent, #000 9%, #000 68%, transparent 90%); }
 .band.mine .pic.run { --H: 60px; --hair: -13px; clip-path: inset(-17px 0 0 0); }
+.band.mine .pic.run .art { width: 112px; }
+.band.mine .pic.run .fig img { --in: linear-gradient(90deg, transparent, #000 9%, #000 48%, transparent 70%); -webkit-mask-image: var(--in); mask-image: var(--in); }   /* "You" stands beside the shoulder */
 .cutline td { padding: 2px 14px 3px; font-size: 12px; font-weight: 600; }
 .cutline span { display: flex; align-items: center; gap: 10px; }
-.cutline span::after { content: ""; flex: 1; border-top: 2px dashed rgb(255 255 255 / .6); }
+.cutline span::after { content: ""; flex: 1; border-top: 2px dashed var(--mt); }
 
 /* won and lost, as five small letters */
 .wl5 { display: inline-flex; gap: 3px; vertical-align: middle; }
@@ -202,7 +212,7 @@ a.who:hover .name { text-decoration: underline; text-underline-offset: 3px; }
 .mvb .pic .art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(270deg, transparent 40%, color-mix(in srgb, var(--g) 80%, transparent) 58%, var(--g) 74%); }
 .mvb .pic.club :is(.logo, .code) { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); }
 .mvb .pic.club .logo { width: 62px; height: 44px; padding: 4px 6px; border-radius: 6px; }
-.mgr li { display: flex; align-items: center; gap: 12px; min-height: 62px; padding: 8px 16px; background: var(--c); color: #fff; line-height: 1.3; }
+.mgr li { display: flex; align-items: center; gap: 12px; min-height: 62px; padding: 8px 16px; background: linear-gradient(90deg, var(--c) 40%, color-mix(in srgb, var(--c) 45%, var(--kg))); color: #fff; line-height: 1.3; }
 .mgr .t { flex: 1; min-width: 0; }
 .mgr b, .mgr small { display: block; }
 .mgr b { font-weight: 740; }
@@ -301,6 +311,7 @@ input.switchbox { appearance: none; position: relative; width: 48px; height: 28p
   .pic.run { --X: 48px; width: 210px; }
 }
 @media (min-width: 740px) {
+  .hf { --calm: 230px; }
   .hf .name { font-size: 17px; line-height: 20px; font-stretch: 105%; }
   .hf .num { font-size: 30px; line-height: 29px; }
   .hf .sb { font-size: 13px; line-height: 16px; font-stretch: 100%; }
@@ -343,7 +354,7 @@ input.switchbox { appearance: none; position: relative; width: 48px; height: 28p
   .lgd :is(td, th):last-child { padding-right: var(--pad); }
   .cutline td { padding-left: var(--pad); }
   .pic.run { left: calc(var(--pad) + 56px); width: 520px; --H: 54px; --X: 132px; --hair: -9px; }
-  .pic.run .art { width: 240px; --tx: .27; --z: 3.6; }
+  .pic.run .art, .band.mine .pic.run .art { width: 240px; --tx: .27; --z: 3.6; }
   .pic.run.club { width: 160px; }
   .pic.run.club .code { left: 40px; font-size: 26px; }
   .pic.run.club .logo { left: 40px; width: 70px; height: 48px; margin-top: -24px; }
@@ -378,4 +389,5 @@ input.switchbox { appearance: none; position: relative; width: 48px; height: 28p
   .pic.run { left: calc(var(--pad) + 40px); width: 380px; }
   .band .pos { width: calc(var(--pad) + 44px); min-width: 0; }
   .band td { padding: 0 8px; }
+  .band.mine .name { font-size: 20px; }
 }

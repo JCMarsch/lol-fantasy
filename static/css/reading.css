@@ -6,22 +6,25 @@
    --lt and --lb are where the line passes the top and the foot of the picture. */
 
 /* ---------- 1 the matchup ---------- */
-.arena { --sk: clamp(-14deg, calc(var(--ln, 0) * -1.3deg), 14deg); --lt: calc(50% + var(--ln, 0) * 1%); --lb: calc(50% - var(--ln, 0) * 1%); --rh: 56px; --txt: 230px; --up: 26px; position: relative; isolation: isolate; background: var(--night); color: #fff; overflow: hidden; }
+.arena { --sk: clamp(-14deg, calc(var(--ln, 0) * -1.3deg), 14deg); --lt: calc(50% + var(--ln, 0) * 1%); --lb: calc(50% - var(--ln, 0) * 1%); --rh: 56px; --txt: 282px; --up: 26px; position: relative; isolation: isolate; background: var(--ground); color: var(--pen); overflow: hidden; }
+main > .arena.sky:first-child { padding-top: 0; }
+main > .arena.sky:first-child .ring { padding-top: var(--top); }
 /* On a phone the picture takes what the words and the bands leave, so that all of it fits on the screen. With many
    bands that is too little for a face: then it gets 108px, and the last band goes a few pixels under the tabs. */
-.ring { position: relative; isolation: isolate; display: flex; flex-direction: column; min-height: max(calc(100dvh - 144px - var(--n, 6) * (var(--rh) + 2px)), calc(var(--txt) + 108px)); }
+.ring { position: relative; isolation: isolate; display: flex; flex-direction: column; min-height: max(calc(100dvh - 92px - var(--n, 6) * (var(--rh) + 2px)), calc(var(--txt) + 108px)); }
 .ring > :not(.bg) { position: relative; z-index: 2; }
 
-/* two grounds and the line between them */
+/* two grounds and the line between them. Each is lit by its manager's colour, strongest where their player stands */
 .bg { position: absolute; inset: 0; z-index: 0; container-type: size; }
-.half { position: absolute; inset: 0; overflow: hidden; background: var(--c); clip-path: polygon(0 0, var(--lt) 0, var(--lb) 100%, 0 100%); --ov: calc(50% - max(var(--ln, 0), -1 * var(--ln, 0)) * 1%); }
-.half.b { clip-path: polygon(var(--lt) 0, 100% 0, 100% 100%, var(--lb) 100%); }
-.seam { position: absolute; inset: 0; z-index: 4; background: #fff; clip-path: polygon(calc(var(--lt) - 2px) 0, calc(var(--lt) + 2px) 0, calc(var(--lb) + 2px) 100%, calc(var(--lb) - 2px) 100%); mask-image: linear-gradient(to bottom, transparent calc(var(--txt) - 104px), #000 calc(var(--txt) - 74px)); }
+.half { position: absolute; inset: 0; overflow: hidden; --lamp: 30%; background: radial-gradient(76% 62% at var(--lamp) 72%, color-mix(in srgb, var(--c) 84%, var(--kg)), transparent), linear-gradient(color-mix(in srgb, var(--c) 34%, var(--kg)), var(--kg)), var(--kg); clip-path: polygon(0 0, var(--lt) 0, var(--lb) 100%, 0 100%); --ov: calc(50% - max(var(--ln, 0), -1 * var(--ln, 0)) * 1%); }
+.half.b { --lamp: 70%; clip-path: polygon(var(--lt) 0, 100% 0, 100% 100%, var(--lb) 100%); }
+.seam { position: absolute; inset: 0; z-index: 4; background: var(--pen); clip-path: polygon(calc(var(--lt) - 1px) 0, calc(var(--lt) + 1px) 0, calc(var(--lb) + 1px) 100%, calc(var(--lb) - 1px) 100%); mask-image: linear-gradient(to bottom, transparent calc(var(--txt) - 104px), #000 calc(var(--txt) - 74px)); }
 /* the painting begins where the words end */
-.half > .art { inset: calc(var(--txt) - var(--up)) 0 0; background: var(--c); --z: 1.75; --ty: .4; --tx: .21; }
+.half > .art { inset: calc(var(--txt) - var(--up)) 0 0; background: none; --z: 1.6; --ty: .4; --tx: .21; --in: linear-gradient(transparent calc(var(--up) - 20px), #000 calc(var(--up) + 52px)); -webkit-mask-image: var(--in); mask-image: var(--in); }
 .half.a > .art { right: var(--ov); }
 .half.b > .art { left: var(--ov); --tx: .79; }
-.half > .art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to bottom, var(--c), color-mix(in srgb, var(--c) 98%, transparent) calc(var(--up) - 4px), transparent calc(var(--up) + 24px)); }
+/* at the foot the ground comes back, and the two names stand on it */
+.half::after { content: ""; position: absolute; inset: auto 0 0; height: 64px; background: linear-gradient(to top, var(--kg) 6px, color-mix(in srgb, var(--kg) 88%, transparent) 40%, transparent); }
 /* pic() brings a small painting along. Here only the player in front of it is wanted */
 .pic.man { position: absolute; inset: 0; overflow: visible; background: none; }
 .pic.man .art { display: none; }
@@ -30,23 +33,26 @@
 .man .fig[data-cut] { --X: calc(100cqw - var(--H) * (var(--iw) - var(--cx))); }        /* his photo ends at his shoulder */
 .man .fig img { top: var(--T); }
 /* without pictures the badges stand there */
-.half > .crest { position: absolute; bottom: -20px; left: 11%; width: 128px; height: 141px; }
+.half > .crest { position: absolute; bottom: -6px; left: 11%; width: 128px; height: 141px; opacity: .6; }
 .half.b > .crest { left: auto; right: 11%; }
-:is(.half, .bs) > .crest > path { stroke: rgb(255 255 255 / .75); stroke-width: 1.5; }
+.half > .crest > path { fill: none; }
+.bs > .crest > path { stroke: rgb(255 255 255 / .75); stroke-width: 1.5; }
 
 /* the words */
 .call { padding: 2px 14px 0; }
 .call .big { font-size: 25px; font-weight: 860; font-stretch: 118%; line-height: 1.03; letter-spacing: -.012em; word-spacing: .07em; text-wrap: balance; }
 .call .say { margin-top: 4px; font-size: 13.5px; line-height: 18px; font-weight: 500; text-wrap: pretty; }
 .wk-l { display: flex; align-items: center; gap: 7px; min-height: 32px; font-size: 13px; line-height: 1.2; }
-.wk-l .step { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin: -6px -4px -6px -14px; border-radius: var(--r-ctl); color: #fff; }
+.wk-l .step { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin: -6px -4px -6px -14px; border-radius: var(--r-ctl); color: var(--pen); }
 .wk-l .step:not(:first-child) { margin: -6px -14px -6px -4px; }
 .wk-l .step:hover { background: rgb(255 255 255 / .14); }
 .wk-l :focus-visible { outline: 3px solid #fff; outline-offset: -5px; }
 .wk-l > b { font-weight: 760; white-space: nowrap; }
 .wk-l .fr { margin-left: auto; text-align: right; }
-.st-word { padding: 2px 7px; border-radius: 4px; background: #fff; color: var(--ink); font-size: 12px; font-weight: 700; white-space: nowrap; }
-.on-ink { padding: 4px 14px; background: var(--ink); color: #fff; }
+.st-word { padding: 2px 7px; border-radius: 5px; background: rgb(0 0 0 / .36); color: var(--pen); font-size: 12px; font-weight: 700; white-space: nowrap; }
+.on-ink { position: relative; z-index: 1; padding: 4px 14px; color: var(--pen); }
+/* the scene begins above the line about the week */
+.on-ink.sky:first-child + .ph { margin-top: calc(-40px - var(--top)); padding-top: calc(40px + var(--top)); }
 
 /* the two scores: the same height, cut wide for the one that is ahead and narrow for the other */
 .flds { display: grid; grid-template-columns: calc(50% + var(--ln, 0) * .35%) minmax(0, 1fr); align-items: end; margin-bottom: 44px; padding-top: 7px; }
@@ -63,7 +69,9 @@
 .flds:has(.sd.a.hi) .lean { margin-left: 16px; }
 .flds:has(.sd.b.hi) .lean { margin-left: -16px; }
 .lean, .capt .rl, .bh > .rl { isolation: isolate; min-width: 46px; padding: 3px 7px 4px; color: var(--ink); font-size: 12px; line-height: 13px; font-weight: 600; text-align: center; white-space: nowrap; }
-:is(.lean, .capt .rl, .bh > .rl)::before { content: ""; position: absolute; inset: 0; z-index: -1; background: #fff; border-radius: 3px; transform: skewX(var(--sk)); }
+:is(.lean, .capt .rl, .bh > .rl)::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(var(--glow), var(--metal) 42%); border-radius: 5px; transform: skewX(var(--sk)); }
+:is(.capt, .bh) > .rl { color: var(--pen); }
+:is(.capt, .bh) > .rl::before { background: var(--night); }
 .lean :is(b, span) { display: block; }
 .lean b { font-size: 14px; line-height: 15px; font-weight: 800; font-stretch: 104%; letter-spacing: .015em; }
 
@@ -71,8 +79,6 @@
 .capt { height: 0; margin-top: auto; font-size: 14px; line-height: 18px; }
 .tag { position: absolute; left: 0; bottom: 7px; isolation: isolate; max-width: 46%; padding: 3px 13px 4px 14px; font-weight: 640; white-space: nowrap; }
 .tag.b { left: auto; right: 0; padding: 3px 14px 4px 13px; }
-.tag::before { content: ""; position: absolute; inset: 0 0 0 -20px; z-index: -1; background: var(--c); border-radius: 3px; transform: skewX(var(--sk)); }
-.tag.b::before { inset: 0 -20px 0 0; }
 .tag b { margin-left: 3px; font-weight: 860; font-stretch: 112%; }
 .capt .rl { position: absolute; left: calc(var(--lb) + var(--ln, 0) * .09%); bottom: 7px; z-index: 3; transform: translateX(-50%); padding: 5px 9px; line-height: 15px; font-weight: 700; }
 
@@ -107,8 +113,8 @@ a.todo-l:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .todo-l :is(b, small) { display: block; line-height: 1.3; }
 .todo-l small, .todo-l .i { color: var(--text-2); }
 
-.under3 { display: grid; gap: 12px; padding-top: 16px; }
-.under3 > .panel { min-width: 0; margin: 0; border-radius: 0; }
+.under3 { display: grid; gap: 12px; padding: 16px 8px 0; }
+.under3 > .panel { min-width: 0; margin: 0; }
 .under3 .note + * { margin-top: 12px; }
 .under3 .note { color: var(--text-2); font-size: var(--t2); }
 .lined { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 12px; align-items: center; padding: 6px 0; }
@@ -122,6 +128,7 @@ a.todo-l:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .nexts time b { display: block; color: var(--text); font-size: var(--t4); font-weight: 720; }
 .nexts .mt { display: flex; align-items: center; gap: 8px; font-weight: 680; }
 .nexts .in { margin-top: 3px; font-size: var(--t2); }
+.dusk .nexts .in b { color: color-mix(in srgb, var(--l) 80%, #fff); }
 .nexts .in b { color: var(--d, var(--text)); font-weight: 600; margin-right: 3px; }
 /* a pro team's logo beside its short name. Without the picture the name is enough */
 .pic.mini { flex: none; width: 26px; height: 24px; background: none; }
@@ -133,16 +140,17 @@ a.todo-l:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .bout { display: block; overflow: hidden; border-radius: var(--r-panel); background: var(--surface); color: var(--text); box-shadow: var(--lift); }
 .bout:hover { text-decoration: none; }
 .bout:hover .bb { text-decoration: underline; text-underline-offset: 3px; }
-.bh { --lt: calc(50% + var(--ln, 0) * 1%); --lb: calc(50% - var(--ln, 0) * 1%); --sk: -9deg; position: relative; isolation: isolate; display: block; height: 150px; background: #fff; overflow: hidden; }
-.bs { position: absolute; inset: 0; background: var(--c); color: #fff; clip-path: polygon(0 0, calc(var(--lt) - 1.5px) 0, calc(var(--lb) - 1.5px) 100%, 0 100%); }
-.bs.b { clip-path: polygon(calc(var(--lt) + 1.5px) 0, 100% 0, 100% 100%, calc(var(--lb) + 1.5px) 100%); }
+.dusk .bout { background: var(--sunk); box-shadow: none; }
+.bh { --lt: calc(50% + var(--ln, 0) * 1%); --lb: calc(50% - var(--ln, 0) * 1%); --sk: -9deg; position: relative; isolation: isolate; display: block; height: 150px; background: var(--pen); overflow: hidden; }
+.bs { position: absolute; inset: 0; background: linear-gradient(var(--kg), var(--c)); color: #fff; clip-path: polygon(0 0, calc(var(--lt) - .75px) 0, calc(var(--lb) - .75px) 100%, 0 100%); }
+.bs.b { clip-path: polygon(calc(var(--lt) + .75px) 0, 100% 0, 100% 100%, calc(var(--lb) + .75px) 100%); }
 .bs .pic { position: absolute; inset: 0; background: none; --H: 80px; --X: calc(50cqw - 54px); --hair: 46px; }
 .bs.b .pic { --X: calc(50cqw + 54px); }
 .bs .pic .art { --tx: .14; --ty: .55; --z: 1.1; }
 .bs.b .pic .art { --tx: .86; }
 .bs .pic.no-photo > .art.art { --tx: .27; --ty: .6; --z: 1.5; }
 .bs.b .pic.no-photo > .art.art { --tx: .76; }
-.bs .pic .art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to bottom, color-mix(in srgb, var(--c) 92%, transparent) 44px, transparent 84px); }
+.bs .pic .art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to bottom, var(--kg) 40px, transparent 96px); }
 .bs .pic.club > * { position: absolute; left: 25%; bottom: 24px; transform: translateX(-50%); }
 .bs.b .pic.club > * { left: 75%; }
 .bs .pic.club .logo { width: 84px; height: 62px; padding: 6px 8px; border-radius: 8px; }
@@ -163,17 +171,28 @@ a.todo-l:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .mgr .nr { width: 26px; font-size: 22px; font-weight: 900; font-stretch: 112%; text-align: center; }
 .mgr strong { font-size: 20px; font-weight: 860; font-stretch: 116%; }
 .mgr .mine { position: relative; z-index: 1; box-shadow: inset 0 0 0 3px #fff; }
+/* before the draft: who is in */
+.whos-in { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px 16px; }
+.whos-in li { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.whos-in b { min-width: 0; font-weight: 620; line-height: 1.25; overflow-wrap: anywhere; }
 .wks a { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 48px; border-top: 1px solid var(--line); color: var(--text); }
 .wks li:first-child a { border-top: 0; }
 .wks b { font-weight: 600; }
 .wks span { color: var(--text-2); font-size: var(--t2); }
 
 /* ---------- 5 the table ---------- */
-.lg-h { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 12px; align-items: center; padding: 10px 14px 10px; }
-.lg-h h1 { font-size: 25px; line-height: 1; }
-.lg-h p { grid-column: 1 / -1; font-size: 13px; line-height: 1.3; }
-.lg-h .btn { grid-area: 1 / 2; }
-.lgd .hint { padding: 10px 14px 14px; color: #dde3e8; font-size: var(--t2); }
+.lg-h > .ph-a {
+  inset: calc(var(--top) * -1) 0 0;
+  background: linear-gradient(transparent 50%, var(--ground)), radial-gradient(75% 110% at 84% 30%, var(--light), transparent 74%);
+}
+.lg-h > .ph-a .art { --ty: .4; --z: 1.35; }
+.lg-h { position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 12px; align-items: end; padding: 16px 14px 14px; }
+.lg-h h1 { max-width: 9.2em; font-size: 27px; line-height: 1; text-shadow: 0 0 .5em var(--ground); }
+.lg-h p { max-width: 25em; font-size: 13.5px; line-height: 1.35; text-shadow: 0 0 .5em var(--ground), 0 0 .5em var(--ground); }
+.lg-h h1, .lg-h p { grid-column: 1 / -1; }
+.lg-h p:has(+ .btn) { grid-column: 1; }
+.lg-h .btn { grid-column: 2; }
+.lgd .hint { padding: 14px 14px 14px; color: var(--pen2); font-size: var(--t2); }
 .band .mv { display: flex; align-items: center; justify-content: center; font-weight: 700; font-stretch: 100%; }
 .band .wl5 { vertical-align: 0; }
 .lgd :focus-visible { outline-color: #fff; }
@@ -244,8 +263,8 @@ a.todo-l:hover b { text-decoration: underline; text-underline-offset: 3px; }
   .wk-l { font-size: 12px; }
 }
 @media (min-width: 740px) {
-  .arena { --pad: max(24px, calc((100vw - 1240px) / 2)); --txt: 330px; --up: 50px; --rh: 88px; }
-  .ring { min-height: 470px; }
+  .arena { --pad: max(24px, calc((100vw - 1240px) / 2)); --txt: 390px; --up: 50px; --rh: 88px; }
+  .ring { min-height: 610px; }
   .call { padding: 16px var(--pad) 0; }
   .call .big { font-size: 36px; line-height: 1; }
   .call .say { margin-top: 7px; font-size: 16px; line-height: 22px; }
@@ -264,6 +283,7 @@ a.todo-l:hover b { text-decoration: underline; text-underline-offset: 3px; }
   .half > .crest { left: 6%; bottom: 24px; width: 180px; height: 198px; }
   .half.b > .crest { right: 6%; }
   .capt { font-size: 20px; line-height: 26px; }
+  .half::after { height: 84px; }
   .tag { bottom: 16px; padding: 7px 24px 8px var(--pad); }
   .tag.b { padding: 7px var(--pad) 8px 24px; }
   .tag b { font-size: 24px; }
@@ -272,7 +292,6 @@ a.todo-l:hover b { text-decoration: underline; text-underline-offset: 3px; }
   .after-lu, .under3 { width: calc(100% - 48px); max-width: 1160px; margin-inline: auto; padding-inline: 0; }
   .todo { max-width: 560px; }
   .under3 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding-top: 24px; }
-  .under3 > .panel { border-radius: var(--r-panel); }
   .under3 .wide3 { grid-column: 1 / -1; }
   .under3 .wide2 { grid-column: span 2; }
   .wide2 .bouts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -283,8 +302,10 @@ a.todo-l:hover b { text-decoration: underline; text-underline-offset: 3px; }
   .bf { inset: 10px 16px auto; }
   .bf strong { font-size: 36px; line-height: 36px; }
   .bb, .bcap { padding-inline: 16px; }
-  .lg-h { padding: 18px var(--pad) 14px; }
-  .lg-h h1 { font-size: 46px; }
+  .lg-h > .ph-a .art { --ty: .4; --z: 1.5; }
+  .lg-h > .ph-a::after { background: radial-gradient(70% 96% at 0 74%, var(--ground) 42%, transparent); }
+  .lg-h { padding: 64px var(--pad) 26px; }
+  .lg-h h1 { font-size: min(52px, 6vw); max-width: 9.6em; }
   .lg-h p { font-size: 16px; }
   .lgd .hint { padding: 12px var(--pad) 20px; }
   .asks { margin: 16px 0 0; padding: 20px 24px; }
@@ -296,10 +317,12 @@ a.todo-l:hover b { text-decoration: underline; text-underline-offset: 3px; }
    where the line passes, and the two players stand at its sides. week.js measures --yo, how far the middle of a
    band is above the middle of the picture (1 to -1), and --hh, the height of the picture. */
 @media (min-width: 1180px) {
-  .arena { --slab: min(656px, 54vw); --txt: 410px; --up: 150px; --hh: 790; --sk: clamp(-14deg, calc(var(--ln, 0) * -1.9deg), 14deg); container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr) var(--slab) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
+  .arena { --slab: min(656px, 54vw); --txt: 470px; --up: 150px; --hh: 790; --sk: clamp(-14deg, calc(var(--ln, 0) * -1.9deg), 14deg); container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr) var(--slab) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
   .ring, .flds { display: contents; }
+  .half::after { height: 130px; background: linear-gradient(to top, var(--ground) 4px, color-mix(in srgb, var(--ground) 74%, transparent) 50%, transparent); }
   .call, .sd { position: relative; z-index: 3; }
   .call { grid-column: 1 / -1; padding-bottom: 14px; }
+  main > .arena.sky:first-child .call { padding-top: calc(var(--top) + 16px); }
   .call .big { font-size: 46px; }
   .sd { --fs: 92px; }
   .sd.a { grid-area: 2 / 1; padding-left: var(--pad); }
@@ -337,7 +360,7 @@ a.todo-l:hover b { text-decoration: underline; text-underline-offset: 3px; }
   .arena .hf.b .pic.club .logo { left: auto; right: 76px; }
   .arena .hf .pic.club .code { left: 115px; }
   .arena .hf.b .pic.club .code { left: auto; right: 115px; }
-  .arena .pair::after { content: ""; position: absolute; z-index: 3; top: 0; bottom: -3px; left: calc(50% - 32px); width: 64px; background: #fff; clip-path: polygon(calc(50% - 2px - var(--r) / 2) 0, calc(50% + 2px - var(--r) / 2) 0, calc(50% + 2px + var(--r) / 2) 100%, calc(50% - 2px + var(--r) / 2) 100%); }
+  .arena .pair::after { content: ""; position: absolute; z-index: 3; top: 0; bottom: -3px; left: calc(50% - 32px); width: 64px; background: var(--pen); clip-path: polygon(calc(50% - 1px - var(--r) / 2) 0, calc(50% + 1px - var(--r) / 2) 0, calc(50% + 1px + var(--r) / 2) 100%, calc(50% - 1px + var(--r) / 2) 100%); }
   .arena .lu > li:not(:last-child)::before { content: ""; position: absolute; height: 3px; bottom: -3px; left: calc(24px + var(--r) / 2); right: calc(24px - var(--r) / 2); background: var(--night); }
   .arena .more { margin: 0 24px; border-radius: 0 0 var(--r-panel) var(--r-panel); }
   .under3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }

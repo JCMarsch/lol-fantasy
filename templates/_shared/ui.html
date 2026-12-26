@@ -3,14 +3,15 @@
 {# Every <form method="post"> needs this line, or the server refuses it. #}
 {% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endmacro %}
 
-{# The top of a page: its name on a team's colour, a white line, and past it a champion or the team's badge.
+{# The head of a page: its name on the ground, and beside it, coming out of a team's colour, a champion or the team's badge.
    say: one sentence under the name. champion: any champion's name, for example the one the best player of your team
    plays most: looks()[item].champion. Without art the badge is there instead.
-   With {% call ui.strip(...) %}...{% endcall %} you can put a button under the sentence. #}
-{% macro strip(title, say="", team_kit=None, champion="") %}
+   far=True: a high one, for a page that has little else to say.
+   With {% call ui.strip(...) %}...{% endcall %} you can put a button under the sentence. CSS: static/css/ground.css #}
+{% macro strip(title, say="", team_kit=None, champion="", far=False) %}
 {% set worn = team_kit or my_kit() %}
-<header class="ph kit-{{ worn[0] }}">
-  <div class="ph-a">{{ crest(worn, 200) }}{% if champion %}{{ art("champions", champion) }}{% endif %}</div>
+<header class="ph sky{{ ' far' if far }} kit-{{ worn[0] }}">
+  <div class="ph-a" aria-hidden="true">{% if champion and find_picture("champions", champ_key(champion)) %}{{ art("champions", champion) }}{% else %}{{ crest(worn, 200) }}{% endif %}</div>
   <div class="ph-t"><h1>{{ title }}</h1>{% if say %}<p>{{ say }}</p>{% endif %}{% if caller is defined %}{{ caller() }}{% endif %}</div>
 </header>
 {% endmacro %}
@@ -62,6 +63,7 @@
 <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/base.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/pieces.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/ground.css') }}">
 {% endmacro %}
 
 {% macro small_print() %}<footer class="foot">Rifty is a fan project. It isn't endorsed by Riot Games. <a href="{{ url_for('auth.credits') }}">Notices and thanks</a></footer>{% endmacro %}

@@ -1,0 +1,145 @@
+/* The ground every page stands on, and the scene at its head.
+   1 the ground of each team  2 the header lies on the scene  3 the scene  4 pages that stay dark
+   5 the same on a wide screen
+
+   What a player's page does with its champion (scene.css), every other page does with its team: one deep ground from the
+   header to the tab bar, the team's colour on it as light, a champion who comes out of it and goes back into it without
+   an edge, cream letters and brass for what can be pressed.
+
+   Where a page stays dark and where it goes light: what you look at (a matchup, the table, a team, the lobby) stays on
+   the ground, and <body> has the class "dusk". What you read down or fill in (the player list, Admin, the rules) lies on
+   paper, and the paper comes up over the foot of the scene. A hard line is left only where it says something: between
+   two managers, under your own row, at the playoff places. */
+
+/* ---------- 1 the ground of each team ---------- */
+/* Worked out like the night colours of a painting, with _night() in scripts/champion_moods.py: the hue of the team's
+   colour for the ground, brass for the light. --kg the ground, --ks set into it, --kp lying on it, --kl a quiet line,
+   --kl2 one that has to be seen */
+.kit-blue   { --kg: #172e5b; --ks: #0b1d41; --kp: #263e6c; --kl: #385281; --kl2: #708cc0; }
+.kit-clay   { --kg: #472715; --ks: #311809; --kp: #583724; --kl: #6c4936; --kl2: #a9836e; }
+.kit-ochre  { --kg: #3e2d08; --ks: #2a1d01; --kp: #4e3d19; --kl: #62502c; --kl2: #9d8a65; }
+.kit-green  { --kg: #1b3729; --ks: #0e2519; --kp: #2b4738; --kl: #3d5a4b; --kl2: #769584; }
+.kit-teal   { --kg: #02383a; --ks: #002527; --kp: #17484a; --kl: #2c5b5d; --kl2: #669698; }
+.kit-lilac  { --kg: #33294c; --ks: #221935; --kp: #43395c; --kl: #554b71; --kl2: #8f85ae; }
+.kit-violet { --kg: #3c244b; --ks: #291535; --kp: #4c345c; --kl: #5f4671; --kl2: #9a80ae; }
+.kit-slate  { --kg: #27313e; --ks: #18202a; --kp: #36414e; --kl: #495362; --kl2: #818d9d; }
+
+:root {
+  --pen: #f9efde; --pen2: #d1c2a7;           /* words, and quiet words, on any of those grounds */
+  --mt: #deb870;                             /* brass as a word */
+  --top: 52px;                               /* how much of the head of the page the header covers */
+}
+/* <body> hands them on under the names that the painted pages use. A painting brings its own (/mood/...css) */
+body, .sky { --ground: var(--kg); --sunk: var(--ks); --light: color-mix(in srgb, var(--c) 78%, var(--kg)); }
+body {
+  --ink: var(--sunk);
+  --page: color-mix(in srgb, var(--c) 5%, #f2f1ed);      /* paper pages: a stone with a little of your colour in it */
+}
+body:has(> .sub) { --top: 96px; }
+
+/* ---------- 2 the header lies on the scene ---------- */
+/* .sky is the first thing on a page, and reaches up under the header. Once words come up behind the header (base.js
+   takes .at-top away) it gets a ground of its own. Without the script it always has one. */
+main > .sky:first-child { margin-top: calc(var(--top) * -1); padding-top: var(--top); }
+.top { background: var(--ground); color: var(--pen); transition: background-color .2s ease; }
+.sub { position: relative; z-index: 19; }
+.sub a { color: color-mix(in srgb, var(--pen) 94%, var(--pen2)); }          /* they may lie on the light */
+.at-top:has(main > .sky:first-child) > :is(.top, .sub) { background: none; }
+/* a message stands between the header and the scene */
+.notices:has(+ .sky) { max-width: none; width: 100%; padding-bottom: 12px; background: var(--ground); }
+
+/* ---------- 3 the scene ---------- */
+/* The team's colour as light from the right, the champion in it, and the words on the ground at the left. His painting
+   ends in nothing on every side: --fade-x and --fade-y are where */
+.ph {
+  position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: flex-end;
+  background: linear-gradient(transparent 55%, var(--ground)), radial-gradient(75% 110% at 84% 30%, var(--light), transparent 74%), var(--ground);
+  color: var(--pen);
+}
+.ph-t { width: 60%; min-height: 126px; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; padding: 8px 0 18px var(--side); }
+.ph h1 { font-size: 31px; line-height: 1; font-weight: 900; font-stretch: 122%; text-shadow: 0 0 .5em var(--ground); }
+.ph p { margin-top: 6px; font-size: 14px; line-height: 19px; font-weight: 500; text-wrap: pretty; text-shadow: 0 0 .5em var(--ground), 0 0 .5em var(--ground); }
+.ph .btn { margin-top: 14px; }
+.ph-a { position: absolute; z-index: -1; inset: 0; pointer-events: none; }
+.ph-a .art {
+  --tx: .74; --ty: .42; --z: 1.5; left: 14%; top: calc(var(--top) - 34px); background: none;
+  --fade-x: linear-gradient(90deg, transparent 8%, rgb(0 0 0 / .5) 38%, #000 62%);
+  --fade-y: linear-gradient(transparent, rgb(0 0 0 / .22) 24px, #000 72px, #000 62%, transparent);
+  -webkit-mask-image: var(--fade-x), var(--fade-y); -webkit-mask-composite: source-in;
+  mask-image: var(--fade-x), var(--fade-y); mask-composite: intersect;
+}
+/* the ground comes up under the words, so that they can be read whatever lies behind them */
+.ph-a::after { content: ""; position: absolute; inset: 0; background: radial-gradient(80% 92% at 0 76%, var(--ground) 30%, transparent), linear-gradient(color-mix(in srgb, var(--ground) 36%, transparent), transparent 130px); }
+/* No art: the badge is pressed into the ground, half in the light */
+.ph-a .crest {
+  position: absolute; right: -14px; top: 50%; width: 214px; height: 236px; transform: translateY(-42%); opacity: .34;
+  -webkit-mask-image: linear-gradient(200deg, #000 30%, transparent 82%); mask-image: linear-gradient(200deg, #000 30%, transparent 82%);
+}
+.ph-a .crest > path { fill: none; stroke: none; }
+
+/* .far: a page that has little else to say. The champion has the width of the screen, and the words are at his feet */
+.ph.far { min-height: min(500px, 66svh); }
+.ph.far .ph-t { width: 78%; padding-bottom: 26px; }
+.ph.far h1 { font-size: 40px; }
+.ph.far p { max-width: 30ch; margin-top: 8px; font-size: 16px; line-height: 22px; }
+.ph.far .ph-a .art {
+  --tx: .6; --ty: .38; --z: 1.05; left: 0; top: 0;
+  --fade-x: linear-gradient(90deg, rgb(0 0 0 / .55), #000 40%);
+  --fade-y: linear-gradient(transparent, rgb(0 0 0 / .4) 46px, #000 25%, #000 44%, transparent 92%);
+}
+.ph.far .ph-a::after { background: linear-gradient(to top, var(--ground) 18%, color-mix(in srgb, var(--ground) 72%, transparent) 40%, transparent 62%); }
+.ph.far .ph-a .crest { right: 50%; top: 40%; width: 270px; height: 297px; transform: translate(50%, -46%); opacity: .5; -webkit-mask-image: linear-gradient(#000 30%, transparent 96%); mask-image: linear-gradient(#000 30%, transparent 96%); }
+
+/* the paper comes up over the foot of the scene */
+body:not(.dusk) main > :is(.ph, .pick-up) { padding-bottom: 18px; }
+body:not(.dusk) main > :is(.ph, .pick-up)::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 19px; border-radius: 18px 18px 0 0; background: var(--sheet, var(--page));
+}
+
+/* A main button on the ground is brass under a lamp, on every page */
+:is(.dusk, .sky, .door) .btn:is(.main, .white, .ph-t > *) { background: linear-gradient(var(--glow), var(--metal) 42%); color: var(--on); box-shadow: none; }
+:is(.dusk, .sky, .door) .btn:is(.main, .white, .ph-t > *):hover { background: var(--glow); filter: none; }
+
+/* ---------- 4 pages that stay dark ---------- */
+/* The site's own names point at the ground's colours, so the shared pieces need nothing special */
+.dusk {
+  color-scheme: dark;
+  --panel: var(--kp); --line: var(--kl); --line2: var(--kl2); --line-strong: var(--kl2);
+  --page: var(--ground); --surface: var(--panel); --sunken: var(--sunk); --text: var(--pen); --text-2: var(--pen2);
+  --accent: var(--mt); --fill: var(--metal); --fill-press: var(--glow); --you: color-mix(in srgb, var(--metal) 20%, var(--panel));
+  --win: #7ad59c; --win-bg: var(--sunk); --loss: #ffa194; --loss-bg: var(--sunk); --due: var(--mt); --due-bg: var(--sunk);
+  background: var(--ground);
+}
+/* a panel is lit from above and goes back into the ground at its foot */
+.dusk :is(.panel, .rail, .todo) { background: linear-gradient(var(--panel), color-mix(in srgb, var(--panel) 42%, var(--ground))); box-shadow: none; }
+.dusk .btn:not(.main, .white, .ph-t > *) { background: var(--sunk); color: var(--pen); box-shadow: inset 0 0 0 1.5px var(--line2); }
+.dusk .btn:disabled { background: var(--sunk); color: var(--pen2); box-shadow: inset 0 0 0 1px var(--line2); }
+.dusk .foot a { color: var(--pen); }
+.dusk .notice { background: var(--panel); box-shadow: none; }
+.dusk .card { --accent: var(--ms); }
+/* places nobody has yet: a dip in the ground, not a box */
+.dusk .line-up > .empty-slot { border: 0; background: linear-gradient(var(--sunk), color-mix(in srgb, var(--sunk) 30%, transparent)); }
+
+/* ---------- 5 the same on a wide screen ---------- */
+@media (min-width: 740px) {
+  :root { --top: 60px; }
+  body:has(> .sub) { --top: 104px; }
+  .ph-t { width: 50%; min-height: 200px; padding-bottom: 30px; }
+  .ph h1 { font-size: min(58px, 5vw); }
+  .ph p { max-width: 440px; margin-top: 10px; font-size: var(--t4); line-height: 24px; }
+  .ph-a .art {
+    --tx: .66; --ty: .44; --z: 1.5; left: 30%;
+    --fade-x: linear-gradient(90deg, transparent 2%, #000 40%, #000 80%, rgb(0 0 0 / .3));
+    --fade-y: linear-gradient(transparent, rgb(0 0 0 / .3) 24px, #000 90px, #000 60%, transparent);
+  }
+  .ph-a .crest { right: 12%; width: 380px; height: 418px; }
+  .ph.far { min-height: min(620px, 70svh); }
+  .ph.far .ph-t { width: 50%; padding-bottom: 54px; }
+  .ph.far h1 { font-size: min(76px, 6.4vw); }
+  .ph.far p { max-width: 36ch; font-size: 19px; line-height: 27px; }
+  .ph.far .ph-a .art { --tx: .6; --ty: .36; --z: 1.1; left: 16%; --fade-x: linear-gradient(90deg, transparent, #000 40%, #000 82%, rgb(0 0 0 / .25)); --fade-y: linear-gradient(transparent, rgb(0 0 0 / .25) 60px, #000 26%, #000 58%, transparent 98%); }
+  .ph.far .ph-a::after { background: radial-gradient(56% 80% at 0 88%, var(--ground) 24%, transparent); }
+  .ph.far .ph-a .crest { right: 12%; top: 50%; width: 460px; height: 506px; transform: translateY(-50%); }
+  body:not(.dusk) main > :is(.ph, .pick-up) { padding-bottom: 26px; }
+  body:not(.dusk) main > :is(.ph, .pick-up)::after { height: 27px; border-radius: 26px 26px 0 0; }
+}

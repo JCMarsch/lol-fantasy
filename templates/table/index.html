@@ -6,10 +6,13 @@
 {% set cut = season.places %}
 {% set draws = rows|selectattr("drawn")|list|length > 0 %}
 {% block title %}Table{% endblock %}
+{% block body_class %}dusk{% endblock %}
 {% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/reading.css') }}">{% endblock %}
 {% block content %}
-<div class="lgd">
-<header class="lg-h"><h1>{{ headline }}</h1>{% if say %}<p>{{ say }}</p>{% endif %}
+{# At the head the champion of your best player, or of the one of the first in the table #}
+{% set star = (looks().get(best.get(season.me)) or looks().get(best.get(rows[0].team_id)) or {}).champion or popular(1) %}
+<div class="lgd sky">
+<header class="lg-h"><div class="ph-a" aria-hidden="true">{% if star and find_picture("champions", champ_key(star)) %}{{ art("champions", star) }}{% endif %}</div><h1>{{ headline }}</h1>{% if say %}<p>{{ say }}</p>{% endif %}
   {% if can_project %}<a class="btn plain" href="{{ url_for('table.index') if is_projected else url_for('table.index', as='projected') }}">{{ "As it is now" if is_projected else "As projected" }}</a>{% endif %}</header>
 <table><caption class="sr">{{ "The table if this week ends as projected" if is_projected else after or "The table" }}</caption>
 <thead><tr><th scope="col" class="pos"><span class="sr">Place</span></th><th scope="col"><span class="sr">Best player</span></th><th scope="col" class="l">Team</th>

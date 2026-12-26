@@ -155,7 +155,7 @@
   // small one takes over at the foot.
   // Somebody with very large letters has a bar that is taller than its place, and that needs a ground at once.
   function watchTheScroll() {
-    document.body.classList.toggle("scrolled", window.scrollY > 24 || $("bar").offsetHeight > 125);
+    document.body.classList.toggle("scrolled", window.scrollY > 24 || (Draft.state.status !== "lobby" && $("bar").offsetHeight > 125));
     const buttons = $("suggestion").querySelector(".sug-b");
     const past = buttons && $("dock").innerHTML &&
       buttons.getBoundingClientRect().top < $("bar").getBoundingClientRect().bottom;

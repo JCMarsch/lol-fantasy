@@ -3,16 +3,17 @@
    9 tabs and the small Lock in  10 windows  11 the end  12 wide screens  13 a phone on its side
 
    The painting under it all is in scene.css, and so are the colours: once the draft runs, --ground, --panel, --metal and
-   --pen belong to the player who is about to be picked. The lobby has no painting and wears the site's own colours.
+   --pen belong to the player who is about to be picked. The lobby stands on the ground of your own team, with a champion at its head (ground.css).
    Everything is written for a phone first. In .room.lobby the draft has not begun, and body.done means that it is over. */
 
 .draft-page main { display: flex; flex-direction: column; padding: 0; }
-.draft-page:not(.wears) { background: var(--surface); }
 .draft-page #toast { bottom: auto; top: max(56px, env(safe-area-inset-top)); }
 .room { display: flex; flex-direction: column; flex: 1; min-height: 100dvh; }
 
 /* ---------- 1 the bar: whose turn it is, and how long ---------- */
-.bar { position: sticky; top: 0; z-index: 20; background: var(--ink); color: #fff; }
+.bar { position: sticky; top: 0; z-index: 20; background: var(--ink); color: var(--pen); }
+.dusk .bar { background: none; }
+.room.lobby .bar { position: relative; }                    /* it is the head of the page here, and as high as one */
 .wears .bar { background: none; color: var(--pen); transition: background-color .2s ease; }
 .wears.scrolled .bar { background: var(--sunk); }
 .bar-1 { display: flex; align-items: center; height: 44px; padding: 0 2px; }
@@ -37,24 +38,41 @@
 .upnext, .bar .wide { display: none; }
 
 /* ---------- 2 the lobby ---------- */
-.lobby .clock { grid-template-columns: auto minmax(0, 1fr); padding: 4px 16px 14px; }
+.room { position: relative; }
+.lob-scene {
+  z-index: 0; inset: 0 0 auto; height: 330px;
+  background: linear-gradient(transparent 50%, var(--ground)), radial-gradient(75% 110% at 84% 24%, var(--light), transparent 74%);
+}
+.lob-scene .art { top: 0; --tx: .7; --ty: .4; --z: 1.15; --fade-y: linear-gradient(transparent, rgb(0 0 0 / .35) 34px, #000 84px, #000 50%, transparent 94%); }
+.lob-scene::after { background: radial-gradient(80% 60% at 0 78%, var(--ground) 20%, transparent), linear-gradient(color-mix(in srgb, var(--ground) 80%, transparent) 40px, transparent 90px); }
+.room:not(.lobby) .lob-scene { display: none; }
+.lobby main { position: relative; z-index: 1; }
+/* the champion has the first line of the room, and the words are at his feet */
+.lobby .clock { grid-template-columns: auto minmax(0, 1fr); padding: 96px 16px 16px; }
+.lobby .clock > div:last-child { max-width: 76%; }
+.lobby .clock h1 { font-size: 31px; font-weight: 900; font-stretch: 118%; line-height: 1.02; text-shadow: 0 0 .5em var(--ground); }
+.lobby .clock p { margin-top: 6px; text-wrap: balance; font-size: 14px; text-shadow: 0 0 .5em var(--ground), 0 0 .5em var(--ground); }
 .lobby .time { text-align: left; }
 .lobby .time:has([data-time]:empty) { display: none; }
 .lobby .bar .btn { width: calc(100% - 32px); margin: 0 16px 14px; }
 .lob { width: 100%; max-width: 1240px; margin: 0 auto; padding-bottom: 32px; }
 .lcol { padding: 20px 16px 0; }
+.lcol { --under: var(--ground); }
 .lcol > .note { margin: 2px 0 8px; }
 .lcol > .btn { width: 100%; margin-top: 12px; }
 .lcol .q-list li { margin: 0 -16px; }
 .list-h { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .seats li {
   display: grid; grid-template-columns: 20px 36px minmax(0, 1fr) auto; gap: 12px; align-items: center;
-  min-height: 58px; margin: 0 -16px; padding: 0 16px; border-top: 1px solid var(--line);
+  min-height: 60px; margin: 0 -16px 1px; padding: 0 16px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--c) 78%, var(--ground)), transparent 88%);
 }
-.seats .mine { background: var(--you); }
-.seats i { color: var(--text-2); font-style: normal; }
+.seats .mine { background: linear-gradient(90deg, var(--c), color-mix(in srgb, var(--c) 62%, var(--ground)) 86%); border-bottom: 2px solid var(--metal); }
+.seats .crest > path { stroke: rgb(255 255 255 / .8); stroke-width: 1.8; }
+.seats i { color: var(--pen); font-style: normal; }
 .seats b, .checks b { display: block; font-weight: 600; line-height: 1.3; }
-.seats small, .checks small { display: block; color: var(--text-2); line-height: 1.4; }
+.seats small, .checks small { display: block; line-height: 1.4; }
+.checks small { color: var(--text-2); }
 .seats em { color: var(--due); font-size: var(--t2); font-style: normal; font-weight: 600; }
 .seats em.on { color: var(--win); }
 .checks { margin-bottom: 24px; }
@@ -196,7 +214,7 @@
 .lcol .qbad { margin-inline: 0; }
 .q-list li {
   display: grid; grid-template-columns: 22px auto minmax(0, 1fr) auto; gap: 10px; align-items: center; min-height: 60px;
-  padding: 0 8px 0 16px; border-top: 1px solid var(--line); background: var(--surface); transform: translateY(var(--drag, 0));
+  padding: 0 8px 0 16px; border-top: 1px solid var(--line); background: var(--under, var(--surface)); transform: translateY(var(--drag, 0));
 }
 .q-list .can-move { cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .q-list:has(.lifted) li:not(.lifted) { transition: transform .16s var(--ease-out); }
@@ -324,8 +342,17 @@
   .upnext small { font-size: var(--t1); }
   .upnext .mine { background: var(--metal); color: var(--on); font-weight: 700; }
 
-  .lobby .bar .btn { order: 5; width: auto; margin: 0; }
-  .lob { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 48px; padding: 32px 24px; }
+  .lob-scene { height: 400px; }
+  .lob-scene .art { --tx: .66; --ty: .4; --z: 1.35; --fade-y: linear-gradient(transparent, rgb(0 0 0 / .4) 40px, #000 100px, #000 56%, transparent 92%); }
+  .lobby .bar-in { grid-template-columns: minmax(0, 1fr) auto; align-items: end; height: 320px; max-width: 1240px; margin: auto; padding: 0 24px 12px; }
+  .lobby .bar-1 .leave { position: absolute; top: 16px; left: 12px; }
+  .lobby .bar-1 .admin { position: absolute; top: 16px; right: 12px; }
+  .lobby .clock { grid-template-columns: auto minmax(0, 1fr); align-items: end; }
+  .lobby .clock > div:last-child { max-width: 62%; }
+  .lobby .clock h1 { font-size: min(54px, 5vw); }
+  .lobby .clock p { margin-top: 8px; font-size: 17px; }
+  .lobby .bar .btn { order: 5; width: auto; min-height: 50px; margin: 0; padding: 0 28px; }
+  .lob { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 48px; padding: 24px 24px 32px; }
   .lcol { padding: 0; }
 
   .room:not(.lobby) { height: max(100dvh, 860px); }

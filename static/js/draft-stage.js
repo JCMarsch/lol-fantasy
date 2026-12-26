@@ -410,7 +410,7 @@
       const box = document.createElement("div");
       box.id = "paint";
       document.body.prepend(box);
-      document.body.classList.add("wears");
+      document.body.classList.replace("dusk", "wears");
     }
     const look = facts.person(key).look;
     Rifty.paint($("paint"), look, page.moods[look.mood], with_name);

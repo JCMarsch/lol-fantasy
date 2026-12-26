@@ -95,6 +95,24 @@
     field.value = field.value || Intl.DateTimeFormat().resolvedOptions().timeZone || "";
   });
 
+  // The header lies on the scene at the head of the page. Once words come up behind it, it needs a ground (ground.css).
+  // On a narrow phone the pages of a league do not fit beside each other, and they fade out on the side where there are more.
+  function watchTheHeader() {
+    document.body.classList.toggle("at-top", window.scrollY < 12);
+  }
+  const row = document.querySelector(".sub");
+  function measureTheRow() {
+    if (!row) return;
+    row.classList.toggle("more-l", row.scrollLeft > 4);
+    row.classList.toggle("more-r", row.scrollLeft + row.clientWidth < row.scrollWidth - 4);
+  }
+  window.addEventListener("scroll", watchTheHeader, { passive: true });
+  window.addEventListener("resize", measureTheRow);
+  if (row) row.addEventListener("scroll", measureTheRow, { passive: true });
+  if (document.fonts) document.fonts.ready.then(measureTheRow);
+  watchTheHeader();
+  measureTheRow();
+
   applyVars(document);
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/static/sw.js").catch(function () {});   // nothing depends on it, so no message

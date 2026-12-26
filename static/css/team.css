@@ -3,21 +3,29 @@
    6 before the draft  7 wide screens */
 
 /* ---------- 1 the ground and the top of the page ---------- */
-/* Everything stands on the manager's own colour, let down towards night */
-.deck { padding-bottom: 18px; overflow-x: clip; background: color-mix(in srgb, var(--c) 62%, var(--night)); color: #fff; }
-.deck a { color: #fff; }
-.deck .card-slot > a { color: var(--stock-ink, var(--ink)); }
-.deck .btn.white { color: var(--ink); }
+/* Everything stands on the ground of the team's colour. The scene reaches up under the header: the champion comes out of the
+   light, and the player stands in front of him on a brass line */
+.deck { padding-bottom: 18px; overflow-x: clip; color: var(--pen); }
+main > .deck.sky:first-child { padding-top: 0; }
+.deck :is(.scene, .deck-top) { padding-top: var(--top); }
+.notices + .deck :is(.scene, .deck-top) { padding-top: 0; }
+.deck a { color: var(--pen); }
+.deck .card-slot > a { color: var(--sink); }
+.deck .btn.white { color: var(--on); }
 .deck :focus-visible { outline-color: #fff; }
-.stage { background: color-mix(in srgb, var(--c) 92%, var(--night)); }
-.scene { position: relative; isolation: isolate; container-type: inline-size; display: flex; align-items: flex-end; min-height: 140px; overflow: hidden; }
+.scene { position: relative; isolation: isolate; container-type: inline-size; display: flex; align-items: flex-end; min-height: calc(var(--top) + 184px); overflow: hidden; border-bottom: 2px solid var(--metal);
+  background: linear-gradient(transparent 62%, var(--ground)), radial-gradient(75% 110% at 84% 34%, var(--light), transparent 74%); }
 .scene .half { position: absolute; inset: 0; z-index: -1; overflow: hidden; container-type: size; }
-/* The painting starts where the words end. Only its first edge fades, so nothing is laid over the champion */
-.scene .art { left: 46%; background: none; --tx: .24; --ty: .42; --z: 1.3; -webkit-mask-image: linear-gradient(90deg, transparent, #000 26%); mask-image: linear-gradient(90deg, transparent, #000 26%); }
-.scene .pic.man { position: absolute; inset: 0; overflow: visible; background: none; --H: 74cqh; --X: 80cqw; --hair: 9px; }
+.scene .art {
+  left: 20%; top: calc(var(--top) - 14px); background: none; --tx: .3; --ty: .5; --z: 1.35;
+  --fade-x: linear-gradient(90deg, transparent 4%, rgb(0 0 0 / .42) 26%, #000 50%); --fade-y: linear-gradient(transparent, rgb(0 0 0 / .3) 24px, #000 90px, #000 72%, transparent);
+  -webkit-mask-image: var(--fade-x), var(--fade-y); -webkit-mask-composite: source-in; mask-image: var(--fade-x), var(--fade-y); mask-composite: intersect;
+}
+.scene .half::after { content: ""; position: absolute; inset: 0; background: radial-gradient(62% 74% at 0 84%, var(--ground) 26%, transparent); }   /* the words stand on it */
+.scene .pic.man { z-index: 1; position: absolute; inset: 0; overflow: visible; background: none; --H: 128px; --X: 81cqw; --hair: calc(var(--top) + 12px); }
 .scene .pic.man .art { display: none; }
-.scene .half > .crest { position: absolute; right: 4%; top: 50%; width: 150px; height: 165px; transform: translateY(-46%) rotate(8deg); }
-.scene .half > .crest > path { stroke: rgb(255 255 255 / .75); stroke-width: 1.5; }
+.scene .half > .crest { position: absolute; right: -6px; bottom: -22px; width: 190px; height: 209px; opacity: .42; -webkit-mask-image: linear-gradient(200deg, #000 30%, transparent 86%); mask-image: linear-gradient(200deg, #000 30%, transparent 86%); }
+.scene .half > .crest > path { fill: none; }
 .st-in { width: 100%; padding: 10px 14px 13px; }
 .st-t { max-width: 55%; }
 .st-t h1 { margin: 6px 0 5px; font-size: 23px; font-weight: 880; line-height: .98; font-stretch: 118%; overflow-wrap: anywhere; }
@@ -25,8 +33,8 @@
 .st-who { font-size: 14px; text-wrap: balance; }
 .st-t .btn { margin-top: 12px; }
 .lockline { display: flex; align-items: flex-start; gap: 7px; font-size: 13px; font-weight: 600; line-height: 1.3; text-wrap: balance; }
-.theirs .scene { min-height: 264px; }
-.theirs .scene .pic.man { --H: 60cqh; }
+.theirs .scene { min-height: calc(var(--top) + 236px); }
+.theirs .scene .pic.man { --H: 176px; }
 
 /* ---------- 2 the two totals ---------- */
 /* The bar between them is where the line between the two teams stands */
@@ -37,8 +45,8 @@
 .versus b { font-size: 23px; font-weight: 880; font-stretch: 112%; }
 .versus small { font-size: 12px; line-height: 1.2; }
 .versus > span::after { content: ""; position: absolute; bottom: 3px; height: 6px; }
-.versus .a::after { left: 14px; width: calc(var(--x0) - 16px); background: color-mix(in srgb, var(--c) 60%, #fff); clip-path: polygon(0 0, 100% 0, calc(100% - 4px) 100%, 0 100%); }
-.versus .b::after { right: 14px; width: calc(100% - var(--x0) - 15px); background: color-mix(in srgb, var(--c) 82%, #fff); clip-path: polygon(4px 0, 100% 0, 100% 100%, 0 100%); }
+.versus .a::after { left: 14px; width: calc(var(--x0) - 16px); border-radius: 3px 0 0 3px; background: color-mix(in srgb, var(--c) 60%, #fff); }
+.versus .b::after { right: 14px; width: calc(100% - var(--x0) - 15px); border-radius: 0 3px 3px 0; background: color-mix(in srgb, var(--c) 74%, #fff); }
 .sofar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding: 12px 14px 4px; font-size: 13px; }
 .sofar b { margin-left: 4px; font-size: 21px; font-weight: 880; font-stretch: 118%; }
 
@@ -59,7 +67,7 @@
 .gap span { display: grid; justify-items: center; gap: 4px; margin-top: 8px; font-size: 13px; font-weight: 700; }
 
 /* ---------- 4 the weakest place ---------- */
-.tip { position: relative; margin: 14px 12px 0; padding: 9px 11px 11px; border-radius: 7px; background: color-mix(in srgb, var(--c) 88%, var(--night)); box-shadow: 0 0 0 3px #fff; }
+.tip { position: relative; margin: 14px 12px 0; padding: 9px 11px 11px; border-radius: var(--r-panel); background: linear-gradient(var(--panel), color-mix(in srgb, var(--panel) 42%, var(--ground))); box-shadow: 0 0 0 2px var(--pen); }
 .tip h2 { font-size: 15.5px; font-weight: 760; font-stretch: 106%; }
 .tip h2 small { font-weight: 500; }
 .tip ul { display: grid; gap: 8px 12px; margin-top: 8px; }
@@ -79,6 +87,8 @@
 .heat .r { text-align: right; }
 .heat td { padding: 2px 0 2px 3px; }
 .heat td span { display: block; padding: 9px 6px; border-radius: 5px; background: color-mix(in srgb, var(--c) calc(var(--v) * .3), var(--surface)); }
+/* on a dark page the darker cell has to be the deeper one, or the line below the table would be wrong */
+.dusk .heat td span { background: color-mix(in srgb, var(--sunk) var(--v), color-mix(in srgb, var(--panel) 86%, var(--c))); }
 .heat tfoot :is(td, th) { padding: 10px 6px 4px 0; color: var(--text); font-weight: 700; }
 .heat + .note, .tablewrap + .note { margin-top: 10px; }
 .run a { display: grid; grid-template-columns: 24px auto minmax(0, 1fr) auto auto; align-items: center; gap: 8px; min-height: 46px; color: var(--text); }
@@ -101,11 +111,12 @@
 .morel { padding: 14px 16px 18px; text-align: center; }
 
 /* ---------- 6 before the draft ---------- */
-.deck-top { display: flex; align-items: center; gap: 14px; padding: 22px 14px 6px; }
-.deck-top .crest > path { stroke: rgb(255 255 255 / .85); stroke-width: 2; }
+.deck-top { position: relative; isolation: isolate; display: flex; align-items: flex-end; gap: 14px; min-height: calc(var(--top) + 190px); padding: 0 14px 6px;
+  background: linear-gradient(transparent 50%, var(--ground)), radial-gradient(75% 110% at 84% 30%, var(--light), transparent 74%); }
+.deck-top > .crest > path { stroke: rgb(255 255 255 / .85); stroke-width: 2; }
 .deck-top h1 { overflow-wrap: anywhere; }
 .line-up.big { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 21px 8px; padding: 20px 12px 0; }
-.line-up.big .empty-slot { min-height: 116px; }
+.line-up.big .empty-slot { min-height: 92px; padding: 9px 10px; }
 
 /* ---------- 7 wide screens ---------- */
 @media (max-width: 739px) {
@@ -122,11 +133,12 @@
 }
 @media (min-width: 740px) {
   .deck { padding-bottom: 36px; }
-  .deck > :not(.stage) { width: calc(100% - 48px); max-width: 1160px; margin-inline: auto; }
-  .scene { min-height: 292px; }
-  .scene .art { left: 48%; --tx: .24; --ty: .38; --z: 1.15; }
-  .scene .pic.man { --H: 72cqh; --X: 78cqw; --hair: 20px; }
-  .scene .half > .crest { right: 12%; width: 250px; height: 275px; }
+  .deck > :not(.stage, .deck-top) { width: calc(100% - 48px); max-width: 1160px; margin-inline: auto; }
+  .scene { min-height: calc(var(--top) + 320px); }
+  .scene .art { left: 34%; --tx: .3; --ty: .44; --z: 1.15; }
+  .scene .pic.man { --H: 250px; --X: 76cqw; --hair: calc(var(--top) + 6px); }
+  .theirs .scene .pic.man { --H: 250px; }
+  .scene .half > .crest { right: 12%; width: 330px; height: 363px; }
   .st-in { max-width: 1160px; margin: 0 auto; padding: 0 0 30px; width: calc(100% - 48px); }
   .st-t { max-width: 50%; }
   .st-t h1, .theirs .st-t h1 { margin: 10px 0; font-size: 40px; }
@@ -150,7 +162,7 @@
   .tip ul { grid-template-columns: 1fr 1fr; gap: 18px; }
   .beside { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; align-items: start; }
   .beside > :has(.run) { grid-row: span 2; }             /* the season is the longest */
-  .deck-top { padding: 34px 0 10px; }
+  .deck-top { min-height: calc(var(--top) + 250px); padding: 0 var(--side) 10px; }
   .deck-top h1 { font-size: 40px; }
   .line-up.big { gap: 38px 14px; padding: 38px 0 0; }
 }
@@ -159,12 +171,12 @@
   .beside { display: block; }
 }
 @media (min-width: 1180px) {
-  .scene .art { left: 34%; --tx: .62; }
-  .scene .pic.man { --X: 50cqw; }
+  .scene .art { left: 34%; --tx: .62; --fade-x: linear-gradient(90deg, transparent, #000 30%, #000 80%, rgb(0 0 0 / .35)); }
+  .scene .pic.man { --X: 52cqw; }
   .st-t { max-width: 560px; }
   .st-t h1, .theirs .st-t h1 { font-size: 54px; }
   /* half as wide as the hand, and under the card it speaks of */
   .deck > .tip { width: 580px; margin-inline: 0; position: relative; left: calc(50% - 580px + clamp(0px, (var(--n) + .5) / var(--of) * 1160px - 290px, 580px)); }
-  .deck > .tip::before { content: ""; position: absolute; top: -13px; left: calc((var(--n) + .5) / var(--of) * 1160px - clamp(0px, (var(--n) + .5) / var(--of) * 1160px - 290px, 580px)); width: 22px; height: 11px; background: #fff; transform: translateX(-50%); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+  .deck > .tip::before { content: ""; position: absolute; top: -13px; left: calc((var(--n) + .5) / var(--of) * 1160px - clamp(0px, (var(--n) + .5) / var(--of) * 1160px - 290px, 580px)); width: 22px; height: 11px; background: var(--pen); transform: translateX(-50%); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
   .line-up.big { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-columns: none; }
 }

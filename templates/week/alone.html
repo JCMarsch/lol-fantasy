@@ -4,9 +4,10 @@
 {% set tab = "week" %}
 {% set is_before = week.state in ("open", "locked") %}
 {% block title %}{{ week.name }}{% endblock %}
+{% block body_class %}dusk{% endblock %}
 {% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/reading.css') }}">{% endblock %}
 {% block content %}
-<div class="on-ink">{{ bouts.week_line(week, before, after, progress) }}</div>
+<div class="on-ink sky">{{ bouts.week_line(week, before, after, progress) }}</div>
 {{ ui.strip(title, say, champion=champion) }}
 <div class="wrap cols">
 <div>
