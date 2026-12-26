@@ -542,6 +542,11 @@
   .clock p { font-size: var(--t1); }
   .time, .time.noted { order: -1; font-size: var(--t6); text-align: left; }
   .lobby .bar .btn { width: auto; margin: 0; order: 2; }
+  /* a phone on its side has no height to give away: the head of the lobby is one line, and the champion lies far back */
+  .lobby .clock h1 { font-size: 20px; }
+  .lobby .clock p { margin-top: 1px; font-size: 13px; }
+  .lobby .clock > div:last-child { max-width: none; }
+  .lob-scene { height: 200px; opacity: .3; }
   .draft-page:not(.done) :is(.lineup, .risk, .flakes, .plays, .nextup .mini) { display: none; }
   .sug { padding: 0 16px 8px; }
   .draft-page:not(.done) .panes { min-height: calc(100dvh - 48px); border-top: 0; }
