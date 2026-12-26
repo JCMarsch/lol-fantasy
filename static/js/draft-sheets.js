@@ -23,21 +23,22 @@
 
   // ---------- Small pictures and names ----------
   // The icons are one file, and a browser asks for it again whenever something is drawn. Without a signal they would all
-  // go missing, so the page keeps a copy of the file in itself and uses that.
-  let icons = page.icons;
+  // go missing, so the page keeps a copy of the file in itself and uses that. The pieces of the crests are such a file too.
+  let icons = page.icons, crests = page.crests;
 
-  async function keepTheIcons() {
+  async function keepACopy(address) {
     try {
-      const answer = await fetch(page.icons);
-      if (!answer.ok) return;
+      const answer = await fetch(address);
+      if (!answer.ok) return false;
       const box = document.createElement("div");
       box.hidden = true;
       box.innerHTML = await answer.text();
       document.body.append(box);
-      icons = "";
-    } catch (problem) { /* then the icons come from the file, as on every other page */ }
+      return true;
+    } catch (problem) { return false; }                   // then they come from the file, as on every other page
   }
-  keepTheIcons();
+  keepACopy(page.icons).then(function (done) { if (done) icons = ""; });
+  keepACopy(page.crests.pieces).then(function (done) { if (done) crests = Object.assign({}, crests, { pieces: "" }); });
 
   function icon(name, size) {
     size = size || 20;
@@ -45,12 +46,9 @@
       icons + "#i-" + name + '"/></svg>';
   }
 
-  // The shield of a fantasy team, the same as crest() in helpers.py.
+  // The crest of a fantasy team. static/js/crest.js draws it, the same as crest() in helpers.py.
   function crest(id, size) {
-    const kit = Draft.facts.team(id).kit;
-    return '<svg class="crest kit-' + kit[0] + '" width="' + size + '" height="' + Math.round(size * 1.1) +
-      '" viewBox="0 0 40 44" aria-hidden="true"><path d="' + page.shield + '"/><use href="' + icons + "#badge-" +
-        kit[1] + '"/></svg>';
+    return Rifty.crest(Draft.facts.team(id).kit, size, { icons: icons, shield: page.shield, crests: crests });
   }
 
   function mini(key, width) {

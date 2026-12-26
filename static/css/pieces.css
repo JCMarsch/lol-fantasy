@@ -213,6 +213,11 @@ a.who:hover .name { text-decoration: underline; text-underline-offset: 3px; }
 .state.open { background: var(--due-bg); color: var(--due); }
 .state.final { background: var(--text); color: var(--surface); }
 
+/* the way to your crest, on the first page before the draft */
+.own-crest { display: flex; align-items: center; gap: 18px; }
+.own-crest p { margin-top: 4px; color: var(--text-2); }
+.own-crest .btn { margin-top: 12px; }
+
 /* facts in two columns: what it is, and the answer */
 .kv :is(th, td) { padding: 10px 0; border-top: 1px solid var(--line); vertical-align: top; }
 .kv tr:first-child :is(th, td) { border-top: 0; }

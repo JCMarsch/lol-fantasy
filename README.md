@@ -76,6 +76,7 @@ of the game are in `services/`. The SQL is in `database/`.
 | `clock.py` | The only place that asks what time it is |
 | `helpers.py` | Small functions that many pages use |
 | `cards.py`, `pictures.py` | The player cards, and where their pictures come from |
+| `crests.py` | Draws the teams' crests. The pieces are in `static/img/crests.svg` and `data/crests.json` |
 | `blueprints/` | The pages, one file per subject. `_league.py` is the door to a league |
 | `services/` | The rules: `draft`, `moves`, `trades`, `scoring`, `weeks`, `matchups`, `rosters`, `rules`, `leagues` and more |
 | `services/jobs.py` | What happens without a click: results, points, closing weeks, claims, trades, backups |
@@ -83,7 +84,7 @@ of the game are in `services/`. The SQL is in `database/`.
 | `database/connection.py` | How to read and write: `db.query`, `db.one`, `db.transaction` |
 | `integrations/` | Leaguepedia (results), lolesports.com (dates), and files in Oracle's Elixir's format by hand |
 | `templates/`, `static/` | HTML, and CSS, JavaScript, fonts and icons. Nothing has to be built |
-| `data/` | Small fixed facts: team colours, short names, and the colours that go with each champion |
+| `data/` | Small fixed facts: team colours, short names, the colours that go with each champion, and what a crest can be built from |
 | `scripts/` | Things you start by hand. Each file says at the top what it does |
 
 Every file begins with a few lines about what it is for.
@@ -121,7 +122,8 @@ with `python scripts/import_pictures.py pictures.zip` or on the page `/site/pict
 The site runs on Railway as one service with one volume. Another host works too if it has a disk that stays and lets
 one process run all the time.
 
-1. Make a service from this repository. `Procfile` tells it how to start.
+1. Make a service from this repository. `Procfile` tells it how to start. If the service has a start command of its own
+   in its settings, take it out, because it would win over `Procfile`.
 2. Add a volume to it and mount it at `/data`. **Everything else on the disk is gone after each deploy.**
 3. Set these variables:
 
@@ -147,8 +149,21 @@ one process run all the time.
 Keep it at **one instance and one worker**, as in `Procfile`. The draft clock and the jobs run inside the website, and
 SQLite is one file on one disk. Leave Railway's sleeping mode ("Serverless") off, or nothing happens while nobody looks.
 
-The website never changes the tables of a database. If `SCHEMA_VERSION` in `database/connection.py` does not fit the
-file, it stops and says so.
+### When the tables change
+
+The website never changes the tables of a database. A script does it, and `Procfile` runs it before each start:
+
+```bash
+python scripts/upgrade_database.py
+```
+
+If the database is up to date, nothing happens. If it is from an earlier version, the script makes a backup and checks
+it, then brings the database up to the version in `database/connection.py`. Either everything happens or nothing. If it
+can't be done, it says why and the website does not start. So after a deploy with new tables there is nothing to do.
+On your own computer you start it by hand when the website says that the database has an earlier version.
+
+There is no way back to an earlier version. If you have to go back to older code, restore the backup that the script
+has made.
 
 ## Backups
 
@@ -165,9 +180,10 @@ To put one back, in the service's own shell:
 python scripts/restore_backup.py /data/backups/rifty-20270514-030000.db
 ```
 
-It checks the backup, saves what is there now, and only then replaces it. It also takes a downloaded zip that you have
-copied to the volume. The site can stay up, and the jobs fetch what has happened since. Pictures are not in a backup:
-the scripts above get them again.
+It checks the backup, saves what is there now, and only then replaces it. A backup from before a change of the tables is
+brought up to date on the way. It also takes a downloaded zip that you have copied to the volume. The site can stay up,
+and the jobs fetch what has happened since. The pictures in `ART_FOLDER` are not in a backup: the scripts above get them
+again. Crests that managers have uploaded are in it.
 
 ## Bring the 2026 season across
 

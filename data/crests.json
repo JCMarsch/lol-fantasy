@@ -1,0 +1,46 @@
+{
+"frames": [
+ {"name": "shield", "label": "Shield"},
+ {"name": "round", "label": "Round", "places": {"sign": [50, 50, 58, 58], "sign_above": [50, 38, 44, 44], "letters_below": [50, 74, 44, 16]}},
+ {"name": "six", "label": "Six sides", "places": {"sign": [50, 50, 58, 58]}},
+ {"name": "arrow", "label": "Arrowhead", "places": {"sign": [50, 45, 54, 54], "letters": [50, 44, 58, 36], "sign_above": [50, 36, 40, 40], "letters_below": [50, 68, 36, 15]}}
+],
+"signs": [
+ {"name": "horns", "label": "Horns", "group": "Beasts"},
+ {"name": "bolt", "label": "Bolt", "group": "Things"},
+ {"name": "crown", "label": "Crown", "group": "Things"},
+ {"name": "star", "label": "Star", "group": "Things"},
+ {"name": "blade", "label": "Blade", "group": "Things"}
+],
+"letters": {"A": 95, "B": 79, "C": 90, "D": 84, "E": 71, "F": 69, "G": 93, "H": 86, "I": 30, "J": 49, "K": 89, "L": 64, "M": 101, "N": 86, "O": 93, "P": 76, "Q": 99, "R": 82, "S": 80, "T": 76, "U": 82, "V": 96, "W": 102, "X": 98, "Y": 93, "Z": 74},
+"letter_height": 80,
+"paints": ["Main", "Ground", "Details"],
+"colours": [
+ {"name": "night", "label": "Night", "hex": "#10171f"},
+ {"name": "navy", "label": "Navy", "hex": "#14284f"},
+ {"name": "royal", "label": "Royal blue", "hex": "#1f55c4"},
+ {"name": "sky", "label": "Sky", "hex": "#5db4e8"},
+ {"name": "teal", "label": "Teal", "hex": "#0f7f7c"},
+ {"name": "forest", "label": "Forest", "hex": "#12492f"},
+ {"name": "green", "label": "Green", "hex": "#3fa35b"},
+ {"name": "gold", "label": "Gold", "hex": "#d9a83c"},
+ {"name": "orange", "label": "Orange", "hex": "#e0702a"},
+ {"name": "red", "label": "Red", "hex": "#c22f33"},
+ {"name": "wine", "label": "Wine", "hex": "#5f1730"},
+ {"name": "pink", "label": "Pink", "hex": "#e07aa6"},
+ {"name": "purple", "label": "Purple", "hex": "#5b2f8f"},
+ {"name": "steel", "label": "Steel", "hex": "#7d8a98"},
+ {"name": "silver", "label": "Silver", "hex": "#c9d1d8"},
+ {"name": "white", "label": "White", "hex": "#ffffff"}
+],
+"ready": [
+ {"name": "Storm", "frame": "shield", "sign": "bolt", "colours": ["gold", "navy", "white"]},
+ {"name": "Crown", "frame": "round", "sign": "crown", "colours": ["gold", "wine", "white"]},
+ {"name": "North", "frame": "six", "sign": "star", "colours": ["sky", "night", "white"]},
+ {"name": "Bull", "frame": "arrow", "sign": "horns", "colours": ["white", "red", "night"]},
+ {"name": "Duel", "frame": "shield", "sign": "blade", "colours": ["silver", "forest", "white"]},
+ {"name": "Your letters", "frame": "six", "initials": true, "colours": ["pink", "purple", "white"]},
+ {"name": "Charge", "frame": "arrow", "sign": "bolt", "initials": true, "colours": ["orange", "night", "white"]},
+ {"name": "Champions", "frame": "shield", "sign": "crown", "initials": true, "colours": ["silver", "royal", "white"]}
+]
+}

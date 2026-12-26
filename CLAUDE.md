@@ -52,10 +52,16 @@ else. For a column that may be missing write `dict(row).get("name")`.
 db.transaction():`. Two changes that belong together go into one transaction. SQL lives in `database/` or in an engine
 in `services/`, never in a page. Plain `import database` is the door to the old 2026 database. Do not use it.
 
-**Changing a table.** The site never changes tables by itself. A new `database/schema.sql` needs a higher
-`SCHEMA_VERSION`, and then the site refuses the old file. There is no script yet that moves a database from one
-version to the next. If one with real people in it has to change, write that script first and try it on a downloaded
-backup.
+**Changing a table.** The site never changes tables by itself. `scripts/upgrade_database.py` does it, and `Procfile`
+runs it before each start. It makes a backup first. For a change: write it into `database/schema.sql`, raise
+`SCHEMA_VERSION` (also at the top of `schema.sql`), and add a step at the end of `STEPS` in `services/upgrades.py`. Keep
+the old `schema.sql` next to `tests/data/schema_4.sql`, and `tests/test_upgrades.py` compares an upgraded database
+with a new one. A step that has run on a real database is never changed again. Try it on a downloaded backup too.
+
+**Crests.** `helpers.crest()` draws a team's crest on a page and `static/js/crest.js` draws it in the browser. Both have
+to give the same, and a test compares them. A team's colour fills its bands and pages and belongs to one team in the
+league. The colours inside its crest are free. An uploaded picture is stored in the database, and only what
+`services/crest_pictures.py` has checked and stripped.
 
 **Pages.** Every POST form has `{{ ui.csrf() }}` in it. The browser refuses scripts and styles written inside a page,
 so they go into `static/`. A number that a style needs is passed with `data-vars="--x:3"`. Text from people is never
@@ -80,4 +86,5 @@ Roles are ADC and Team in the database and "Bot" and "Pro team" on the page (`he
 | `tests/test_links.py` | No link leads to a page that the person cannot open |
 | `tests/test_arch.py` | Rosters, scores and schedules hold together, and the move from 2026 |
 | `tests/test_isolation.py` | Tests never touch a real database or the internet |
+| `tests/test_upgrades.py` | An upgraded database is the same as a new one |
 | `tests/test_contract.py` | The functions that many files share keep their shape |

@@ -5,6 +5,7 @@ import json
 
 from flask import g, url_for
 
+import crests
 import helpers
 from blueprints._reading import my_season
 from cards import card_look, moods_of
@@ -81,7 +82,7 @@ def data(draft_id, state):
         "league": g.league["name"],
         "time_zone": g.user["time_zone"],
         "icons": url_for("static", filename="img/icons.svg"),
-        "shield": helpers.SHIELD,
+        "shield": helpers.SHIELD, "crests": crests.for_scripts(),
         "links": _links(),
         "first_matches": _first_matches(),
         "state": state,

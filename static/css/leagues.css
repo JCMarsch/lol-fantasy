@@ -50,8 +50,9 @@
 .mgr .no-team { background: var(--ink); }
 .mgr small { line-height: 1.35; overflow-wrap: anywhere; }
 
-.teamrows li { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 8px 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+.teamrows li { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
 .teamrows li:first-child { border-top: 0; }
+.to-crest { display: grid; justify-items: center; font-size: var(--t2); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .teamrows select, .teamrows .ferr { grid-column: 2; }
 .teamrows :is(input, select), .dt input {
   width: 100%; min-width: 0; height: 46px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--r-ctl); background: var(--surface); color: var(--text);
@@ -160,7 +161,7 @@
   .setback { display: none; }
   .setintro { padding: 24px 0 0; }
   .outside, .between, .ferr.top { margin-inline: 0; }
-  .teamrows li { grid-template-columns: 34px minmax(0, 1.4fr) minmax(0, 1fr); }
+  .teamrows li { grid-template-columns: 44px minmax(0, 1.4fr) minmax(0, 1fr); }
   .teamrows select { grid-column: 3; }
   .teamrows .ferr { grid-column: 2 / -1; }
   .split { grid-template-columns: 1fr 1fr; gap: 48px; }

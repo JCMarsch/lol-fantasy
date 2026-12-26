@@ -269,7 +269,11 @@ dialog[open]::backdrop { animation: fade .2s ease; }
   transform: translate(calc(var(--fx, 55) * -1%), calc(var(--fy, 28) * -1%));
 }
 
+/* A team's crest. The usual one is a shield in the team's colour, with a white edge on a colour. One that somebody has
+   built or uploaded has its own colours, so on a colour it gets a thin light edge around its whole shape. */
 .crest { fill: var(--c); }
+.crest image { clip-path: inset(0 round 16px); }
+:is(.top, .ph, .face, .on-colour, .fx, .mvb, .mgr, .half, .bs, .deck-top, .band, .clock) .crest.own { filter: drop-shadow(0 0 1px rgb(255 255 255 / .9)); }
 :is(.top, .ph, .faces, .on-colour) .crest > path { stroke: rgba(255, 255, 255, .85); stroke-width: 2; }
 
 /* The page's name on a team's colour, a white line, and past it a champion or the team's badge */

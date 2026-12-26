@@ -22,7 +22,7 @@ from datetime import timedelta
 import clock
 from database import connection as db
 from helpers import utc_text
-from services import draft_clock
+from services import draft_clock, upgrades
 
 HOUR = 3                                                 # UTC: no matches, and nobody drafts
 KEEP_NIGHTS = 14                                         # the last copy of each of these days
@@ -63,7 +63,12 @@ def last_night():
 # ── Making ───────────────────────────────────────────────────────────────────
 
 def make():
-    """Copy the database and check the copy. Returns it as listing() does.
+    """Copy the database and check the copy. Returns it as listing() does."""
+    return make_one_of(db.SCHEMA_VERSION)
+
+
+def make_one_of(version):
+    """The same for a database of this version. Just before an upgrade it is an earlier one.
 
     Old copies go only when the new one is good, so a full disk cannot cost us the last one.
     """
@@ -73,7 +78,7 @@ def make():
     unchecked = path + ".unchecked"
     try:
         db.backup_to(unchecked)
-        check(unchecked)
+        check(unchecked, [version])
         os.replace(unchecked, path)                      # only a checked copy ever has the real name
     except (sqlite3.Error, OSError) as error:
         raise BackupError(f"The backup could not be made: {error}") from error
@@ -85,15 +90,15 @@ def make():
     return next(copy for copy in listing() if copy["name"] == name)
 
 
-def check(path):
-    """Raise BackupError unless this file is a whole database of this app."""
+def check(path, versions=(db.SCHEMA_VERSION,)):
+    """Raise BackupError unless this file is a whole database of this app, in one of these versions."""
     copy = None
     try:
         if os.path.getsize(path) == 0:                   # SQLite would take it for an empty database
             raise BackupError("The file is empty.")
         copy = sqlite3.connect(f"file:{_for_address(path)}?mode=ro", uri=True)
         version = copy.execute("PRAGMA user_version").fetchone()[0]
-        if version != db.SCHEMA_VERSION:
+        if version not in versions:
             raise OtherDatabase(f"This is not a database of this app (version {version}).")
         answer = copy.execute("PRAGMA integrity_check").fetchone()[0]
         if answer != "ok":
@@ -157,6 +162,7 @@ def restore(path):
 
     Returns the name of a copy of what was there before, or None if that could not be read any more. Then the
     broken file is still there under another name. If the copy at `path` is no good, nothing changes.
+    A copy from before an upgrade is brought up to the version of today first. The file at `path` stays as it is.
     """
     lock = draft_clock.take_lock(draft_clock.JOBS_LOCK)
     if lock is None:
@@ -165,6 +171,8 @@ def restore(path):
     fresh = live + ".restore"
     try:
         _unpack(path, fresh)
+        check(fresh, [*upgrades.can_start_from(), db.SCHEMA_VERSION])
+        upgrades.bring_up(fresh)
         check(fresh)
         before = _save_what_is_there(live)
         if before:
@@ -172,7 +180,7 @@ def restore(path):
         else:
             _set_aside(live)
             os.replace(fresh, live)
-    except (sqlite3.Error, OSError) as error:
+    except (sqlite3.Error, OSError, upgrades.UpgradeError) as error:
         raise BackupError(f"It could not be put back: {error}") from error
     finally:
         if os.path.exists(fresh):

@@ -146,8 +146,32 @@ def set_colour(league_id, team_id, colour):
     db.query("UPDATE fantasy_teams SET colour = ? WHERE league_id = ? AND id = ?", (colour, league_id, team_id))
 
 
+def crest(league_id, team_id):
+    """What the team has chosen, with the picture itself. None = nothing, so it wears the usual one."""
+    return db.one("SELECT * FROM team_crests WHERE league_id = ? AND fantasy_team_id = ?", (league_id, team_id))
+
+
+def save_crest(league_id, team_id, recipe, picture=None, file_name=None):
+    """In the place of what was there. recipe = JSON text."""
+    db.query("""INSERT INTO team_crests (league_id, fantasy_team_id, recipe, picture, file_name) VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT (league_id, fantasy_team_id) DO UPDATE
+                SET recipe = excluded.recipe, picture = excluded.picture, file_name = excluded.file_name""", (league_id, team_id, recipe, picture, file_name))
+
+
+def delete_crest(league_id, team_id):
+    db.query("DELETE FROM team_crests WHERE league_id = ? AND fantasy_team_id = ?", (league_id, team_id))
+
+
+def copy_crest(league_id, team_id, new_league_id, new_team_id):
+    """Into the next season."""
+    db.query("""INSERT INTO team_crests (league_id, fantasy_team_id, recipe, picture, file_name)
+                SELECT ?, ?, recipe, picture, file_name FROM team_crests WHERE league_id = ? AND fantasy_team_id = ?""",
+             (new_league_id, new_team_id, league_id, team_id))
+
+
 def delete_team(league_id, team_id):
-    """Only before the season. Its invites and its place in the draft lobby and in practice drafts go too."""
+    """Only before the season. Its invites, its crest and its place in the draft lobby and in practice drafts go too."""
+    delete_crest(league_id, team_id)
     db.query("DELETE FROM drafts WHERE league_id = ? AND kind = 'mock'", (league_id,))
     db.query("DELETE FROM draft_queue_items WHERE league_id = ? AND team_id = ?", (league_id, team_id))
     db.query("DELETE FROM draft_teams WHERE league_id = ? AND team_id = ?", (league_id, team_id))

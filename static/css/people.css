@@ -25,6 +25,7 @@
 .colours input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .colours :checked ~ b { font-weight: 720; }
 .colours b { font-weight: 500; }
+.colours .chip { width: 44px; height: 48px; border-radius: 10px; background: var(--c); }
 .colours + .note { margin-top: 10px; }
 .crest-choice { margin-top: 20px; }
 .crest-choice legend { font-weight: 600; }

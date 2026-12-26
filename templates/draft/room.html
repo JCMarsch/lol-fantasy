@@ -68,6 +68,7 @@
 
 {% block scripts %}
 {% if not painted %}<script src="{{ url_for('static', filename='js/card.js') }}"></script>{% endif %}
+<script src="{{ url_for('static', filename='js/crest.js') }}"></script>
 {% for name in ["talk", "facts", "sheets", "list", "lobby", "admin", "stage", "panes", "windows", "moment"] %}
 <script src="{{ url_for('static', filename='js/draft-' ~ name ~ '.js') }}"></script>
 {% endfor %}

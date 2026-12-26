@@ -15,7 +15,14 @@
 {% if page_url("draft.room") %}<a class="btn" href="{{ page_url('draft.room') }}">Go to the draft</a>{% endif %}
 {% endcall %}
 {% endif %}
-<div class="wrap"><section class="panel"><h2>{{ g.teams|length }} of {{ g.league.max_teams }} teams are in</h2>
+<div class="wrap">
+{% if g.team and g.league.status in ("setup", "drafting") %}
+<section class="panel own-crest"><a href="{{ url_for('crests.own') }}" tabindex="-1" aria-hidden="true">{{ crest(my_kit(), 84) }}</a>
+  <div><h2>{{ "Your crest" if my_kit()|length > 2 else "Give your team a crest" }}</h2>
+  <p>{{ "Build another one or upload a picture, whenever you like." if my_kit()|length > 2 else "Pick a ready-made one, build your own, or upload a picture." }}</p>
+  <a class="btn main" href="{{ url_for('crests.own') }}">{{ "Change it" if my_kit()|length > 2 else "Choose a crest" }}</a></div></section>
+{% endif %}
+<section class="panel"><h2>{{ g.teams|length }} of {{ g.league.max_teams }} teams are in</h2>
   {% if g.teams %}<p>{% for team in g.teams %}{{ team.name }}{{ ", " if not loop.last }}{% endfor %}</p>{% else %}<p>Nobody has made a team yet.</p>{% endif %}
 </section></div>
 {% endblock %}

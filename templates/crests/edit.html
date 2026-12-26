@@ -1,0 +1,95 @@
+{# How a team's crest looks: ready-made, built or uploaded. For a manager, and for the league's admin about any team.
+   Three forms, and each can be sent without JavaScript. static/js/crest-page.js shows what you choose at once and
+   leaves the saving to one button. blueprints/crests.py says what comes in here. #}
+{% extends "base.html" %}
+{% set tab = "league" if by_admin else "team" %}
+{% set page = "manage" %}
+{% set done = g.league.status == "complete" %}
+{% set open_first = "upload" if problems.picture else "build" if problems.crest else "upload" if team.crest_picture else "build" if has_recipe else "ready" %}
+{% block title %}Crest of {{ team.name }}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/crests.css') }}">{% endblock %}
+{% block scripts %}{% if not done %}<script src="{{ url_for('static', filename='js/crest.js') }}"></script>
+<script src="{{ url_for('static', filename='js/crest-page.js') }}"></script>{% endif %}{% endblock %}
+
+{% macro piece(id) %}<svg viewBox="0 0 100 100" aria-hidden="true"><use href="{{ url_for('static', filename='img/crests.svg') }}#{{ id }}"/></svg>{% endmacro %}
+{% macro tile(field, value, label, on, id="") %}
+<label class="tile"><input type="radio" name="{{ field }}" value="{{ value }}"{% if on %} checked{% endif %}>{% if id %}{{ piece(id) }}{% endif %}<span{% if id %} class="sr"{% endif %}>{{ label }}</span></label>
+{% endmacro %}
+
+{% block content %}
+<div class="atelier kit-{{ worn[0] }}">
+<section class="cstage on-colour" data-vars="{{ team.name|name_vars }}">
+  <a class="cback" href="{{ back }}">{{ icon("left", 18) }}{{ "All teams" if by_admin else "My team" }}</a>
+  <h1><span class="sr">Crest of </span><span class="cname">{{ team.name }}</span></h1>
+  <div class="cbig" id="big">{{ crest(worn, 124) }}</div>
+</section>
+<div class="cused" aria-hidden="true">
+  <p class="on-band on-colour"><b>1</b><span data-size="36">{{ crest(worn, 36) }}</span><span class="t">{{ team.name }}</span></p>
+  <p class="on-paper"><span data-size="28">{{ crest(worn, 28) }}</span><span class="t">{{ team.name }}</span></p>
+</div>
+
+<div class="cwork">
+{% if done %}
+<section class="panel"><h2>This season is over</h2><p class="note">The crest stays as it is. In the next season you can change it.</p></section>
+{% else %}
+<nav class="seg" id="ways" aria-label="How to make it" hidden data-first="{{ open_first }}">
+  <button type="button" data-way="ready">Ready-made</button><button type="button" data-way="build">Build</button><button type="button" data-way="upload">Upload</button>
+</nav>
+
+<section class="cway" id="ready" aria-labelledby="ready-h"><h2 id="ready-h">Ready-made</h2>
+  <form method="post">{{ ui.csrf() }}
+    <ul class="readys">
+      {% for name, recipe in ready %}<li><button name="do" value="ready-{{ loop.index0 }}" data-ready="{{ loop.index0 }}">{{ crest((worn[0], worn[1], recipe), 72) }}<span>{{ name }}</span></button></li>{% endfor %}
+      <li><button name="do" value="usual" data-usual>{{ crest(worn[:2], 66) }}<span>The first one</span></button></li>
+    </ul>
+  </form>
+</section>
+
+<section class="cway" id="build" aria-labelledby="build-h"><h2 id="build-h">Build</h2>
+  {% if problems.crest %}<p class="ferr" role="alert">{{ problems.crest }}</p>{% endif %}
+  <form method="post" id="build-form" class="{{ start.colours and 'c1-%s c2-%s c3-%s'|format(*start.colours) }}">{{ ui.csrf() }}
+    <div class="chips" id="parts" role="group" aria-label="What to change" hidden>
+      <button type="button" data-part="frame">Frame</button><button type="button" data-part="sign">Sign</button><button type="button" data-part="letters">Letters</button><button type="button" data-part="colours">Colours</button>
+    </div>
+    <fieldset data-of="frame"><legend>Frame</legend><div class="tiles">
+      {% for one in pieces.frames %}{{ tile("frame", one.name, one.label, start.frame == one.name, "" if one.name == "none" else "frame-" ~ one.name) }}{% endfor %}</div></fieldset>
+    <fieldset data-of="sign"><legend>Sign</legend>
+      {% for group, signs in groups %}<h3>{{ group }}</h3><div class="tiles on-ground">
+        {% if loop.first %}{{ tile("sign", "", "None", not start.sign) }}{% endif %}
+        {% for one in signs %}{{ tile("sign", one.name, one.label, start.sign == one.name, "sign-" ~ one.name) }}{% endfor %}</div>{% endfor %}</fieldset>
+    <fieldset data-of="letters"><legend>Letters</legend>
+      <label class="field"><b>Up to 3 letters, or none</b>
+        <input name="letters" value="{{ start.letters }}" maxlength="3" autocomplete="off" autocapitalize="characters" spellcheck="false"></label></fieldset>
+    <fieldset data-of="colours"><legend>Colours</legend>
+      {% for words in pieces.paints %}{% set number = loop.index %}
+      <div class="swatches" role="radiogroup" aria-label="{{ words }}"><h3 aria-hidden="true">{{ words }}</h3>
+        {% for one in pieces.colours %}<label class="swatch c1-{{ one.name }}" title="{{ one.label }}"><input type="radio" name="colour{{ number }}" value="{{ one.name }}"{% if start.colours[number - 1] == one.name %} checked{% endif %}><span class="sr">{{ one.label }}</span></label>{% endfor %}</div>
+      {% endfor %}
+      <p class="note" id="alike" hidden>{{ pieces.paints[0] }} and {{ pieces.paints[1]|lower }} are hard to tell apart from far away.</p></fieldset>
+  </form>
+</section>
+
+<section class="cway" id="upload" aria-labelledby="upload-h"><h2 id="upload-h">Upload</h2>
+  {% if problems.picture %}<p class="ferr" role="alert" id="picture-problem">{{ problems.picture }}</p>{% endif %}
+  <form method="post" enctype="multipart/form-data" id="upload-form">{{ ui.csrf() }}<input type="hidden" name="do" value="upload">
+    <label class="cfile">{{ icon("plus", 24) }}<span><b>Choose a picture</b><small>PNG, JPEG or WebP</small></span>
+      <input type="file" name="picture" id="file" accept="image/png,image/jpeg,image/webp" required{% if problems.picture %} aria-describedby="picture-problem"{% endif %}></label>
+    <p class="ferr" id="file-problem" role="alert" hidden></p>
+    <div class="seg" id="cut" role="group" aria-label="How it fits" hidden><button type="button" data-cut="fill">Fill the square</button><button type="button" data-cut="whole">Show all of it</button></div>
+    <noscript><p class="note">Without JavaScript this page can't make a picture smaller. It can have up to {{ most_kb }} KB and 1024 by 1024 pixels.</p></noscript>
+    <button class="btn main" id="upload-button">Upload</button>
+  </form>
+  <p class="note">Everybody in the league sees it. Use only a picture that you may use.</p>
+  {% if team.crest_picture %}
+  <form method="post" class="coff">{{ ui.csrf() }}<button class="btn plain" name="do" value="remove">Take the picture off</button></form>{% endif %}
+</section>
+
+<div class="savebar csave">
+  <button type="button" class="btn" id="surprise" hidden>{{ icon("dice", 20) }}Surprise me</button>
+  <button class="btn main" id="save" form="build-form" name="do" value="build">Save</button>
+</div>
+<p class="sr" id="say" role="status"></p>
+<script type="application/json" id="crest-data">{{ data|tojson }}</script>
+{% endif %}
+</div></div>
+{% endblock %}

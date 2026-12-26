@@ -95,6 +95,7 @@
 .waiting p + p { color: var(--text-2); font-size: var(--t2); }
 .own-look { display: flex; align-items: center; gap: 14px; }
 .own-look b { display: block; }
+.own-look .link + .link { margin-left: 18px; }
 .panel .link { display: inline-block; padding: 10px 0; margin: -8px 0; font-weight: 620; }
 
 /* the button under everything else */
@@ -104,6 +105,7 @@
 .deck-top { display: flex; align-items: center; gap: 14px; padding: 22px 14px 6px; }
 .deck-top .crest > path { stroke: rgb(255 255 255 / .85); stroke-width: 2; }
 .deck-top h1 { overflow-wrap: anywhere; }
+.to-crest { display: grid; justify-items: center; gap: 4px; color: #fff; font-size: var(--t2); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .line-up.big { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 21px 8px; padding: 20px 12px 0; }
 .line-up.big .empty-slot { min-height: 116px; }
 

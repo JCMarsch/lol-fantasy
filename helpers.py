@@ -7,6 +7,7 @@ from flask import current_app, g, url_for
 from markupsafe import Markup
 
 import clock
+import crests
 from cards import card_look, champion_look, form_of, mood, moods_of, name_vars
 from database import users
 from pictures import art, champ_key, find_picture, looks, pic, pro_colour, show_art
@@ -80,25 +81,29 @@ def unread():
 # A kit is (colour, badge), for example ("blue", "tally"). The colours are in base.css as .kit-blue and
 # so on, the badges in static/img/icons.svg. The badge comes from the team's place in its league. So does the
 # colour, unless its manager has chosen another one that was free. So two teams in one league never look the same.
+# If somebody has built or uploaded a crest, the kit has it as a third part, see crests.py. The colour still fills the
+# team's bands and pages. Always draw a crest with crest(), and take only kit[0] for a colour.
 
 COLOURS = ["blue", "clay", "ochre", "green", "teal", "lilac", "violet", "slate"]
 BADGES = ["tally", "halves", "clock", "flame", "cross", "ring", "eye", "bolt", "bend", "up", "down", "rings", "waves", "three"]
 SHIELD = "M6.5 3h27A3.5 3.5 0 0 1 37 6.5V23c0 9.2-6.4 15-17 19C9.4 38 3 32.2 3 23V6.5A3.5 3.5 0 0 1 6.5 3z"
 
 
-def kit_at(place, colour=None):
-    """The kit of the team that joined at this place, counted from 0. colour = the one it has chosen, if any."""
-    return colour or COLOURS[place % len(COLOURS)], BADGES[(place + place // len(COLOURS)) % len(BADGES)]
+def kit_at(place, colour=None, own_crest=None):
+    """The kit of the team that joined at this place, counted from 0. colour and own_crest = what it has chosen, if
+    anything."""
+    usual = colour or COLOURS[place % len(COLOURS)], BADGES[(place + place // len(COLOURS)) % len(BADGES)]
+    return (*usual, own_crest) if own_crest else usual
 
 
 def kits_of(teams):
     """{team id: kit} for the teams of one league, as users.teams_in() gives them."""
-    return {team["id"]: kit_at(place, team["colour"]) for place, team in enumerate(teams)}
+    return {team["id"]: kit_at(place, team["colour"], crests.chosen_by(team)) for place, team in enumerate(teams)}
 
 
 def next_colour(teams):
     """The colour for a new team: the one that goes with its place, or another if somebody has chosen that."""
-    worn = {colour for colour, _ in kits_of(teams).values()}
+    worn = {one[0] for one in kits_of(teams).values()}
     usual = COLOURS[len(teams) % len(COLOURS)]
     free = [colour for colour in COLOURS if colour not in worn]
     return usual if usual not in worn or not free else free[0]
@@ -106,7 +111,7 @@ def next_colour(teams):
 
 def free_colours(teams, team_id):
     """What this team can choose from: its own colour, and those that nobody else wears."""
-    worn = {colour for team, (colour, _) in kits_of(teams).items() if team != team_id}
+    worn = {one[0] for team, one in kits_of(teams).items() if team != team_id}
     mine = kits_of(teams)[team_id][0]
     return [colour for colour in COLOURS if colour == mine or colour not in worn]
 
@@ -125,13 +130,28 @@ def my_kit():
     return kit_at(0)
 
 
+def league_kit(league):
+    """The kit of your team in a league that is not open: a row of users.leagues_of()."""
+    own_crest = crests.chosen_by({"id": league["fantasy_team_id"], "league_id": league["id"],
+                                  "crest_recipe": league["crest_recipe"], "crest_picture": league["crest_picture"]})
+    return kit_at(league["team_place"], league["team_colour"], own_crest)
+
+
 def crest(team_kit, size=28):
-    """The shield of a fantasy team."""
+    """The crest of a fantasy team. This is the only function that draws one in a page, and Rifty.crest() in
+    static/js/crest.js draws the same in the browser. No words for screen readers: the team's name stands beside it."""
+    if len(team_kit) > 2:
+        return crests.drawing(team_kit[2], size)
     colour, badge = team_kit
     icons = url_for("static", filename="img/icons.svg")
     return Markup('<svg class="crest kit-{}" width="{}" height="{}" viewBox="0 0 40 44" aria-hidden="true">'
                   '<path d="{}"/><use href="{}#badge-{}"/></svg>').format(
                       colour, size, round(size * 1.1), SHIELD, icons, badge)
+
+
+def crest_colours():
+    """The address of the small CSS file with the colours that crests can have."""
+    return url_for("auth.crest_css", v=crests.COLOUR_MARK)
 
 
 def icon(name, size=20):
@@ -233,7 +253,7 @@ def utc_text(moment):
     return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-TEMPLATE_HELPERS = [page_url, player_url, tabs, league_pages, my_leagues, unread, kit, kit_at, my_kit, crest, icon,
+TEMPLATE_HELPERS = [page_url, player_url, tabs, league_pages, my_leagues, unread, kit, kit_at, my_kit, league_kit, crest, crest_colours, icon,
                     show_art, art, champ_key, find_picture, looks, pic, pro_colour, lean, push, form_bars,
                     card_look, champion_look, form_of, mood, moods_of]
 TEMPLATE_FILTERS = [when, day, pts, signed, ordinal, role_name, name_vars]

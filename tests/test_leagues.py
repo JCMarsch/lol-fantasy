@@ -11,7 +11,7 @@ import helpers
 from database import connection as db
 from database import leagues as store
 from database import users
-from services import draft, league_people, leagues, rosters, rule_words, rules, weeks
+from services import draft, league_people, leagues, rosters, rule_words, rules, team_crests, weeks
 from services.leagues import LeagueError
 from tests.helpers import NOW as APRIL
 from tests.season_2027 import FINISHED, NOW, RUNNING
@@ -400,6 +400,19 @@ def test_the_next_season(summer):
     assert new_rules == old_rules
     assert len(store.weeks(new_id)) == 5 and draft.real_draft(new_id)["scheduled_at"] == KICK_OFF
     assert db.query("PRAGMA foreign_key_check") == []
+
+
+def test_the_crests_come_along_into_the_next_season(summer):
+    recipe = {"frame": "shield", "sign": "bolt", "letters": "", "colours": ["gold", "navy", "white"]}
+    team_crests.save_recipe(RUNNING, 203, recipe, FRIDAY)
+    db.query("INSERT INTO team_crests (league_id, fantasy_team_id, picture, file_name) VALUES (?, 201, x'89', 'a.png')", (RUNNING,))
+    close_it()
+    new_id = leagues.next_season(RUNNING, 2, SUMMER, KICK_OFF, FRIDAY)
+    old = [(team["name"], team["crest_recipe"], team["crest_picture"]) for team in users.teams_in(RUNNING)]
+    assert [(team["name"], team["crest_recipe"], team["crest_picture"]) for team in users.teams_in(new_id)] == old
+    assert len([one for one in old if one[1] or one[2]]) == 2
+    new_team = users.teams_in(new_id)[1]
+    assert team_crests.picture(new_id, new_team["id"], "a.png") == (b"\x89", "image/png")
 
 
 def test_a_power_cut_while_the_next_season_is_made(summer, monkeypatch):

@@ -29,7 +29,7 @@ from services import draft_clock, jobs
 # Every file in blueprints/ that holds pages. Each has a blueprint called `bp`. The files whose names begin with _ are
 # helpers for the others. If one of these is missing, the site does not start.
 BLUEPRINTS = ["auth", "leagues", "manage", "week", "team", "players", "table", "matches", "moves", "draft",
-              "trades", "inbox", "site", "corrections", "redirects"]
+              "trades", "crests", "inbox", "site", "corrections", "redirects"]
 
 
 # What a form may send, in bytes. A year of matches in a file of Oracle's Elixir is much bigger than anything else, so
@@ -122,7 +122,7 @@ def add_security_headers(response):
     response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
     if request.is_secure:
         response.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
-    if request.endpoint not in ("static", "auth.art_file", "auth.mood_css"):
+    if request.endpoint not in ("static", "auth.art_file", "auth.mood_css", "auth.crest_css", "crests.picture"):
         # The browser keeps no copy of a page, so after signing out the Back button shows nothing.
         response.headers["Cache-Control"] = "no-store"
     return response
