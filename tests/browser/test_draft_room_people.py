@@ -38,6 +38,15 @@ def listen(room):
 
 # ── Before the draft ─────────────────────────────────────────────────────────
 
+def test_alone_in_a_league_the_lobby_says_what_a_practice_draft_needs(website, enter):
+    """It used to offer the button, and only a tap on it said that one team is too few."""
+    site = website(teams=1, roster=THREE)
+    tom = enter(site, 1)
+    tom.wait_to_see("It needs a second team")
+    assert tom.run("document.querySelector('#lobby a[href$=\"/manage/teams\"]').innerText") == "Add a team"
+    assert not tom.run("document.querySelector('[data-do=practise]')")
+
+
 def test_when_the_time_has_come_the_lobby_says_who_has_to_start(website, enter):
     """Nothing starts by itself at that time. So the room must not let people think so."""
     site = website(teams=2, roster=THREE)
