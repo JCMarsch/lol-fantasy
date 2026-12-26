@@ -435,7 +435,8 @@ def show_weeks():
                      "can_get_new_days": week["week_no"] in changeable - waiting})
         before = week
     return _show("weeks", "weeks", weeks=rows, competition=competition, undecided=undecided,
-                 playoffs_are_set=matchups.playoffs_are_set(g.league["id"]))
+                 playoffs_are_set=matchups.playoffs_are_set(g.league["id"]),
+                 can_test=leagues.can_have_test_weeks(g.league["id"]), has_fixtures=weeks.has_fixtures(g.league["id"]))
 
 
 def _hours_open(before, week):
@@ -459,6 +460,8 @@ def refresh_weeks():
         number = leagues.make_weeks(g.league["id"], _now())
     except weeks.WeekError as error:
         return _refused(error, "weeks")
+    if number and not weeks.has_fixtures(g.league["id"]):
+        return _done("No fixtures are published yet, so the weeks stay as they are.", "weeks")
     return _done(f"The fixture list gives {number} week{'s' if number != 1 else ''}." if number
                  else "No fixtures are published yet. You can type the weeks yourself.", "weeks")
 
@@ -479,6 +482,16 @@ def add_week():
     except weeks.WeekError as error:
         return _refused(error, "weeks")
     return _done("The week is added.", "weeks")
+
+
+@bp.post("/manage/weeks/test")
+@commissioner_required
+def add_test_weeks():
+    try:
+        number = leagues.add_test_weeks(g.league["id"], g.user["id"], _now())
+    except leagues.LeagueError as error:
+        return _refused(error, "weeks")
+    return _done(f"{number} test weeks are added. You can start the draft now.", "weeks")
 
 
 @bp.post("/manage/weeks/<int:week_no>/days")

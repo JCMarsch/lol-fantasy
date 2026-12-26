@@ -33,6 +33,7 @@ AWAY_MS = 30_000         # not heard from for this long, on any device = not in 
 SEEN_EVERY_MS = 5000     # while somebody stays in the room, write that down only this often
 RESUME_MS = 10_000       # after a pause there is always at least this much time
 BOT_MS = 1000            # bots exist only in practice drafts. The allowance above comes on top
+NOBODY_MS = 5000         # a team that nobody runs yet. Waiting longer would help no one
 
 EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
@@ -112,6 +113,8 @@ def _open_turn(league_id, draft_id, now):
     full, countdown = _full_clock(draft), 0
     if seat["is_bot"]:
         length = BOT_MS
+    elif _nobody_runs(league_id, seat["team_id"]):       # also without a clock, or the draft would wait for ever
+        length = min(NOBODY_MS, full or NOBODY_MS)
     elif seat["autopick"] and not is_here(seat, now):
         short = json.loads(draft["setup_json"])["draft"]["autopick_countdown"] * 1000
         length, countdown = min(short, full or short), 1
@@ -121,6 +124,10 @@ def _open_turn(league_id, draft_id, now):
              (now + length if length else None, countdown, league_id, draft_id))
     if draft["kind"] == "real" and not seat["autopick"] and not is_here(seat, now):
         _tell(league_id, [seat["team_id"]], "It's your turn in the draft.", f"turn:{draft_id}:{draft['turn_no']}")
+
+
+def _nobody_runs(league_id, team_id):
+    return db.one("SELECT 1 FROM league_members WHERE league_id = ? AND fantasy_team_id = ?", (league_id, team_id)) is None
 
 
 def _tell(league_id, team_ids, text, key):
@@ -193,11 +200,14 @@ def _draft_the_suggestion(league_id, draft, now):
         return
 
     # A turn counts as missed only if they were away. In the room, or with somebody selected, it does not.
-    if suggestion["source"] != "chosen" and not is_here(seat, now):
+    # Nobody can miss a turn of a team that nobody runs: whoever takes it over later starts with a clean sheet.
+    without_manager = _nobody_runs(league_id, team_id)
+    if suggestion["source"] != "chosen" and not is_here(seat, now) and not without_manager:
         _count_miss(league_id, draft, team_id)
     list_used_up = suggestion["source"] == "auto" and bool(get_list(league_id, draft["id"], team_id))
     _take(league_id, draft, team_id, suggestion["item"], suggestion["source"], None, str(uuid.uuid4()), now,
-          "autopick", place=suggestion["place"], list_used_up=list_used_up, deadline=draft["deadline_ms"])
+          "autopick", place=suggestion["place"], list_used_up=list_used_up, deadline=draft["deadline_ms"],
+          without_manager=without_manager)
 
 
 def _count_miss(league_id, draft, team_id):

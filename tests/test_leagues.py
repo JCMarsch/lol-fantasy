@@ -178,6 +178,72 @@ def test_done_with_the_setup_twice_and_back_again(summer, set_clock):
     assert "already started" in problems_of(leagues.start_season, RUNNING, 2)["league"]
 
 
+# ── Trying things out before the fixtures are published ──────────────────────
+
+@pytest.fixture
+def unpublished(summer):
+    """The same competition, before anybody knows its matches. Returns a function that publishes them."""
+    matches = [tuple(row) for row in db.query("SELECT team_a_id, team_b_id, starts_at, match_date, best_of FROM pro_series WHERE competition_id = 3")]
+    db.query("DELETE FROM pro_series WHERE competition_id = 3")
+
+    def publish():
+        for match in matches:
+            db.query("INSERT INTO pro_series (competition_id, team_a_id, team_b_id, starts_at, match_date, best_of) VALUES (3, ?, ?, ?, ?, ?)", match)
+    return publish
+
+
+def test_test_weeks_let_the_draft_start(unpublished):
+    league_id = make()
+    fill_up(league_id, 3)
+    assert "no weeks to play yet" in problems_of(leagues.start_season, league_id, 2)["weeks"]
+    assert leagues.can_have_test_weeks(league_id)
+    assert leagues.add_test_weeks(league_id, 2, FRIDAY) == 5
+    all_weeks = store.weeks(league_id)
+    # Friday is 14 May. Everybody meets everybody in three weeks, and two are for the playoffs.
+    assert [(week["starts_on"], week["ends_on"], week["kind"]) for week in all_weeks][:4:3] == [
+        ("2027-05-17", "2027-05-23", "regular"), ("2027-06-07", "2027-06-13", "playoff")]
+    assert not leagues.can_have_test_weeks(league_id)
+    assert "weeks" in problems_of(leagues.add_test_weeks, league_id, 2, FRIDAY)
+    assert leagues.start_season(league_id, 2)
+
+
+def test_test_weeks_stay_until_there_are_fixtures(unpublished):
+    """The job looks at the fixtures every day. An empty list used to mean that every week had lost its matches."""
+    league_id = make()
+    fill_up(league_id, 3)
+    leagues.add_test_weeks(league_id, 2, FRIDAY)
+    before = [tuple(week) for week in store.weeks(league_id)]
+    assert leagues.make_weeks(league_id, FRIDAY) == 5 and [tuple(week) for week in store.weeks(league_id)] == before
+
+    db.query("UPDATE leagues SET status = 'active' WHERE id = ?", (league_id,))
+    leagues.fill_weeks(league_id)
+    assert store.has_matchups(league_id)
+    assert leagues.make_weeks(league_id, FRIDAY) == 5 and weeks.undecided(league_id, FRIDAY) == []
+
+
+@pytest.mark.parametrize("begun", [False, True])
+def test_the_real_fixtures_take_the_place_of_test_weeks(unpublished, set_clock, begun):
+    set_clock(2027, 5, 26 if begun else 14, 17, 40)      # one test week is over by then, and the next has begun
+    now = "2027-05-26T17:40:00Z" if begun else FRIDAY
+    league_id = make()
+    fill_up(league_id, 3)
+    leagues.add_test_weeks(league_id, 2, FRIDAY)
+    unpublished()
+    leagues.make_weeks(league_id, now)
+    leagues.start_season(league_id, 2)
+    real = [week["starts_on"] for week in store.weeks(league_id) if week["first_start"]]
+    assert real == ["2027-07-12", "2027-07-19", "2027-07-26", "2027-08-02", "2027-08-09"]
+    if not begun:
+        assert len(store.weeks(league_id)) == 5
+
+
+def test_a_league_with_fixtures_gets_no_test_weeks(summer):
+    league_id = make()
+    db.query("DELETE FROM fantasy_weeks WHERE league_id = ?", (league_id,))
+    assert not leagues.can_have_test_weeks(league_id)
+    assert "weeks" in problems_of(leagues.add_test_weeks, league_id, 2, FRIDAY)
+
+
 def test_weeks_that_begin_before_the_draft_are_left_out(summer, set_clock):
     set_clock(2027, 7, 20, 12)                           # the first weekend has been played by now
     league_id = make(playoffs={"teams": 2}, now=FRIDAY)

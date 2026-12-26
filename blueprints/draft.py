@@ -143,6 +143,8 @@ def _json_answer(view):
             code = 409
         except leagues.LeagueError as error:             # for example no weeks to play yet
             answer, code = {"ok": False, "error": "setup", "message": str(error)}, 409
+            if "weeks" in error.problems:                # then the page offers a way on
+                answer["test_weeks"] = leagues.can_have_test_weeks(_league_id())
         response = jsonify(answer)
         response.headers["Cache-Control"] = "no-store"   # private to one person and old after a second
         return response, code
@@ -259,11 +261,16 @@ def end_mock(_draft_id):
 
 def start(draft_id):
     """The real draft first makes sure that the season is ready: weeks that have begun meanwhile are left out,
-    and a league that still misses something is told what."""
-    league_id = _league_id()
+    and a league that still misses something is told what.
+
+    {"test_weeks": true} = no fixtures are published yet, so make up some weeks first. If the start is refused for
+    another reason, they are gone again."""
+    league_id, wants_test_weeks = _league_id(), _body().get("test_weeks") is True
     with db.transaction():
         found = get_draft(league_id, draft_id)
         if found["kind"] == "real" and found["status"] == "lobby":
+            if wants_test_weeks and leagues.can_have_test_weeks(league_id):              # not on a second tap
+                leagues.add_test_weeks(league_id, g.user["id"], draft.as_text(draft.now_ms()))
             leagues.start_season(league_id, g.user["id"])
         draft.kick_off(league_id, draft_id, draft.projected_points(league_id), g.user["id"])
     return _done(draft_id)

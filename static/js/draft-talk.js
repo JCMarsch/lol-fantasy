@@ -77,6 +77,7 @@
     const error = new Error(message);
     error.status = status;                     // 0: the server was not reached, so we don't know whether it was done
     error.code = answer && answer.error;
+    error.test_weeks = Boolean(answer && answer.test_weeks);
     return error;
   }
 

@@ -49,6 +49,7 @@
   function underTheTurn(now) {
     if (facts.helping()) return "Their own pick goes in at 0:00";
     if (facts.up() === facts.me()) return underMyTurn(now);
+    if (facts.isEmpty(facts.up())) return "Nobody runs this team. The best projected goes in at 0:00";
     if (facts.isShort()) return esc(facts.who(facts.up())) + " is away. Their list picks at 0:00";
     if (facts.me() === null) return "You're watching";
     const next = facts.nextTurn(facts.me(), Draft.state.turn_no), wait = next - Draft.state.turn_no;

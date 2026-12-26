@@ -559,6 +559,57 @@ def test_a_tap_that_comes_before_the_clock_is_back(start, time):
     assert tom.lock_in(free("ADC"))
 
 
+# ── Teams that nobody runs, and a league without fixtures ───────────────────
+
+@pytest.mark.parametrize("pick_seconds", [60, 0])
+def test_a_team_that_nobody_runs_keeps_nobody_waiting(lobby, app, time, pick_seconds):
+    lobby(teams=3, pick_seconds=pick_seconds)
+    db.query("DELETE FROM league_members WHERE league_id = 1 AND user_id IN (2, 3)")
+    boss, tom = Browser(app, NO_TEAM), Browser(app, 1)
+    tom.poll()
+    assert boss.post("admin/start"), boss.answer
+    assert tom.lock_in(free("Mid"))
+    for turn in (2, 3, 4, 5):                            # a snake: both of them, there and back
+        assert boss.poll()["turn_no"] == turn and boss.seconds_left() <= 5
+        time.wait(7, boss)
+    assert boss.state["turn_no"] == 6 and [source for _, source in made()[1:]] == ["auto"] * 4
+    assert any("has no manager. Drafted" in line["text"] for line in boss.state["feed"])
+    # Whoever takes such a team over later has not missed anything, so they get the full clock.
+    assert [row["misses"] + row["autopick"] for row in db.query("SELECT * FROM draft_teams WHERE team_id IN (2, 3)")] == [0, 0]
+
+
+def test_somebody_who_takes_the_team_over_gets_the_full_clock(lobby, app, time):
+    lobby(teams=2)
+    db.query("DELETE FROM league_members WHERE league_id = 1 AND user_id = 2")
+    boss, tom = Browser(app, NO_TEAM), Browser(app, 1)
+    assert boss.post("admin/start")
+    tom.poll()
+    assert tom.lock_in(free("Mid"))
+    db.query("INSERT INTO league_members (league_id, user_id, role, fantasy_team_id, joined_at) VALUES (1, 2, 'manager', 2, 'x')")
+    time.wait(7, tom)
+    assert tom.state["turn_no"] == 3 and tom.seconds_left() > 50
+
+
+def test_starting_without_fixtures_offers_test_weeks(lobby, app, time):
+    lobby(teams=2)
+    db.query("UPDATE leagues SET status = 'setup' WHERE id = 1")
+    boss = Browser(app, NO_TEAM)
+    assert not boss.post("admin/start") and boss.answer["error"] == "setup" and boss.answer["test_weeks"] is True
+    assert db.one("SELECT COUNT(*) FROM fantasy_weeks WHERE league_id = 1")[0] == 0
+    assert boss.post("admin/start", test_weeks=True), boss.answer
+    assert boss.state["status"] == "running" and db.one("SELECT COUNT(*) FROM fantasy_weeks WHERE league_id = 1")[0] == 3
+    assert not boss.post("admin/start", test_weeks=True)                                     # a second tap
+    assert db.one("SELECT COUNT(*) FROM fantasy_weeks WHERE league_id = 1")[0] == 3
+
+
+def test_if_the_start_is_refused_there_are_no_test_weeks_either(lobby, app, time):
+    lobby(teams=1)
+    db.query("UPDATE leagues SET status = 'setup' WHERE id = 1")
+    boss = Browser(app, NO_TEAM)
+    assert not boss.post("admin/start", test_weeks=True)
+    assert db.one("SELECT COUNT(*) FROM fantasy_weeks WHERE league_id = 1")[0] == 0
+
+
 # ── Who may do what ──────────────────────────────────────────────────────────
 
 GET = ["", "/state", "/players", "/mock"]

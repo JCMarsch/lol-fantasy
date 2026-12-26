@@ -17,7 +17,7 @@ from tests.website import COMMISSIONER, MANAGER, NEW_COMMISSIONER, SITE_ADMIN, S
 FRIDAY = NOW["friday"]
 PAGES = ["", "members", "members/{user}", "teams", "invites", "rules", "weeks", "rosters", "rosters/{team}", "date", "close", "next"]
 FORMS = ["start", "back-to-setup", "members/{user}", "members/{user}/remove", "teams", "teams/add", "teams/{team}/delete", "invites/new",
-         "rules", "weeks/refresh", "weeks/add", "weeks/1/close", "rosters/{team}", "date", "close", "next"]
+         "rules", "weeks/refresh", "weeks/add", "weeks/test", "weeks/1/close", "rosters/{team}", "date", "close", "next"]
 LEAGUES = [(RUNNING, COMMISSIONER), (FINISHED, COMMISSIONER), (EMPTY, NEW_COMMISSIONER)]
 
 
@@ -219,6 +219,22 @@ def test_the_whole_setup(browser):
     assert "Everything is set" in send(browser, address(EMPTY, "start"))[1]
     assert users.league(EMPTY)["status"] == "drafting"
     assert "setup is open again" in send(browser, address(EMPTY, "back-to-setup"))[1]
+
+
+def test_test_weeks_from_the_page(browser):
+    sign_in(browser, NEW_COMMISSIONER)
+    page = address(EMPTY, "weeks")
+    assert "Only trying things out" not in text_of(browser.get(page))                        # there are fixtures
+    db.query("DELETE FROM league_competitions WHERE league_id = ?", (EMPTY,))
+    db.query("""INSERT INTO competitions (id, code, year, split, name, region, time_zone)
+                VALUES (77, 'LCK', 2028, 'Cup', 'LCK Cup 2028', 'Korea', 'Asia/Seoul')""")
+    db.query("INSERT INTO league_competitions (league_id, competition_id, position) VALUES (?, 77, 1)", (EMPTY,))
+    db.query("DELETE FROM fantasy_weeks WHERE league_id = ?", (EMPTY,))
+    assert "Only trying things out" in text_of(browser.get(page))
+    said = send(browser, address(EMPTY, "weeks/test"))[1]
+    assert "test weeks are added" in said and "only for testing" in said and "Only trying things out" not in said
+    assert "weeks stay as they are" in send(browser, address(EMPTY, "weeks/refresh"))[1]
+    assert "Test weeks are only for" in send(browser, address(EMPTY, "weeks/test"))[1]
 
 
 def test_somebody_who_runs_the_league(browser):

@@ -250,6 +250,11 @@
     return Draft.here.includes(id) || Boolean(team(id).is_bot);
   }
 
+  // A team that nobody runs yet. It never keeps the others waiting: its pick goes in after a few seconds.
+  function isEmpty(id) {
+    return !team(id).is_bot && !team(id).manager;
+  }
+
   // ---------- This moment ----------
   // "held" while paused, "closing" when the time is up but the answer is not there yet, "low" near the end, or "open"
   function phase() {
@@ -295,7 +300,7 @@
   // "Tom took DuDu", for one line
   function shortLast(pick) {
     const team = who(pick.team), player = person(Draft.keyOf(pick.item)).name;
-    if (isAutomatic(pick.source)) return team + " ran out of time: " + player;
+    if (isAutomatic(pick.source) && !isEmpty(pick.team)) return team + " ran out of time: " + player;
     return team + (pick.source === "commissioner" ? " got " : " took ") + player;
   }
 
@@ -311,7 +316,7 @@
     clubOf: clubOf,
     whyNot: whyNot, fits: fits, openSlots: openSlots, slotFor: slotFor, placesInWords: placesInWords, supply: supply,
     othersNeed: othersNeed, liveList: liveList, skipped: skipped, serverPick: serverPick, shownPick: shownPick,
-    usualPick: usualPick, isShort: isShort, isHere: isHere, phase: phase, canStillAct: canStillAct, canChoose: canChoose,
+    usualPick: usualPick, isShort: isShort, isHere: isHere, isEmpty: isEmpty, phase: phase, canStillAct: canStillAct, canChoose: canChoose,
     nextOfMine: nextOfMine, whatIsLeft: whatIsLeft, isAutomatic: isAutomatic, tooSoon: tooSoon, shortLast: shortLast,
     placeWord: placeWord, isAre: isAre
   };

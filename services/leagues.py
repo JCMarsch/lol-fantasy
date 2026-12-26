@@ -255,6 +255,28 @@ def add_week(league_id, label, starts_on, ends_on, now):
         fill_weeks(league_id)
 
 
+def can_have_test_weeks(league_id):
+    """Only before the draft, and only while there is nothing better: no fixtures and no weeks."""
+    return (users.league(league_id)["status"] in ("setup", "drafting") and store.competition_of(league_id) is not None
+            and bool(store.rule_dates(league_id)) and not store.weeks(league_id) and not weeks.has_fixtures(league_id))
+
+
+def add_test_weeks(league_id, user_id, now):
+    """To try the draft and what comes after it before the fixtures are published. Enough weeks for everybody to
+    meet everybody, and for the playoffs, from next Monday on. Returns how many."""
+    with db.transaction():
+        if not can_have_test_weeks(league_id):
+            raise LeagueError({"weeks": "Test weeks are only for a league without weeks and without fixtures, before its draft."})
+        today = date.fromisoformat(match_date(now, "UTC"))
+        monday = today + timedelta(days=7 - today.weekday())
+        rounds = playoff_rounds(rules.for_day(league_id, "9999-12-31")["playoffs"]["teams"])
+        number = max(3, len(users.teams_in(league_id)) - 1) + rounds
+        weeks.add_stand_ins(league_id, str(monday), number)
+        fill_weeks(league_id)
+        store.add_log(league_id, user_id, "test_weeks", f"{number} test weeks were added, because no fixtures are published yet.", now)
+    return number
+
+
 def settle_week(league_id, user_id, week_no, seen_from, new_days, now):
     """The commissioner has decided about a week that has lost its matches. new_days = (first, last), or None if it
     keeps the days it has. Returns the sentence for the history."""

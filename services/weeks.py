@@ -88,6 +88,8 @@ def _plan(league_id, now):
     started = [w for w in weeks if _has_started(w, today, now)]
     typed = [w for w in weeks if w["by_hand"] and w not in started]
     moving = [w for w in weeks if w not in started and w not in typed]
+    if not has_fixtures(league_id):                      # nothing to follow yet, so the stand-ins stay, see add_stand_ins()
+        typed, moving = typed + moving, []
     periods = _periods(_open_fixtures(league_id, started, typed, today, now), started + typed)
     return started, typed, moving, periods
 
@@ -226,6 +228,24 @@ def add(league_id, label, starts_on, ends_on, now):
                     VALUES (?, ?, ?, ?, ?, 1)""",
                  (league_id, (last["number"] or 0) + 1, label, starts_on, ends_on))
         set_locks(league_id, now)
+
+
+def has_fixtures(league_id):
+    """Is there any match at all? Cancelled ones count: a list that was called off is not one that has yet to come."""
+    return db.one("""SELECT 1 FROM league_competitions lc JOIN pro_series s ON s.competition_id = lc.competition_id
+                     WHERE lc.league_id = ?""", (league_id,)) is not None
+
+
+def add_stand_ins(league_id, monday, number):
+    """Weeks from this Monday on for a league whose fixtures aren't published yet, so that it can be tried out.
+    They are not typed ones (by_hand = 0): once there are fixtures, they follow them like all other weeks."""
+    with db.transaction():
+        if has_fixtures(league_id) or _all_weeks(league_id):
+            raise WeekError("There are weeks or fixtures already.")
+        for week_no in range(1, number + 1):
+            first = _add_days(monday, 7 * (week_no - 1))
+            db.query("INSERT INTO fantasy_weeks (league_id, week_no, label, starts_on, ends_on) VALUES (?, ?, ?, ?, ?)",
+                     (league_id, week_no, f"Week {week_no}", first, _add_days(first, 6)))
 
 
 # ── A week that has lost its matches ─────────────────────────────────────────

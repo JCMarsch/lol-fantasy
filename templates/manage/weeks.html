@@ -3,6 +3,7 @@
 {# undecided = weeks that have lost their matches. Their forms say which first day the week had, because its number can change #}
 {% macro new_days(required) %}<div class="two">{{ ui.field("New first day", "starts_on", type="date", required=required) }}{{ ui.field("New last day", "ends_on", type="date", required=required) }}</div>{% endmacro %}
 {% block section_body %}
+{% set stand_ins = competition and not has_fixtures and weeks|rejectattr("by_hand")|list %}
 {% for week in undecided %}
 {% set days = week.starts_on|day ~ " to " ~ week.ends_on|day %}
 {% if week.kind == "playoff" %}
@@ -22,7 +23,8 @@
 </section>
 {% endfor %}
 <section class="panel flush"><div class="phd"><h2>Weeks</h2>
-  <p>{% if competition %}They follow the fixtures of {{ competition.name }}. A week that has begun never moves.{% else %}This league follows no competition yet.{% endif %}</p></div>
+  <p>{% if competition %}They follow the fixtures of {{ competition.name }}. A week that has begun never moves.{% else %}This league follows no competition yet.{% endif %}
+  {% if stand_ins %}None are published yet, so these weeks are only for testing. If the fixtures come before your draft, they take their place.{% endif %}</p></div>
   {% if weeks %}
   <ul class="rows weekrows">
     {% for week in weeks %}
@@ -41,6 +43,10 @@
   </ul>
   {% else %}{{ ui.empty("No weeks yet", "They come from the fixture list. If it isn't published yet, you can type them yourself.") }}{% endif %}
 </section>
+{% if can_test %}
+<section class="panel"><h2>Only trying things out?</h2><p class="note">Add test weeks and you can start the draft today. If the fixtures are published before you draft, they take the place of the test weeks. For your real season, make a new league.</p>
+  <form class="acts" method="post" action="{{ url_for('manage.add_test_weeks') }}">{{ ui.csrf() }}<button class="btn main">Add test weeks</button></form></section>
+{% endif %}
 {% if league.status != "complete" %}
 <section class="panel"><h2>Look at the fixtures again</h2><p class="note">This happens by itself when the fixture list changes. Do it now if a week looks wrong.</p>
   <form class="acts" method="post" action="{{ url_for('manage.refresh_weeks') }}">{{ ui.csrf() }}<button class="btn">Get the weeks from the fixtures</button></form></section>

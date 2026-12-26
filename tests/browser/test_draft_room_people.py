@@ -47,6 +47,27 @@ def test_alone_in_a_league_the_lobby_says_what_a_practice_draft_needs(website, e
     assert not tom.run("document.querySelector('[data-do=practise]')")
 
 
+def test_without_fixtures_the_way_on_is_one_tap(website, enter):
+    """Dummy teams and no fixtures: the start was refused, and nothing said what to do instead."""
+    site = website(teams=3, roster=THREE, pick_seconds=60)
+    db.query("DELETE FROM league_members WHERE league_id = 1 AND user_id IN (2, 3)")
+    db.query("UPDATE leagues SET status = 'setup' WHERE id = 1")
+    tom = enter(site, 1)
+    assert "Team2 and Team3 have no manager, so they pick by themselves" in tom.sees("#lobby")
+    tom.do("ask-start")
+    tom.wait_to_see("Every manager is here")
+    tom.do("start")
+    tom.wait_to_see("No fixtures yet")
+    assert tom.run("document.querySelector('.acts [data-do=practise]').innerText") == "Practise instead"
+    tom.do("start-test")
+    tom.wait_for("Draft.state.status === 'running'")
+    db.query("UPDATE drafts SET deadline_ms = 0 WHERE status = 'running' AND turn_no = 1")   # Tom's own first turn
+    tom.wait_for("Draft.state.turn_no === 3", seconds=12)
+    assert "Nobody runs this team" in tom.sees("#bar")
+    assert "ran out of time" not in tom.sees("#bar")
+    tom.wait_for("Draft.state.turn_no >= 5", seconds=20)
+
+
 def test_when_the_time_has_come_the_lobby_says_who_has_to_start(website, enter):
     """Nothing starts by itself at that time. So the room must not let people think so."""
     site = website(teams=2, roster=THREE)

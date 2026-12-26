@@ -81,6 +81,8 @@ def sentence(kind, detail, teams):
     team, name = teams.get(detail.get("team")), detail.get("name")
     if kind in ("pick", "bot_pick"):
         return f"{team} drafted {name}."
+    if kind == "autopick" and detail.get("without_manager"):                 # older drafts don't have this word
+        return f"{team} has no manager. Drafted {name}, {why(detail)}."
     if kind == "autopick":
         return f"Time ran out for {team}. Drafted {name}, {why(detail)}."
     if kind == "assigned":

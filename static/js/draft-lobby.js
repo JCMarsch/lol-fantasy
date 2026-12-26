@@ -66,7 +66,15 @@
   }
 
   function awayTeams() {
-    return Draft.state.teams.filter(function (team) { return !facts.isHere(team.team_id) && !team.autopick; });
+    return Draft.state.teams.filter(function (team) { return !facts.isHere(team.team_id) && !team.autopick && !facts.isEmpty(team.team_id); });
+  }
+
+  // "Second and Third have no manager, so they pick by themselves after a few seconds."
+  function emptyTeamsInWords() {
+    const names = Draft.state.teams.filter(function (team) { return facts.isEmpty(team.team_id); }).map(function (team) { return team.name; });
+    if (!names.length) return "";
+    if (names.length === 1) return " " + names[0] + " has no manager, so it picks by itself after a few seconds.";
+    return " " + (names.length < 4 ? facts.inWords(names) : names.length + " teams") + " have no manager, so they pick by themselves after a few seconds.";
   }
 
   function seatsHtml() {
@@ -80,6 +88,7 @@
     let words = here + " of " + teams.length + (teams.length === 1 ? " is here." : " are here.");
     if (away.length === 1) words += " If " + away[0].who + " is still away on their turn, their list picks when the clock reaches 0:00.";
     if (away.length > 1) words += " For whoever is still away on their turn, their list picks when the clock reaches 0:00.";
+    words += emptyTeamsInWords();
     if (orderIsKnown()) return words;
     if (Draft.state.plan.first_pick !== "reverse_last_season") return words + " The order is drawn when the draft starts.";
     return words + " The order comes from last season's table, last place first, when the draft starts.";
@@ -87,7 +96,7 @@
 
   function seatHtml(team, number) {
     const mine = team.team_id === facts.me(), here = facts.isHere(team.team_id);
-    const where = team.autopick ? "List picks" : here ? "Here" : "Away";
+    const where = facts.isEmpty(team.team_id) ? "Picks itself" : team.autopick ? "List picks" : here ? "Here" : "Away";
     return '<li class="kit-' + team.kit[0] + (mine ? " mine" : "") + '"><i>' + (orderIsKnown() ? number + 1 : "") + "</i>" + Draft.crest(team.team_id, 36) +
       "<span><b>" + esc(team.name) + "</b><small>" + esc(mine ? "You" : team.manager || "Nobody runs it yet") + "</small></span>" +
       '<em class="' + (where === "Here" ? "on" : "") + '">' + where + "</em></li>";
@@ -257,7 +266,7 @@
   });
 
   Object.assign(Draft, {
-    drawLobby: drawLobby, countdown: countdown, awayTeams: awayTeams, orderIsKnown: orderIsKnown, switchHtml: switchHtml,
+    drawLobby: drawLobby, countdown: countdown, awayTeams: awayTeams, emptyTeamsInWords: emptyTeamsInWords, orderIsKnown: orderIsKnown, switchHtml: switchHtml,
     clockInWords: clockInWords, matches: matches, roleAndTeam: roleAndTeam
   });
 })();

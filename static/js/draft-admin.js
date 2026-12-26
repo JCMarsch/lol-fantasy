@@ -24,7 +24,18 @@
     }
   }
 
+  // The one refusal with a way on: the pro fixtures aren't published, so the league has no weeks.
+  function noWeeksSheet() {
+    const practise = facts.me() === null ? "" : button("practise", "Practise instead", "plain");
+    return {
+      title: "No fixtures yet",
+      html: "<p>The matches aren't published yet, so there are no weeks to play. Test weeks let you try the draft and what comes after it. " +
+        "For your real season, make a new league.</p>" + acts(practise, button("start-test", "Add test weeks and start", "main"))
+    };
+  }
+
   function problemSheet(problem) {
+    if (problem.test_weeks) return noWeeksSheet();
     let words = "No answer came, so it may or may not have been done. What the room shows is what counts.";
     if (problem.status) words = problem.message;
     const on_admin_page = page.commissioner && page.links.admin && ["setup", "rules", "no_rules"].includes(problem.code);
@@ -114,10 +125,11 @@
     return '<ul class="mact">' + people.map(function (team) {
       const here = facts.isHere(team.team_id);
       let words = "Away. Full clock, then their list picks";
-      if (here) words = "Here, with the full clock";
+      if (facts.isEmpty(team.team_id)) words = "Nobody runs it. It picks by itself after a few seconds";
+      else if (here) words = "Here, with the full clock";
       else if (team.autopick) words = "Away. Counts down from " + Draft.state.plan.away_seconds + " seconds, then their list picks";
       return "<li>" + Draft.crest(team.team_id, 28) + "<span><b>" + esc(facts.who(team.team_id)) + "</b><small>" + words +
-        "</small></span>" + (here && !team.autopick ? "" : notComingSwitch(team)) + "</li>";
+        "</small></span>" + ((here && !team.autopick) || facts.isEmpty(team.team_id) ? "" : notComingSwitch(team)) + "</li>";
     }).join("") + "</ul>";
   }
 
@@ -131,7 +143,9 @@
   function startSheet() {
     if (Draft.state.status !== "lobby") return null;
     const away = Draft.awayTeams().map(function (team) { return team.who; });
-    let title = "Start the draft?", words = "Everyone is here. The clock starts for whoever picks first.";
+    const empty = Draft.emptyTeamsInWords();
+    let title = "Start the draft?";
+    let words = (empty ? "Every manager" : "Everyone") + " is here. The clock starts for whoever picks first.";
     if (away.length === 1) {
       title = "Start without " + away[0] + "?";
       words = away[0] + " is not here yet. Their clock runs in full, then their list picks for them. They can come in at any time.";
@@ -141,6 +155,7 @@
       words = facts.inWords(away) + " are not here yet. Their clocks run in full, then their lists pick for them. They can come in " +
         "at any time.";
     }
+    words += empty;
     const order_note = '<p class="note">The order is set at this moment, and everyone sees it.</p>';
     const wait = '<button type="button" class="btn plain" data-close>' + (away.length ? "Wait" : "Not yet") + "</button>";
     return {
@@ -241,6 +256,7 @@
     admin: function () { Draft.openSheet(panel); },
     "ask-start": function () { Draft.openSheet(startSheet); },
     start: function () { order("/admin/start", {}); },
+    "start-test": function () { order("/admin/start", { test_weeks: true }); },
     pause: function () { order("/admin/pause", {}); },
     resume: function () { order("/admin/resume", {}); },
     "more-time": function () { order("/admin/clock", { add_seconds: 60 }); },
