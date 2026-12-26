@@ -20,5 +20,9 @@
 {% endif %}
 <div class="wrap"><section class="panel"><h2>{{ g.teams|length }} of {{ g.league.max_teams }} teams are in</h2>
   {% if g.teams %}<ul class="whos-in">{% for team in g.teams %}<li>{{ crest(kit(team.id), 30) }}<b>{{ team.name }}</b></li>{% endfor %}</ul>{% else %}<p>Nobody has made a team yet.</p>{% endif %}
+  {% if g.member.role == "commissioner" and g.league.status == "setup" %}
+  <div class="acts"><a class="btn main" href="{{ url_for('manage.invites') }}">Invite people</a><a class="btn" href="{{ url_for('manage.teams') }}">Add a team</a></div>
+  <p class="note"><a href="{{ url_for('manage.index') }}">Everything else about the league</a></p>
+  {% endif %}
 </section></div>
 {% endblock %}

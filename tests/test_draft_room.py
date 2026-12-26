@@ -154,6 +154,14 @@ def test_this_week_leads_to_the_draft_before_the_season(league):
     assert "The draft is on now" in now and 'href="/l/1/draft"' in now
 
 
+def test_whoever_runs_the_league_finds_the_teams_from_this_week(league):
+    client = league(teams=2)
+    db.query("UPDATE leagues SET status = 'setup' WHERE id = 1")
+    links = ['href="/l/1/manage/teams"', 'href="/l/1/manage/invites"', 'href="/l/1/manage/"']
+    assert all(link in open_room(client, 1, "/l/1/") for link in links)
+    assert not any(link in open_room(client, 2, "/l/1/") for link in links)
+
+
 def test_the_admin_page_leads_to_the_draft_in_setup_and_after(league):
     client = league(teams=2)
     assert 'href="/l/1/draft"' in open_room(client, 1, "/l/1/manage/")

@@ -145,6 +145,11 @@
     if (practice) {
       rows += check("players", "A practice draft is open", "Nothing in it counts.",
         '<a class="btn" href="' + esc(page.address) + "?draft=" + practice + '">Go there</a>');
+    } else if (real && me !== null && Draft.state.teams.length < 2) {
+      rows += page.commissioner && page.links.teams
+        ? check("players", "Try a practice draft", "It needs a second team. An empty one will do.",
+          '<a class="btn" href="' + esc(page.links.teams) + '">Add a team</a>')
+        : check("players", "Try a practice draft", "It needs a second team, so wait until somebody else is in.", "");
     } else if (real && me !== null) {
       rows += check("players", "Try a practice draft", "The same room against bots. Nothing in it counts.",
         '<button type="button" class="btn" data-do="practise" data-k="practise">Practise</button>');

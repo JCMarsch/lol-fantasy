@@ -95,7 +95,8 @@ def _links():
     """Where one can go from the room. A page that this site does not have is None, and then there is no button."""
     return {"home": url_for("week.index"), "login": url_for("auth.login"),
             "team": helpers.page_url("team.index") or helpers.page_url("moves.index"),
-            "admin": helpers.page_url("manage.index"), "correct": helpers.page_url("manage.rosters")}
+            "admin": helpers.page_url("manage.index"), "teams": helpers.page_url("manage.teams"),
+            "correct": helpers.page_url("manage.rosters")}
 
 
 def people(draft_id):
