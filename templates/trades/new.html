@@ -42,7 +42,7 @@
 {% elif not terms.allowed %}{% set say = "There are no trades in this league." %}
 {% elif answers %}{% set say = "Your answer to the offer from " ~ words.person(other.id) ~ "." %}
 {% else %}{% set say = "Pick who goes and who comes. It stays between the two of you until it is accepted." %}{% endif %}
-<header class="build-head kit-{{ my_kit()[0] }}"><div class="wrap">
+<header class="build-head sky kit-{{ my_kit()[0] }}"><div class="wrap">
   <h1>{{ "Counter offer" if answers else "Build a trade" }}</h1><p>{{ say }}</p>
   {% if situation and terms.allowed and not answers %}
   <form method="get" action="{{ url_for('trades.new') }}" class="trade-with">

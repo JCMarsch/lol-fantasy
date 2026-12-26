@@ -12,7 +12,8 @@
    two managers, under your own row, at the playoff places. */
 
 /* ---------- 1 the ground of each team ---------- */
-/* Worked out like the night colours of a painting, with _night() in scripts/champion_moods.py: the hue of the team's
+/* helpers.GROUNDS has --kg again, for the strip that a phone draws above the page.
+   Worked out like the night colours of a painting, with _night() in scripts/champion_moods.py: the hue of the team's
    colour for the ground, brass for the light. --kg the ground, --ks set into it, --kp lying on it, --kl a quiet line,
    --kl2 one that has to be seen */
 .kit-blue   { --kg: #172e5b; --ks: #0b1d41; --kp: #263e6c; --kl: #385281; --kl2: #708cc0; }
@@ -70,30 +71,39 @@ main > .sky:first-child { margin-top: calc(var(--top) * -1); padding-top: var(--
 }
 /* the ground comes up under the words, so that they can be read whatever lies behind them */
 .ph-a::after { content: ""; position: absolute; inset: 0; background: radial-gradient(80% 92% at 0 76%, var(--ground) 30%, transparent), linear-gradient(color-mix(in srgb, var(--ground) 36%, transparent), transparent 130px); }
-/* No art: the badge is pressed into the ground, half in the light */
+/* No art: the team's crest stands there, whole, and its foot goes back into the ground */
 .ph-a .crest {
-  position: absolute; right: -14px; top: 50%; width: 214px; height: 236px; transform: translateY(-42%); opacity: .34;
-  -webkit-mask-image: linear-gradient(200deg, #000 30%, transparent 82%); mask-image: linear-gradient(200deg, #000 30%, transparent 82%);
+  position: absolute; right: 18px; bottom: 12px; width: 104px; height: 115px;
+  -webkit-mask-image: var(--foot); mask-image: var(--foot); --foot: linear-gradient(#000 58%, rgb(0 0 0 / .25));
 }
-.ph-a .crest > path { fill: none; stroke: none; }
+:is(.ph-a, .half, .face) > .crest > path { stroke: rgb(255 255 255 / .8); stroke-width: 1.2; }
 
 /* .far: a page that has little else to say. The champion has the width of the screen, and the words are at his feet */
-.ph.far { min-height: min(500px, 66svh); }
-.ph.far .ph-t { width: 78%; padding-bottom: 26px; }
+.ph.far { min-height: min(430px, 54svh); }
+.ph.far .ph-t { width: 78%; padding-bottom: 20px; }
 .ph.far h1 { font-size: 40px; }
-.ph.far p { max-width: 30ch; margin-top: 8px; font-size: 16px; line-height: 22px; }
+.ph.far p { max-width: 30ch; margin-top: 8px; font-size: 16px; line-height: 22px; text-wrap: balance; }
 .ph.far .ph-a .art {
   --tx: .6; --ty: .38; --z: 1.05; left: 0; top: 0;
   --fade-x: linear-gradient(90deg, rgb(0 0 0 / .55), #000 40%);
   --fade-y: linear-gradient(transparent, rgb(0 0 0 / .4) 46px, #000 25%, #000 44%, transparent 92%);
 }
 .ph.far .ph-a::after { background: linear-gradient(to top, var(--ground) 18%, color-mix(in srgb, var(--ground) 72%, transparent) 40%, transparent 62%); }
-.ph.far .ph-a .crest { right: 50%; top: 40%; width: 270px; height: 297px; transform: translate(50%, -46%); opacity: .5; -webkit-mask-image: linear-gradient(#000 30%, transparent 96%); mask-image: linear-gradient(#000 30%, transparent 96%); }
+.ph.far .ph-a .crest { right: 24px; bottom: auto; top: calc(var(--top) + 14px); width: 150px; height: 165px; }
 
 /* the paper comes up over the foot of the scene */
-body:not(.dusk) main > :is(.ph, .pick-up) { padding-bottom: 18px; }
-body:not(.dusk) main > :is(.ph, .pick-up)::after {
+body:not(.dusk) main > :is(.ph, .pick-up, .build-head) { padding-bottom: 18px; }
+body:not(.dusk) main > :is(.ph, .pick-up, .build-head)::after {
   content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 19px; border-radius: 18px 18px 0 0; background: var(--sheet, var(--page));
+}
+
+/* On a phone the first panel lies in that paper with the same space above it as at its sides */
+@media (max-width: 739px) {
+  body:not(.dusk) main > .ph + :is(.wrap, .narrow) { margin-top: -11px; }
+  /* where the page begins with a list that runs to the edges of the screen, that list itself is the paper */
+  body:not(.dusk) main > .ph:has(+ * > .panel.flush:first-child, + * > :first-child > .panel.flush:first-child) { --sheet: var(--surface); }
+  main > .ph + * > .panel.flush:first-child, main > .ph + * > :first-child > .panel.flush:first-child { margin-top: 11px; box-shadow: none; }
+  .build-head + .wrap #builder > .panel.flush { margin-top: 0; box-shadow: none; }
 }
 
 /* A main button on the ground is brass under a lamp, on every page */
@@ -110,6 +120,8 @@ body:not(.dusk) main > :is(.ph, .pick-up)::after {
   --win: #7ad59c; --win-bg: var(--sunk); --loss: #ffa194; --loss-bg: var(--sunk); --due: var(--mt); --due-bg: var(--sunk);
   background: var(--ground);
 }
+/* a switch that is off is a hole in the ground, one that is on is brass */
+.dusk input.switchbox:not(:checked) { background: var(--sunk); box-shadow: inset 0 0 0 1.5px var(--line2); }
 /* a panel is lit from above and goes back into the ground at its foot */
 .dusk :is(.panel, .rail, .todo) { background: linear-gradient(var(--panel), color-mix(in srgb, var(--panel) 42%, var(--ground))); box-shadow: none; }
 .dusk .btn:not(.main, .white, .ph-t > *) { background: var(--sunk); color: var(--pen); box-shadow: inset 0 0 0 1.5px var(--line2); }
@@ -132,14 +144,14 @@ body:not(.dusk) main > :is(.ph, .pick-up)::after {
     --fade-x: linear-gradient(90deg, transparent 2%, #000 40%, #000 80%, rgb(0 0 0 / .3));
     --fade-y: linear-gradient(transparent, rgb(0 0 0 / .3) 24px, #000 90px, #000 60%, transparent);
   }
-  .ph-a .crest { right: 12%; width: 380px; height: 418px; }
-  .ph.far { min-height: min(620px, 70svh); }
+  .ph-a .crest { right: 12%; bottom: 22px; width: 150px; height: 165px; }
+  .ph.far { min-height: min(560px, 62svh); }
   .ph.far .ph-t { width: 50%; padding-bottom: 54px; }
   .ph.far h1 { font-size: min(76px, 6.4vw); }
   .ph.far p { max-width: 36ch; font-size: 19px; line-height: 27px; }
   .ph.far .ph-a .art { --tx: .6; --ty: .36; --z: 1.1; left: 16%; --fade-x: linear-gradient(90deg, transparent, #000 40%, #000 82%, rgb(0 0 0 / .25)); --fade-y: linear-gradient(transparent, rgb(0 0 0 / .25) 60px, #000 26%, #000 58%, transparent 98%); }
   .ph.far .ph-a::after { background: radial-gradient(56% 80% at 0 88%, var(--ground) 24%, transparent); }
-  .ph.far .ph-a .crest { right: 12%; top: 50%; width: 460px; height: 506px; transform: translateY(-50%); }
-  body:not(.dusk) main > :is(.ph, .pick-up) { padding-bottom: 26px; }
-  body:not(.dusk) main > :is(.ph, .pick-up)::after { height: 27px; border-radius: 26px 26px 0 0; }
+  .ph.far .ph-a .crest { right: 14%; top: 24%; width: 270px; height: 297px; }
+  body:not(.dusk) main > :is(.ph, .pick-up, .build-head) { padding-bottom: 26px; }
+  body:not(.dusk) main > :is(.ph, .pick-up, .build-head)::after { height: 27px; border-radius: 26px 26px 0 0; }
 }

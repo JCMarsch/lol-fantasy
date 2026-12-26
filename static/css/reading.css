@@ -23,8 +23,8 @@ main > .arena.sky:first-child .ring { padding-top: var(--top); }
 .half > .art { inset: calc(var(--txt) - var(--up)) 0 0; background: none; --z: 1.6; --ty: .4; --tx: .21; --in: linear-gradient(transparent calc(var(--up) - 20px), #000 calc(var(--up) + 52px)); -webkit-mask-image: var(--in); mask-image: var(--in); }
 .half.a > .art { right: var(--ov); }
 .half.b > .art { left: var(--ov); --tx: .79; }
-/* at the foot the ground comes back, and the two names stand on it */
-.half::after { content: ""; position: absolute; inset: auto 0 0; height: 64px; background: linear-gradient(to top, var(--kg) 6px, color-mix(in srgb, var(--kg) 88%, transparent) 40%, transparent); }
+/* at the foot the ground comes back */
+.half::after { content: ""; position: absolute; inset: auto 0 0; height: 26px; background: linear-gradient(to top, var(--kg) 3px, transparent); }
 /* pic() brings a small painting along. Here only the player in front of it is wanted */
 .pic.man { position: absolute; inset: 0; overflow: visible; background: none; }
 .pic.man .art { display: none; }
@@ -33,9 +33,8 @@ main > .arena.sky:first-child .ring { padding-top: var(--top); }
 .man .fig[data-cut] { --X: calc(100cqw - var(--H) * (var(--iw) - var(--cx))); }        /* his photo ends at his shoulder */
 .man .fig img { top: var(--T); }
 /* without pictures the badges stand there */
-.half > .crest { position: absolute; bottom: -6px; left: 11%; width: 128px; height: 141px; opacity: .6; }
-.half.b > .crest { left: auto; right: 11%; }
-.half > .crest > path { fill: none; }
+.half > .crest { position: absolute; bottom: 36px; left: 14%; width: auto; height: min(116px, calc(100cqh - var(--txt) - 34px)); aspect-ratio: 40 / 44; }
+.half.b > .crest { left: auto; right: 14%; }
 .bs > .crest > path { stroke: rgb(255 255 255 / .75); stroke-width: 1.5; }
 
 /* the words */
@@ -78,7 +77,10 @@ main > .arena.sky:first-child .ring { padding-top: var(--top); }
 /* who the two in the picture are, and the place both play in */
 .capt { height: 0; margin-top: auto; font-size: 14px; line-height: 18px; }
 .tag { position: absolute; left: 0; bottom: 7px; isolation: isolate; max-width: 46%; padding: 3px 13px 4px 14px; font-weight: 640; white-space: nowrap; }
-.tag.b { left: auto; right: 0; padding: 3px 14px 4px 13px; }
+.tag.b { left: auto; right: 0; padding: 3px 14px 4px 13px; --to: 270deg; }
+/* a name lies on its team's colour, which is gone before it reaches the face */
+.tag::before { content: ""; position: absolute; inset: 0 -22px 0 0; z-index: -1; background: linear-gradient(var(--to, 90deg), color-mix(in srgb, var(--c) 60%, var(--kg)) 66%, transparent); }
+.tag.b::before { inset: 0 0 0 -22px; }
 .tag b { margin-left: 3px; font-weight: 860; font-stretch: 112%; }
 .capt .rl { position: absolute; left: calc(var(--lb) + var(--ln, 0) * .09%); bottom: 7px; z-index: 3; transform: translateX(-50%); padding: 5px 9px; line-height: 15px; font-weight: 700; }
 
@@ -172,9 +174,12 @@ a.todo-l:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .mgr strong { font-size: 20px; font-weight: 860; font-stretch: 116%; }
 .mgr .mine { position: relative; z-index: 1; box-shadow: inset 0 0 0 3px #fff; }
 /* before the draft: who is in */
-.whos-in { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px 16px; }
+.whos-in { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 12px 16px; }
+.whos-in ~ .note { margin-top: 12px; }
+.whos-in ~ .note a { color: var(--pen); text-decoration: underline; text-underline-offset: 3px; }
+.whos-in .crest > path { stroke: rgb(255 255 255 / .7); stroke-width: 2; }
 .whos-in li { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.whos-in b { min-width: 0; font-weight: 620; line-height: 1.25; overflow-wrap: anywhere; }
+.whos-in b { min-width: 0; font-size: 14px; font-stretch: 94%; font-weight: 640; line-height: 1.25; overflow-wrap: anywhere; }
 .wks a { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 48px; border-top: 1px solid var(--line); color: var(--text); }
 .wks li:first-child a { border-top: 0; }
 .wks b { font-weight: 600; }
@@ -188,7 +193,7 @@ a.todo-l:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .lg-h > .ph-a .art { --ty: .4; --z: 1.35; }
 .lg-h { position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 12px; align-items: end; padding: 16px 14px 14px; }
 .lg-h h1 { max-width: 9.2em; font-size: 27px; line-height: 1; text-shadow: 0 0 .5em var(--ground); }
-.lg-h p { max-width: 25em; font-size: 13.5px; line-height: 1.35; text-shadow: 0 0 .5em var(--ground), 0 0 .5em var(--ground); }
+.lg-h p { max-width: 25em; text-wrap: pretty; font-size: 13.5px; line-height: 1.35; text-shadow: 0 0 .5em var(--ground), 0 0 .5em var(--ground); }
 .lg-h h1, .lg-h p { grid-column: 1 / -1; }
 .lg-h p:has(+ .btn) { grid-column: 1; }
 .lg-h .btn { grid-column: 2; }
@@ -263,6 +268,8 @@ a.todo-l:hover b { text-decoration: underline; text-underline-offset: 3px; }
   .wk-l { font-size: 12px; }
 }
 @media (min-width: 740px) {
+  .whos-in { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+  .whos-in b { font-size: var(--t3); font-stretch: 100%; }
   .arena { --pad: max(24px, calc((100vw - 1240px) / 2)); --txt: 390px; --up: 50px; --rh: 88px; }
   .ring { min-height: 610px; }
   .call { padding: 16px var(--pad) 0; }
@@ -280,10 +287,10 @@ a.todo-l:hover b { text-decoration: underline; text-underline-offset: 3px; }
   .lean { bottom: 74px; padding: 5px 11px 6px; font-size: 13px; line-height: 15px; }
   .lean b { font-size: 18px; line-height: 19px; }
   .man .fig { --H: min(calc(var(--vis) / 1.3), 24cqw); --T: calc(100cqh - var(--H) * 1.3); }
-  .half > .crest { left: 6%; bottom: 24px; width: 180px; height: 198px; }
-  .half.b > .crest { right: 6%; }
+  .half > .crest { left: 8%; bottom: 66px; height: 130px; }
+  .half.b > .crest { right: 8%; }
   .capt { font-size: 20px; line-height: 26px; }
-  .half::after { height: 84px; }
+  .half::after { height: 60px; }
   .tag { bottom: 16px; padding: 7px 24px 8px var(--pad); }
   .tag.b { padding: 7px var(--pad) 8px 24px; }
   .tag b { font-size: 24px; }
@@ -304,8 +311,9 @@ a.todo-l:hover b { text-decoration: underline; text-underline-offset: 3px; }
   .bb, .bcap { padding-inline: 16px; }
   .lg-h > .ph-a .art { --ty: .4; --z: 1.5; }
   .lg-h > .ph-a::after { background: radial-gradient(70% 96% at 0 74%, var(--ground) 42%, transparent); }
-  .lg-h { padding: 64px var(--pad) 26px; }
-  .lg-h h1 { font-size: min(52px, 6vw); max-width: 9.6em; }
+  .lg-h { padding: 44px var(--pad) 18px; }
+  .lg-h h1 { font-size: min(48px, 6vw); max-width: 10.4em; }
+  .lg-h p { max-width: 44em; }
   .lg-h p { font-size: 16px; }
   .lgd .hint { padding: 12px var(--pad) 20px; }
   .asks { margin: 16px 0 0; padding: 20px 24px; }
@@ -320,6 +328,7 @@ a.todo-l:hover b { text-decoration: underline; text-underline-offset: 3px; }
   .arena { --slab: min(656px, 54vw); --txt: 470px; --up: 150px; --hh: 790; --sk: clamp(-14deg, calc(var(--ln, 0) * -1.9deg), 14deg); container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr) var(--slab) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
   .ring, .flds { display: contents; }
   .half::after { height: 130px; background: linear-gradient(to top, var(--ground) 4px, color-mix(in srgb, var(--ground) 74%, transparent) 50%, transparent); }
+  .tag.tag::before { display: none; }                    /* there is room for the names under the faces */
   .call, .sd { position: relative; z-index: 3; }
   .call { grid-column: 1 / -1; padding-bottom: 14px; }
   main > .arena.sky:first-child .call { padding-top: calc(var(--top) + 16px); }
@@ -336,8 +345,8 @@ a.todo-l:hover b { text-decoration: underline; text-underline-offset: 3px; }
   .half.b .man .fig { --X: calc(50cqw - var(--ln, 0) * .5cqw + min(328px, 27cqw) + var(--H) * .4); }
   .half > .art { --z: 1.5; --ty: .36; --tx: .17; }
   .half.b > .art { --tx: .86; }
-  .half > .crest { left: calc(var(--pad) / 2 + 20px); bottom: auto; top: calc(var(--txt) + 30px); width: 250px; height: 275px; }
-  .half.b > .crest { right: calc(var(--pad) / 2 + 20px); }
+  .half > .crest { left: calc(var(--pad) + 6px); bottom: auto; top: calc(var(--txt) + 10px); height: 198px; }
+  .half.b > .crest { right: calc(var(--pad) + 6px); }
   .seam { mask-image: linear-gradient(to bottom, transparent var(--s0, 206px), #000 var(--s0, 206px)); }
 
   .arena .lu { grid-area: 2 / 2; align-content: start; padding: 12px 0 74px; background: none; overflow: visible; }
@@ -360,8 +369,13 @@ a.todo-l:hover b { text-decoration: underline; text-underline-offset: 3px; }
   .arena .hf.b .pic.club .logo { left: auto; right: 76px; }
   .arena .hf .pic.club .code { left: 115px; }
   .arena .hf.b .pic.club .code { left: auto; right: 115px; }
-  .arena .pair::after { content: ""; position: absolute; z-index: 3; top: 0; bottom: -3px; left: calc(50% - 32px); width: 64px; background: var(--pen); clip-path: polygon(calc(50% - 1px - var(--r) / 2) 0, calc(50% + 1px - var(--r) / 2) 0, calc(50% + 1px + var(--r) / 2) 100%, calc(50% - 1px + var(--r) / 2) 100%); }
-  .arena .lu > li:not(:last-child)::before { content: ""; position: absolute; height: 3px; bottom: -3px; left: calc(24px + var(--r) / 2); right: calc(24px - var(--r) / 2); background: var(--night); }
+  .arena .pair::after { content: ""; position: absolute; z-index: 3; top: 0; bottom: -1px; left: calc(50% - 32px); width: 64px; background: var(--pen); clip-path: polygon(calc(50% - 1px - var(--r) / 2) 0, calc(50% + 1px - var(--r) / 2) 0, calc(50% + 1px + var(--r) / 2) 100%, calc(50% - 1px + var(--r) / 2) 100%); }
+  .arena .lu > li:not(:last-child)::before { content: ""; position: absolute; height: 1px; bottom: -1px; left: 0; right: 0; background: linear-gradient(90deg, transparent 60px, var(--kg) 160px, var(--kg) calc(100% - 160px), transparent calc(100% - 60px)); }
+  /* the slab of bands has no edge at its sides: it comes out of the two scenes */
+  .arena .hf::before { -webkit-mask-image: var(--rise); mask-image: var(--rise); --rise: linear-gradient(90deg, transparent 50px, #000 150px); }
+  .arena .hf.b::before { --rise: linear-gradient(270deg, transparent 50px, #000 150px); }
+  .arena .hf .pic .art { -webkit-mask-image: var(--rise); mask-image: var(--rise); --rise: linear-gradient(90deg, transparent 26px, #000 104px, #000 76%, transparent 98%); }
+  .arena .hf.b .pic .art { --rise: linear-gradient(270deg, transparent 26px, #000 104px, #000 76%, transparent 98%); }
   .arena .more { margin: 0 24px; border-radius: 0 0 var(--r-panel) var(--r-panel); }
   .under3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .bouts { grid-template-columns: repeat(auto-fill, minmax(350px, 1fr)); }

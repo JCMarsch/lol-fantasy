@@ -150,9 +150,9 @@
 .pic.run.club .logo { position: absolute; left: 10px; top: 50%; width: 52px; height: 40px; margin-top: -20px; padding: 4px 6px; border-radius: 6px; }
 .pics:has(.run)::after { content: ""; display: block; width: 74px; }         /* keeps the words clear of the picture */
 .pic.run .fig img { -webkit-mask-image: linear-gradient(90deg, transparent, #000 9%, #000 68%, transparent 90%); mask-image: linear-gradient(90deg, transparent, #000 9%, #000 68%, transparent 90%); }
-.band.mine .pic.run { --H: 60px; --hair: -13px; clip-path: inset(-17px 0 0 0); }
+.band.mine .pic.run { --H: 58px; --X: 52px; --hair: -13px; clip-path: inset(-17px 0 0 0); }
 .band.mine .pic.run .art { width: 112px; }
-.band.mine .pic.run .fig img { --in: linear-gradient(90deg, transparent, #000 9%, #000 48%, transparent 70%); -webkit-mask-image: var(--in); mask-image: var(--in); }   /* "You" stands beside the shoulder */
+.band.mine .pic.run .fig img { --in: linear-gradient(90deg, transparent, #000 9%, #000 66%, transparent 86%); -webkit-mask-image: var(--in); mask-image: var(--in); }   /* "You" stands beside the shoulder */
 .cutline td { padding: 2px 14px 3px; font-size: 12px; font-weight: 600; }
 .cutline span { display: flex; align-items: center; gap: 10px; }
 .cutline span::after { content: ""; flex: 1; border-top: 2px dashed var(--mt); }
@@ -280,7 +280,7 @@ input.switchbox { appearance: none; position: relative; width: 48px; height: 28p
 .chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; overscroll-behavior: contain; }
 .chips > * { display: grid; place-items: center; flex: none; height: 44px; padding: 0 13px; border-radius: var(--r-ctl); background: var(--sunken); color: var(--text); font-weight: 600; white-space: nowrap; }
 .chips > :hover { text-decoration: none; }
-.chips > :is([aria-current], [aria-pressed=true]) { background: var(--text); color: var(--surface); }
+.chips > :is([aria-current], [aria-pressed=true]) { background: var(--ink); color: #fff; }
 
 /* what few people change waits behind a line that says how it stands now */
 .morer { border-top: 1px solid var(--line); }
@@ -307,6 +307,7 @@ input.switchbox { appearance: none; position: relative; width: 48px; height: 28p
   .hf .pic.club .code { left: 37px; }
   .hf.b .pic.club .code { right: 37px; }
   .band .name { font-size: 13px; }
+  .band.mine .name { font-size: 14.5px; font-stretch: 92%; }
   .band td { padding: 0 4px; }
   .pic.run { --X: 48px; width: 210px; }
 }
@@ -325,7 +326,7 @@ input.switchbox { appearance: none; position: relative; width: 48px; height: 28p
   .hf .pic.club .code { left: 103px; font-size: 32px; }
   .hf.b .pic.club .code { right: 103px; }
   .hf .nx { display: block; }
-  .lu { gap: 3px; --rh: 88px; }
+  .lu { --rh: 88px; }
   .slt { padding: 5px 11px 6px; font-size: 13px; line-height: 15px; }
   .slt b { font-size: 18px; line-height: 19px; }
 

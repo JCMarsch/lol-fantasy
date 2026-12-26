@@ -64,6 +64,14 @@ def test_words_can_be_read_on_the_ground_of_every_team():
                for name, colour in re.findall(r"--(kg|ks|kp): (#[0-9a-f]{6})", line)}
     assert len(words) == 3 and len(grounds) == 3 * len(helpers.COLOURS)
     assert not [(word, where) for word in words for where in grounds if contrast(words[word], grounds[where]) < 4.5]
+    # the strip that a phone draws above the page is the same ground
+    assert helpers.GROUNDS == {kit: grounds[kit, "kg"] for kit in helpers.COLOURS}
+
+
+def test_a_crest_keeps_all_its_parts():
+    """Rules that take the fill away from the paths of a crest leave nothing of one that its team has made itself."""
+    for sheet in (PROJECT / "static/css").glob("*.css"):
+        assert not re.findall(r"\.crest *> *path *\{[^}]*(?:fill|stroke): *none", sheet.read_text(encoding="utf-8")), sheet.name
 
 
 # ── Bands ────────────────────────────────────────────────────────────────────

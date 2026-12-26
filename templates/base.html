@@ -27,7 +27,7 @@
 <!doctype html>
 <html lang="en-GB">
 <head>
-{{ ui.head(mood_here.sunk) if painted else ui.head() }}
+{{ ui.head(mood_here.sunk if painted else ground(page_kit or my_kit())) }}
 <title>{% block title %}{% endblock %} | {{ league.name if league else "Rifty" }}</title>
 <meta name="csrf-token" content="{{ csrf_token() }}">
 {% if painted %}

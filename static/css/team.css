@@ -13,7 +13,7 @@ main > .deck.sky:first-child { padding-top: 0; }
 .deck .card-slot > a { color: var(--sink); }
 .deck .btn.white { color: var(--on); }
 .deck :focus-visible { outline-color: #fff; }
-.scene { position: relative; isolation: isolate; container-type: inline-size; display: flex; align-items: flex-end; min-height: calc(var(--top) + 184px); overflow: hidden; border-bottom: 2px solid var(--metal);
+.scene { position: relative; isolation: isolate; container-type: inline-size; display: flex; align-items: flex-end; min-height: calc(var(--top) + 152px); overflow: hidden; border-bottom: 2px solid var(--metal);
   background: linear-gradient(transparent 62%, var(--ground)), radial-gradient(75% 110% at 84% 34%, var(--light), transparent 74%); }
 .scene .half { position: absolute; inset: 0; z-index: -1; overflow: hidden; container-type: size; }
 .scene .art {
@@ -21,11 +21,10 @@ main > .deck.sky:first-child { padding-top: 0; }
   --fade-x: linear-gradient(90deg, transparent 4%, rgb(0 0 0 / .42) 26%, #000 50%); --fade-y: linear-gradient(transparent, rgb(0 0 0 / .3) 24px, #000 90px, #000 72%, transparent);
   -webkit-mask-image: var(--fade-x), var(--fade-y); -webkit-mask-composite: source-in; mask-image: var(--fade-x), var(--fade-y); mask-composite: intersect;
 }
-.scene .half::after { content: ""; position: absolute; inset: 0; background: radial-gradient(62% 74% at 0 84%, var(--ground) 26%, transparent); }   /* the words stand on it */
-.scene .pic.man { z-index: 1; position: absolute; inset: 0; overflow: visible; background: none; --H: 128px; --X: 81cqw; --hair: calc(var(--top) + 12px); }
+.scene .half::after { content: ""; position: absolute; inset: 0; background: radial-gradient(68% 90% at 0 80%, var(--ground) 34%, transparent); }   /* the words stand on it */
+.scene .pic.man { z-index: 1; position: absolute; inset: 0; overflow: visible; background: none; --H: 112px; --X: 81cqw; --hair: calc(var(--top) + 6px); }
 .scene .pic.man .art { display: none; }
-.scene .half > .crest { position: absolute; right: -6px; bottom: -22px; width: 190px; height: 209px; opacity: .42; -webkit-mask-image: linear-gradient(200deg, #000 30%, transparent 86%); mask-image: linear-gradient(200deg, #000 30%, transparent 86%); }
-.scene .half > .crest > path { fill: none; }
+.scene .half > .crest { position: absolute; right: 22px; bottom: 16px; width: 112px; height: 123px; }
 .st-in { width: 100%; padding: 10px 14px 13px; }
 .st-t { max-width: 55%; }
 .st-t h1 { margin: 6px 0 5px; font-size: 23px; font-weight: 880; line-height: .98; font-stretch: 118%; overflow-wrap: anywhere; }
@@ -33,8 +32,8 @@ main > .deck.sky:first-child { padding-top: 0; }
 .st-who { font-size: 14px; text-wrap: balance; }
 .st-t .btn { margin-top: 12px; }
 .lockline { display: flex; align-items: flex-start; gap: 7px; font-size: 13px; font-weight: 600; line-height: 1.3; text-wrap: balance; }
-.theirs .scene { min-height: calc(var(--top) + 236px); }
-.theirs .scene .pic.man { --H: 176px; }
+.theirs .scene { min-height: calc(var(--top) + 196px); }
+.theirs .scene .pic.man { --H: 150px; }
 
 /* ---------- 2 the two totals ---------- */
 /* The bar between them is where the line between the two teams stands */
@@ -111,14 +110,17 @@ main > .deck.sky:first-child { padding-top: 0; }
 .morel { padding: 14px 16px 18px; text-align: center; }
 
 /* ---------- 6 before the draft ---------- */
-.deck-top { position: relative; isolation: isolate; display: flex; align-items: flex-end; gap: 14px; min-height: calc(var(--top) + 190px); padding: 0 14px 6px;
+.deck-top { position: relative; isolation: isolate; display: flex; align-items: flex-end; gap: 14px; min-height: calc(var(--top) + 158px); padding: 0 14px 6px;
   background: linear-gradient(transparent 50%, var(--ground)), radial-gradient(75% 110% at 84% 30%, var(--light), transparent 74%); }
 .deck-top > .crest > path { stroke: rgb(255 255 255 / .85); stroke-width: 2; }
-.deck-top h1 { overflow-wrap: anywhere; }
+.deck-top h1 { overflow-wrap: anywhere; text-shadow: 0 0 .5em var(--ground); }
+/* a team can have a long name, and all of it lies on the ground */
+.deck-top .ph-a::after { background: linear-gradient(to top, var(--ground) 22%, color-mix(in srgb, var(--ground) 78%, transparent) 50%, transparent 82%); }
 .line-up.big { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 21px 8px; padding: 20px 12px 0; }
 .line-up.big .empty-slot { min-height: 92px; padding: 9px 10px; }
 
 /* ---------- 7 wide screens ---------- */
+@media (max-width: 380px) { .theirs .st-t h1 { font-size: 25px; } .deck-top h1 { font-size: 23px; } }
 @media (max-width: 739px) {
   /* a card is too narrow for the days on a phone, so it only says against whom */
   .card-note > span.brief { display: block; }
@@ -134,11 +136,10 @@ main > .deck.sky:first-child { padding-top: 0; }
 @media (min-width: 740px) {
   .deck { padding-bottom: 36px; }
   .deck > :not(.stage, .deck-top) { width: calc(100% - 48px); max-width: 1160px; margin-inline: auto; }
-  .scene { min-height: calc(var(--top) + 320px); }
+  .scene { min-height: calc(var(--top) + 270px); }
   .scene .art { left: 34%; --tx: .3; --ty: .44; --z: 1.15; }
-  .scene .pic.man { --H: 250px; --X: 76cqw; --hair: calc(var(--top) + 6px); }
-  .theirs .scene .pic.man { --H: 250px; }
-  .scene .half > .crest { right: 12%; width: 330px; height: 363px; }
+  .scene .pic.man, .theirs .scene .pic.man { --H: 214px; --X: 76cqw; --hair: calc(var(--top) + 2px); }
+  .scene .half > .crest { right: 14%; bottom: 40px; width: 200px; height: 220px; }
   .st-in { max-width: 1160px; margin: 0 auto; padding: 0 0 30px; width: calc(100% - 48px); }
   .st-t { max-width: 50%; }
   .st-t h1, .theirs .st-t h1 { margin: 10px 0; font-size: 40px; }

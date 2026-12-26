@@ -4,20 +4,32 @@
 
 /* ---------- 1 the ground ---------- */
 /* One trade stands on your own colour, let down towards night. The panels on it are as light as anywhere */
-.deal-page { padding-bottom: 20px; overflow-x: clip; background: color-mix(in srgb, var(--c) 46%, var(--night)); }
+.deal-page { padding-bottom: 20px; overflow-x: clip; background: var(--kg); }
+body:has(> main > .deal-page) { --page: var(--kg); }          /* also under a trade with little to say */
+body:has(> main > .deal-page) .foot { color: var(--pen2); }
+body:has(> main > .deal-page) .foot a { color: var(--pen); }
 .deal-page .btn.plain:not(.panel .btn, .savebar .btn) { background: var(--surface); }
+
+/* the picture at its head reaches up under the header, like every other (ground.css) */
+.at-top:has(main > .deal-page:first-child) > .top { background: none; }
+main > .deal-page:first-child > .arena.deal:first-child { margin-top: calc(var(--top) * -1); }
+main > .deal-page:first-child > .arena.deal:first-child .ring { padding-top: var(--top); }
+/* the bar with the answers belongs to the ground, and its main button is brass */
+.deal-page .savebar { --surface: var(--ks); --line: var(--kl); --line-strong: var(--kl2); --text: var(--pen); --text-2: var(--pen2); color: var(--pen); }
+.deal-page .savebar .btn.main { background: linear-gradient(var(--glow), var(--metal) 42%); color: var(--on); }
 
 /* The buttons come last, but they stay at the foot of the screen all the way down */
 .deal-page form:has(> .savebar) { display: contents; }
-.build-head { padding: 14px 16px 18px; background: color-mix(in srgb, var(--c) 82%, var(--night)); color: #fff; }
-.build-head h1 { font-size: 24px; font-weight: 880; }
+.build-head { position: relative; isolation: isolate; padding-inline: 16px; background: linear-gradient(transparent 55%, var(--ground)), radial-gradient(90% 90% at 80% 26%, var(--light), transparent 78%), var(--ground); color: var(--pen); --sheet: var(--surface); }
+.build-head > .wrap { padding: 12px 0 14px; }
+.build-head h1 { font-size: 31px; font-weight: 900; }
 .build-head p { margin-top: 4px; }
 .trade-with { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 14px; }
 .trade-with select { flex: 1; min-width: 180px; height: 46px; padding: 0 10px; border: 0; border-radius: var(--r-ctl); background: var(--surface); color: var(--text); text-overflow: ellipsis; }
 
 /* ---------- 2 the picture at the top ---------- */
-.arena.deal { --txt: 104px; --up: 26px; }
-.deal .ring { min-height: 256px; }
+.arena.deal { --txt: calc(104px + var(--top)); --up: 26px; }
+.deal .ring { min-height: calc(256px + var(--top)); }
 .deal .flds { margin-bottom: 0; }
 .deal .sd .pj { white-space: normal; text-wrap: balance; }
 .deal .sd .pj small { display: block; }
@@ -63,11 +75,12 @@
 
 /* ---------- 6 wide screens ---------- */
 @media (min-width: 740px) {
-  .arena.deal { --txt: 176px; --up: 26px; }
-  .deal .ring { min-height: 350px; }
+  .arena.deal { --txt: calc(176px + var(--top)); --up: 26px; }
+  .deal .ring { min-height: calc(350px + var(--top)); }
   .deal .lean { bottom: 74px; }
-  .build-head { padding: 34px 0 26px; }
-  .build-head h1 { font-size: 40px; }
+  .build-head { --sheet: var(--page); }
+  .build-head > .wrap { width: calc(100% - 48px); padding: 34px 0 20px; }
+  .build-head h1 { font-size: 48px; }
   .trade-with { max-width: 720px; }
   .deal .half > .art { --z: 2.7; --tx: .5; }
   .deal .man .fig { --H: 196px; --T: calc(100cqh - var(--H) * min(var(--ih), 1.26)); --X: calc(50cqw - 148px); }

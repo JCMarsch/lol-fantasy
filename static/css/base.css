@@ -279,8 +279,7 @@ dialog[open]::backdrop { animation: fade .2s ease; }
 .face { position: absolute; inset: 0; background: radial-gradient(80% 90% at var(--at) 30%, var(--c), transparent 76%); }
 .face.a { --at: 14%; right: 24%; -webkit-mask-image: linear-gradient(90deg, #000 52%, transparent); mask-image: linear-gradient(90deg, #000 52%, transparent); }
 .face.b { --at: 86%; left: 24%; -webkit-mask-image: linear-gradient(270deg, #000 52%, transparent); mask-image: linear-gradient(270deg, #000 52%, transparent); }
-.face .crest { position: absolute; top: 46%; height: 62%; width: auto; aspect-ratio: 40 / 44; transform: translateY(-50%); opacity: .75; }
-.face .crest > path { fill: none; stroke: none; }
+.face .crest { position: absolute; top: 46%; height: 46%; width: auto; aspect-ratio: 40 / 44; transform: translateY(-50%); }
 .face.a .crest { left: 12%; }
 .face.b .crest { right: 12%; }
 .face:has(.art img) .crest { display: none; }
@@ -351,7 +350,11 @@ a.lg:hover h2 { text-decoration: underline; text-underline-offset: 4px; text-dec
 
   .door main { flex-direction: row; min-height: 100svh; }
   .faces { flex: 1.7; height: auto; --in: linear-gradient(90deg, #000 58%, transparent), linear-gradient(#000 74%, rgb(0 0 0 / .3)); -webkit-mask-image: var(--in); -webkit-mask-composite: source-in; mask-image: var(--in); mask-composite: intersect; }
-  .face .crest { height: auto; width: 40%; }
+  .face .crest { height: auto; width: 34%; }
+  /* badges and large figures have to stay whole: here only the light goes back into the night */
+  .faces:not(:has(.art img)) { --in: linear-gradient(90deg, #000 86%, transparent), linear-gradient(#000, #000); }
+  .faces:not(:has(.art img)) .face.b { --at: 58%; }
+  .face.b .crest { right: 24%; }
   .faces .code { font-size: min(21vw, 320px); }
   .door-in { flex: 1; align-self: center; max-width: none; margin: 0; padding: 40px clamp(24px, 5vw, 90px) 40px 0; }
   .door-in form, .door-in .say, .door-in .new-here, .door-in .notices, .door-in .foot { max-width: 400px; }

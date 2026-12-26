@@ -40,15 +40,16 @@
 /* ---------- 2 the lobby ---------- */
 .room { position: relative; }
 .lob-scene {
-  z-index: 0; inset: 0 0 auto; height: 330px;
+  z-index: 0; inset: 0 0 auto; height: 300px;
   background: linear-gradient(transparent 50%, var(--ground)), radial-gradient(75% 110% at 84% 24%, var(--light), transparent 74%);
 }
 .lob-scene .art { top: 0; --tx: .7; --ty: .4; --z: 1.15; --fade-y: linear-gradient(transparent, rgb(0 0 0 / .35) 34px, #000 84px, #000 50%, transparent 94%); }
 .lob-scene::after { background: radial-gradient(80% 60% at 0 78%, var(--ground) 20%, transparent), linear-gradient(color-mix(in srgb, var(--ground) 80%, transparent) 40px, transparent 90px); }
+.lob-scene > .crest { right: 20px; bottom: auto; top: 62px; width: 88px; height: 97px; }
 .room:not(.lobby) .lob-scene { display: none; }
 .lobby main { position: relative; z-index: 1; }
 /* the champion has the first line of the room, and the words are at his feet */
-.lobby .clock { grid-template-columns: auto minmax(0, 1fr); padding: 96px 16px 16px; }
+.lobby .clock { grid-template-columns: auto minmax(0, 1fr); padding: 70px 16px 14px; }
 .lobby .clock > div:last-child { max-width: 76%; }
 .lobby .clock h1 { font-size: 31px; font-weight: 900; font-stretch: 118%; line-height: 1.02; text-shadow: 0 0 .5em var(--ground); }
 .lobby .clock p { margin-top: 6px; text-wrap: balance; font-size: 14px; text-shadow: 0 0 .5em var(--ground), 0 0 .5em var(--ground); }
@@ -342,9 +343,10 @@
   .upnext small { font-size: var(--t1); }
   .upnext .mine { background: var(--metal); color: var(--on); font-weight: 700; }
 
-  .lob-scene { height: 400px; }
+  .lob-scene { height: 340px; }
+  .lob-scene > .crest { right: 24%; top: 74px; width: 150px; height: 165px; }
   .lob-scene .art { --tx: .66; --ty: .4; --z: 1.35; --fade-y: linear-gradient(transparent, rgb(0 0 0 / .4) 40px, #000 100px, #000 56%, transparent 92%); }
-  .lobby .bar-in { grid-template-columns: minmax(0, 1fr) auto; align-items: end; height: 320px; max-width: 1240px; margin: auto; padding: 0 24px 12px; }
+  .lobby .bar-in { grid-template-columns: minmax(0, 1fr) auto; align-items: end; height: 260px; max-width: 1240px; margin: auto; padding: 0 24px 12px; }
   .lobby .bar-1 .leave { position: absolute; top: 16px; left: 12px; }
   .lobby .bar-1 .admin { position: absolute; top: 16px; right: 12px; }
   .lobby .clock { grid-template-columns: auto minmax(0, 1fr); align-items: end; }

@@ -82,6 +82,9 @@ def unread():
 # colour, unless its manager has chosen another one that was free. So two teams in one league never look the same.
 
 COLOURS = ["blue", "clay", "ochre", "green", "teal", "lilac", "violet", "slate"]
+# --kg of each kit in static/css/ground.css: a phone colours the strip with its clock like the page below it
+GROUNDS = {"blue": "#172e5b", "clay": "#472715", "ochre": "#3e2d08", "green": "#1b3729", "teal": "#02383a",
+           "lilac": "#33294c", "violet": "#3c244b", "slate": "#27313e"}
 BADGES = ["tally", "halves", "clock", "flame", "cross", "ring", "eye", "bolt", "bend", "up", "down", "rings", "waves", "three"]
 SHIELD = "M6.5 3h27A3.5 3.5 0 0 1 37 6.5V23c0 9.2-6.4 15-17 19C9.4 38 3 32.2 3 23V6.5A3.5 3.5 0 0 1 6.5 3z"
 
@@ -123,6 +126,11 @@ def my_kit():
     if g.get("team"):
         return kit(g.team["id"])
     return kit_at(0)
+
+
+def ground(team_kit):
+    """The colour of the ground that the pages of this team stand on."""
+    return GROUNDS[team_kit[0]]
 
 
 def crest(team_kit, size=28):
@@ -233,7 +241,7 @@ def utc_text(moment):
     return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-TEMPLATE_HELPERS = [page_url, player_url, tabs, league_pages, my_leagues, unread, kit, kit_at, my_kit, crest, icon,
+TEMPLATE_HELPERS = [page_url, player_url, tabs, league_pages, my_leagues, unread, kit, kit_at, my_kit, ground, crest, icon,
                     show_art, art, champ_key, find_picture, looks, pic, popular, pro_colour, lean, push, form_bars,
                     card_look, champion_look, form_of, mood, moods_of]
 TEMPLATE_FILTERS = [when, day, pts, signed, ordinal, role_name, name_vars]

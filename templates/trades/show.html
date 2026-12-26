@@ -4,6 +4,7 @@
 {% import "_shared/forms.html" as forms with context %}
 {% import "moves/_words.html" as words with context %}
 {% set tab = "team" %}
+{% set page_kit = kit(left) %}
 {% block title %}{{ "Trade offer" if trade.status == "offered" else "Trade" }}{% endblock %}
 {% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/reading.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/card.css') }}">
