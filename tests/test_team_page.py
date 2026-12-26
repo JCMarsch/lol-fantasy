@@ -43,7 +43,7 @@ def test_my_team_while_the_week_is_played(season_app):
     text = read(season_app.test_client(), ALEX, "/l/2/team")
     assert "Your week 6 line-up is fixed" in text and "Locked until Sun 16 May, 23:00" in text
     assert "Better than Bluffing in week 7" in text and "Namgung" in text
-    assert "Trade offer from Elder Drake Appreciation Society" in text and "Change name or badge colour" in text
+    assert "Trade offer from Elder Drake Appreciation Society" in text and "Change name or colour" in text and "Choose your crest" in text
 
 
 def test_the_cards_say_what_the_matchup_says(season_app):

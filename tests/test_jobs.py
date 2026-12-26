@@ -467,7 +467,7 @@ def test_a_backup_every_night_and_again_after_a_failure(season_tuesday, at, monk
     assert made() == ["2027-05-11T18:00:00Z"]
     at("2027-05-12T03:00:00Z")
     with monkeypatch.context() as patch:
-        patch.setattr(backups, "check", lambda path: (_ for _ in ()).throw(backups.BackupError("The file is damaged.")))
+        patch.setattr(backups, "check", lambda *_: (_ for _ in ()).throw(backups.BackupError("The file is damaged.")))
         jobs.run_due()
         assert last("backup")["status"] == "failed" and last("backup")["detail"] == "The file is damaged."
     at("2027-05-12T03:30:00Z")
@@ -555,11 +555,11 @@ def test_the_website_starts_the_new_jobs_and_none_of_2026(tmp_path):
 
 
 def test_the_server_starts_one_web_process():
-    """The jobs, the draft clock and the login waiting times all live in it."""
+    """The jobs, the draft clock and the login waiting times all live in it. The upgrade is over before it starts."""
     with open(os.path.join(PROJECT, "Procfile"), encoding="utf-8") as f:
         lines = f.read().split("\n")
     assert [line for line in lines if line] == [
-        "web: gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 120"]
+        "web: python scripts/upgrade_database.py && exec gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 120"]
     others = [name for name in os.listdir(PROJECT) if name.lower() in (
         "railway.json", "railway.toml", "railpack.json", "nixpacks.toml", "dockerfile", "gunicorn.conf.py", "fly.toml")]
     assert others == [], "This file can start the site in another way than the Procfile. Check that it is one worker."

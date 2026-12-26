@@ -108,3 +108,15 @@ def test_after_the_two_sides_have_come_together_no_head_covers_the_words_above_i
     page = enter(season_site("make_season_friday"), ALEX, path="/week/7", phone=False, still=False)
     page.wait_for("document.getAnimations().every(one => one.playState === 'finished')")
     assert page.run("document.getAnimations().filter(one => one.effect.target.matches('.hf')).length") == 0
+
+
+def test_the_crest_in_the_table_stands_beside_the_player_and_not_on_him(season_site, enter):
+    """--X says where the middle of his face is. There are no photos here, so nothing else can be measured."""
+    site = season_site("make_season")
+    for width in (360, 768, 1440):
+        page = enter(site, ALEX, name=f"table{width}", path="/table", phone=width < 740, width=width)
+        room = page.run("""[...document.querySelectorAll('.band .pics')].map(cell => {
+            const picture = cell.querySelector('.run'), crest = cell.querySelector('.crest').getBoundingClientRect();
+            const face = picture.getBoundingClientRect().left + parseFloat(getComputedStyle(picture).getPropertyValue('--X'));
+            return crest.width >= 30 && crest.right <= face; })""")
+        assert len(room) == 8 and all(room), (width, room)

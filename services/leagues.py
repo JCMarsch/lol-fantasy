@@ -561,7 +561,7 @@ def who_comes_along(league_id):
 def next_season(league_id, user_id, competition_id, draft_at, now):
     """A new league with the same people, names, crests and rules. Returns its id.
 
-    A crest belongs to a team's place in the league, so the teams are made in the same order again.
+    The usual crest belongs to a team's place in the league, so the teams are made in the same order again.
     Sending the form twice gives the same league, not two.
     """
     with db.transaction():
@@ -577,6 +577,8 @@ def next_season(league_id, user_id, competition_id, draft_at, now):
                                   user_id, now, previous_league_id=league_id)
         kits = kits_of(teams)
         new_team = {team["id"]: store.add_team(new_id, team["name"], kits[team["id"]][0]) for team in teams}
+        for old_id, its_new_id in new_team.items():
+            store.copy_crest(league_id, old_id, new_id, its_new_id)
         for member in who_comes_along(league_id):
             store.add_member(new_id, member["user_id"], member["role"], new_team.get(member["fantasy_team_id"]), now)
         _follow(new_id, competition["id"], carried_rules(league_id), draft_at, user_id, now)

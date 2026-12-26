@@ -10,7 +10,7 @@
   <section class="panel">
     <h2>Your teams</h2>
     <ul class="rows">
-      {% for one in my_teams %}<li>{{ crest(kit_at(one.team_place, one.team_colour), 36) }}<span class="who"><span class="t"><b class="name">{{ one.team_name }}</b><small>{{ one.name }}, {{ one.season_label }}</small></span></span>
+      {% for one in my_teams %}<li>{{ crest(league_kit(one), 36) }}<span class="who"><span class="t"><b class="name">{{ one.team_name }}</b><small>{{ one.name }}, {{ one.season_label }}</small></span></span>
         <a class="btn" href="{{ url_for('manage.own_team', league_id=one.id) }}" aria-label="Change {{ one.team_name }}">Change</a></li>{% endfor %}
     </ul>
   </section>

@@ -105,18 +105,19 @@ def use_reset_link(token_hash, password_hash, now):
 def leagues_of(user_id):
     """The leagues this person is in, running ones first, then the newest.
 
-    team_place counts the league's teams from 0 in the order they were made. Together with team_colour it
-    decides how the team's crest looks (see helpers.py).
+    team_place counts the league's teams from 0 in the order they were made. Together with team_colour and what is
+    in team_crests it decides how the team looks (see helpers.league_kit).
     """
     return db.query("""
         -- all leagues of one person
         SELECT l.id, l.name, l.season_label, l.status, m.role, m.fantasy_team_id, t.name AS team_name,
-               t.colour AS team_colour,
+               t.colour AS team_colour, c.recipe AS crest_recipe, c.file_name AS crest_picture,
                (SELECT COUNT(*) FROM fantasy_teams x WHERE x.league_id = l.id) AS teams,
                (SELECT COUNT(*) FROM fantasy_teams x WHERE x.league_id = l.id AND x.id < m.fantasy_team_id) AS team_place
         FROM league_members m
         JOIN leagues l ON l.id = m.league_id
         LEFT JOIN fantasy_teams t ON t.league_id = m.league_id AND t.id = m.fantasy_team_id
+        LEFT JOIN team_crests c ON c.league_id = m.league_id AND c.fantasy_team_id = m.fantasy_team_id
         WHERE m.user_id = ?
         ORDER BY l.status = 'complete', l.id DESC""", (user_id,))
 
@@ -131,5 +132,8 @@ def league(league_id):
 
 
 def teams_in(league_id):
-    """The league's fantasy teams, in the order they were made."""
-    return db.query("SELECT * FROM fantasy_teams WHERE league_id = ? ORDER BY id", (league_id,))
+    """The league's fantasy teams, in the order they were made. The crest that somebody has chosen comes along, but not
+    the picture itself, only its file name."""
+    return db.query("""SELECT t.*, c.recipe AS crest_recipe, c.file_name AS crest_picture
+                       FROM fantasy_teams t LEFT JOIN team_crests c ON c.league_id = t.league_id AND c.fantasy_team_id = t.id
+                       WHERE t.league_id = ? ORDER BY t.id""", (league_id,))

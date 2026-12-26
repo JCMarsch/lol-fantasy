@@ -128,6 +128,8 @@
 .band.mine .pos { font-size: 32px; }
 .band td:is(.pics, .l) { position: static; }
 .band .pics { padding: 0; }
+.band .pics .crest { position: relative; z-index: 1; }     /* or the light of the row lies on it */
+.band .pic.run ~ .crest { position: absolute; left: 38px; bottom: 5px; width: 30px; height: 33px; }      /* over the champion, beside the player */
 .band .l { width: 99%; padding-left: 10px; }
 .band .row-link { display: block; color: #fff; }
 .band .row-link > * { position: relative; z-index: 1; display: block; }
@@ -222,6 +224,11 @@ a.who:hover .name { text-decoration: underline; text-underline-offset: 3px; }
 .state { display: inline-flex; align-items: center; gap: 4px; padding: 5px 8px 5px 6px; border-radius: 6px; background: var(--sunken); color: var(--text-2); font-size: var(--t2); font-weight: 600; line-height: 1; }
 .state.open { background: var(--due-bg); color: var(--due); }
 .state.final { background: var(--text); color: var(--surface); }
+
+/* the way to your crest, on the first page before the draft */
+.own-crest { display: flex; align-items: center; gap: 18px; }
+.own-crest p { margin-top: 4px; color: var(--text-2); }
+.own-crest .btn { margin-top: 12px; }
 
 /* facts in two columns: what it is, and the answer */
 .kv :is(th, td) { padding: 10px 0; border-top: 1px solid var(--line); vertical-align: top; }
@@ -360,7 +367,9 @@ input.switchbox { appearance: none; position: relative; width: 48px; height: 28p
   .pic.run.club .code { left: 40px; font-size: 26px; }
   .pic.run.club .logo { left: 40px; width: 70px; height: 48px; margin-top: -24px; }
   .pics:has(.run)::after { width: 176px; }
-  .band.mine .pic.run { --H: 74px; --hair: -15px; }
+  .band.mine .pic.run { --H: 74px; --hair: -15px; --X: 138px; }
+  .band .pic.run ~ .crest { left: calc(var(--pad) + 72px); bottom: 9px; width: 40px; height: 44px; }
+  .band.mine .pic.run ~ .crest { bottom: 14px; width: 50px; height: 55px; }
 
   .ps { min-height: 62px; padding-inline: 24px 44px; font-size: 16px; }
   .ps.b { padding-inline: 44px 24px; }

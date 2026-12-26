@@ -14,6 +14,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 import cards
 import clock
+import crests
 import helpers
 import pictures
 from blueprints._league import ask_to_sign_in, login_required, open_to_all
@@ -328,4 +329,13 @@ def mood_css(champion):
     of their own. Only numbers from data/champion_moods.json are in it, never what somebody typed in the address."""
     answer = Response(f".wears{{{cards.mood(champion)['vars']}}}\n", mimetype="text/css")
     answer.cache_control.max_age = 24 * 3600
+    return answer
+
+
+@bp.get("/crests/colours.css")
+@open_to_all
+def crest_css():
+    """The colours that a crest can have. Every page asks for this with a mark in the address that changes with them."""
+    answer = Response(crests.colour_css(), mimetype="text/css")
+    answer.cache_control.max_age = 365 * 24 * 3600
     return answer

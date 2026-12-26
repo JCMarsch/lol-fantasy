@@ -18,11 +18,19 @@
 {% if page_url("draft.room") %}<a class="btn" href="{{ page_url('draft.room') }}">Go to the draft</a>{% endif %}
 {% endcall %}
 {% endif %}
-<div class="wrap"><section class="panel"><h2>{{ g.teams|length }} of {{ g.league.max_teams }} teams are in</h2>
+<div class="wrap">
+<section class="panel"><h2>{{ g.teams|length }} of {{ g.league.max_teams }} teams are in</h2>
   {% if g.teams %}<ul class="whos-in">{% for team in g.teams %}<li>{{ crest(kit(team.id), 30) }}<b>{{ team.name }}</b></li>{% endfor %}</ul>{% else %}<p>Nobody has made a team yet.</p>{% endif %}
   {% if g.member.role == "commissioner" and g.league.status == "setup" %}
   <div class="acts"><a class="btn{{ " main" if g.teams|length < g.league.max_teams }}" href="{{ url_for('manage.invites') }}">Invite people</a><a class="btn" href="{{ url_for('manage.teams') }}">Add a team</a></div>
   <p class="note"><a href="{{ url_for('manage.index') }}">Everything else about the league</a></p>
   {% endif %}
-</section></div>
+</section>
+{% if g.team and g.league.status in ("setup", "drafting") %}
+<section class="panel own-crest"><a href="{{ url_for('crests.own') }}" tabindex="-1" aria-hidden="true">{{ crest(my_kit(), 84) }}</a>
+  <div><h2>{{ "Your crest" if my_kit()|length > 2 else "Give your team a crest" }}</h2>
+  <p>{{ "Build another one or upload a picture, whenever you like." if my_kit()|length > 2 else "Pick a ready-made one, build your own, or upload a picture." }}</p>
+  <a class="btn main" href="{{ url_for('crests.own') }}">{{ "Change it" if my_kit()|length > 2 else "Choose a crest" }}</a></div></section>
+{% endif %}
+</div>
 {% endblock %}

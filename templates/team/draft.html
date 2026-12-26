@@ -9,7 +9,8 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/team.css') }}">{% endblock %}
 {% block content %}
 <div class="deck sky kit-{{ kit(team.id)[0] }}">
-<header class="deck-top"><div class="ph-a" aria-hidden="true">{% set star = popular(3) %}{% if star %}{{ art("champions", star) }}{% endif %}</div>{{ crest(kit(team.id), 60) }}<div><h1>{% if is_mine %}<span class="sr">My team. </span>{% endif %}{{ team.name }}</h1>
+<header class="deck-top"><div class="ph-a" aria-hidden="true">{% set star = popular(3) %}{% if star %}{{ art("champions", star) }}{% endif %}</div>
+  {% if is_mine %}<a class="to-crest" href="{{ url_for('crests.own') }}" aria-label="Choose your crest">{{ crest(kit(team.id), 60) }}<span aria-hidden="true">Change</span></a>{% else %}{{ crest(kit(team.id), 60) }}{% endif %}<div><h1>{% if is_mine %}<span class="sr">My team. </span>{% endif %}{{ team.name }}</h1>
   <p>{% if not is_mine %}{{ manager or "Nobody runs this team yet" }}. {% endif %}{{ picked }} of {{ slots|length }} picked</p></div></header>
 {% if slots %}
 <ul class="line-up big">{% for slot in slots %}
@@ -21,7 +22,7 @@
 {% if is_mine %}
 <div class="narrow"><section class="panel"><h2>{{ "The draft is running" if drafting == "running" else "The draft is paused" if drafting == "paused" else "Before the draft" }}</h2>
   <p class="note">{% if starts and drafting == "lobby" %}The draft starts {{ starts|when }}. {% endif %}Put the players you want on your list, best first. The first one left who fits is your suggested pick, and it goes in for you if your time runs out.</p>
-  <div class="acts"><a class="btn plain" href="{{ url_for('manage.own_team') }}">Change name or badge colour</a>
+  <div class="acts"><a class="btn plain" href="{{ url_for('manage.own_team') }}">Change name or colour</a>
     {% if drafting != "lobby" %}<a class="btn main" href="{{ url_for('draft.room') }}">Enter draft room</a>{% else %}<a class="btn main" href="{{ url_for('players.index') }}">Set your list</a>{% endif %}</div>
 </section></div>
 {% endif %}

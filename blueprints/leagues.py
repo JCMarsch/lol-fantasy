@@ -83,6 +83,8 @@ def join(token):
         members = store.members(league_id)
         teams = users.teams_in(league_id)
         crest_now = helpers.kits_of(teams).get(invite["team"]["id"]) if invite["team"] else None
+        if crest_now and len(crest_now) > 2 and "picture" in crest_now[2]:
+            crest_now = crest_now[:2]                    # an uploaded picture is for people in the league, and they are not in yet
         details = {"runs_it": [one["display_name"] for one in members if one["role"] == "commissioner"],
                    "teams": teams, "competition": store.competition_of(league_id),
                    "team_kit": crest_now or helpers.kit_at(len(teams), helpers.next_colour(teams))}

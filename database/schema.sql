@@ -11,7 +11,7 @@
 --   * Queries that read a league table say `WHERE league_id = ?`. A test reads the code and checks.
 --   * "One of player_id / pro_team_id": a roster spot holds either a player or a whole pro team.
 
-PRAGMA user_version = 4;
+PRAGMA user_version = 5;
 
 -- ═══ PEOPLE ══════════════════════════════════════════════════════════════════
 
@@ -240,9 +240,23 @@ CREATE TABLE fantasy_teams (
     name        TEXT    NOT NULL COLLATE NOCASE CHECK (length(name) BETWEEN 1 AND 40),
     waiver_rank INTEGER,                             -- 1 = first choice. NULL before the draft
     colour      TEXT CHECK (colour IN ('blue','clay','ochre','green','teal','lilac','violet','slate')),
-                                                     -- of the crest. NULL = the one that goes with its place, see helpers.py
+                                                     -- of its bands and pages. NULL = the one that goes with its place, see helpers.py
     UNIQUE (league_id, name),
     UNIQUE (league_id, id)                           -- lets other tables point at (league, team) together
+) STRICT;
+
+-- How a team's crest looks, if somebody has chosen. No row = the usual one, a shield in the team's colour with a sign.
+-- With both a recipe and a picture the picture is shown, and the recipe comes back when it is taken off.
+CREATE TABLE team_crests (
+    league_id       INTEGER NOT NULL,
+    fantasy_team_id INTEGER NOT NULL,
+    recipe          TEXT CHECK (json_valid(recipe)),                             -- a built one, see crests.py for what is in it
+    picture         BLOB CHECK (length(picture) <= 204800),                      -- an uploaded one. In here, so that backups have it
+    file_name       TEXT,                            -- of the picture, "3f0c1ab2.webp". It is made from what is in the file
+    PRIMARY KEY (league_id, fantasy_team_id),
+    CHECK ((picture IS NULL) = (file_name IS NULL)),
+    CHECK (recipe IS NOT NULL OR picture IS NOT NULL),
+    FOREIGN KEY (league_id, fantasy_team_id) REFERENCES fantasy_teams(league_id, id)
 ) STRICT;
 
 CREATE TABLE league_members (                        -- who is in, what they may do, which team is theirs
@@ -654,6 +668,9 @@ CREATE TRIGGER done_league_competitions_d BEFORE DELETE ON league_competitions W
 CREATE TRIGGER done_fantasy_teams_i BEFORE INSERT ON fantasy_teams WHEN (SELECT status FROM leagues WHERE id = NEW.league_id) = 'complete' BEGIN SELECT RAISE(ABORT, 'league is complete'); END;
 CREATE TRIGGER done_fantasy_teams_u BEFORE UPDATE ON fantasy_teams WHEN 'complete' IN (SELECT status FROM leagues WHERE id IN (OLD.league_id, NEW.league_id)) BEGIN SELECT RAISE(ABORT, 'league is complete'); END;
 CREATE TRIGGER done_fantasy_teams_d BEFORE DELETE ON fantasy_teams WHEN (SELECT status FROM leagues WHERE id = OLD.league_id) = 'complete' BEGIN SELECT RAISE(ABORT, 'league is complete'); END;
+CREATE TRIGGER done_team_crests_i BEFORE INSERT ON team_crests WHEN (SELECT status FROM leagues WHERE id = NEW.league_id) = 'complete' BEGIN SELECT RAISE(ABORT, 'league is complete'); END;
+CREATE TRIGGER done_team_crests_u BEFORE UPDATE ON team_crests WHEN 'complete' IN (SELECT status FROM leagues WHERE id IN (OLD.league_id, NEW.league_id)) BEGIN SELECT RAISE(ABORT, 'league is complete'); END;
+CREATE TRIGGER done_team_crests_d BEFORE DELETE ON team_crests WHEN (SELECT status FROM leagues WHERE id = OLD.league_id) = 'complete' BEGIN SELECT RAISE(ABORT, 'league is complete'); END;
 CREATE TRIGGER done_waivers_i BEFORE INSERT ON waivers WHEN (SELECT status FROM leagues WHERE id = NEW.league_id) = 'complete' BEGIN SELECT RAISE(ABORT, 'league is complete'); END;
 CREATE TRIGGER done_waivers_u BEFORE UPDATE ON waivers WHEN 'complete' IN (SELECT status FROM leagues WHERE id IN (OLD.league_id, NEW.league_id)) BEGIN SELECT RAISE(ABORT, 'league is complete'); END;
 CREATE TRIGGER done_waivers_d BEFORE DELETE ON waivers WHEN (SELECT status FROM leagues WHERE id = OLD.league_id) = 'complete' BEGIN SELECT RAISE(ABORT, 'league is complete'); END;

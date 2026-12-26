@@ -90,7 +90,7 @@
 </section>
 {% endif %}
 {{ pieces.season_list(games, record, by_points, week) }}
-{% if is_mine %}<section class="panel own-look"><span>{{ crest(worn, 44) }}</span><p><b>{{ team.name }}</b><a class="link" href="{{ url_for('manage.own_team') }}">Change name or badge colour</a></p></section>{% endif %}
+{% if is_mine %}<section class="panel own-look"><a href="{{ url_for('crests.own') }}" tabindex="-1" aria-hidden="true">{{ crest(worn, 60) }}</a><p><b>{{ team.name }}</b><a class="link" href="{{ url_for('crests.own') }}">Choose your crest</a><a class="link" href="{{ url_for('manage.own_team') }}">Change name or colour</a></p></section>{% endif %}
 </div>
 </div>
 {% endblock %}

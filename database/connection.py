@@ -22,8 +22,8 @@ from contextlib import contextmanager
 SCHEMA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "schema.sql")
 
 # Kept in the database file itself, also at the top of schema.sql. The 2026 app never set it, so its files say 0.
-# There is no step from 3 to 4, because no real database of the new kind exists yet: make test ones again.
-SCHEMA_VERSION = 4
+# With a higher number comes a step in services/upgrades.py that brings the databases there are up to it.
+SCHEMA_VERSION = 5
 
 # Each web request and each job runs in its own thread, and each thread has its own values here.
 _local = threading.local()
@@ -197,7 +197,7 @@ def _check_file(path):
         version = conn.execute("PRAGMA user_version").fetchone()[0]
         if 0 < version < SCHEMA_VERSION:
             raise SystemExit(f"{path} was made by an earlier state of this app (version {version}, needed is "
-                             f"{SCHEMA_VERSION}). Make it again: with scripts/migrate_2026.py, or on a test site with an empty one.")
+                             f"{SCHEMA_VERSION}). Bring it up with: python scripts/upgrade_database.py")
         if version != SCHEMA_VERSION:
             raise SystemExit(f"{path} is not a v2 database (version {version}). "
                              "Is DATABASE_PATH still pointing at the 2026 file?")
