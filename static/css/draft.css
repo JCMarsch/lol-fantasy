@@ -79,6 +79,7 @@
   min-height: 60px; margin: 0 -16px 1px; padding: 0 16px;
   background: linear-gradient(90deg, color-mix(in srgb, var(--c) 78%, var(--ground)), transparent 88%);
 }
+.seats li:not(:has(> i)) { grid-template-columns: 36px minmax(0, 1fr) auto; }      /* the order is not known yet */
 .seats .mine { background: linear-gradient(90deg, var(--c), color-mix(in srgb, var(--c) 62%, var(--ground)) 86%); border-bottom: 2px solid var(--metal); }
 .seats .crest > path { stroke: rgb(255 255 255 / .8); stroke-width: 1.8; }
 .seats i { color: var(--pen); font-style: normal; }
@@ -326,7 +327,7 @@
 
 /* ---------- 11 the end ---------- */
 .fin-t { display: flex; flex-direction: column; justify-content: flex-end; width: 64%; min-height: 252px; padding: 0 14px 16px; }
-.fin-t h2 { margin: 4px 0; font-size: 32px; font-weight: 900; font-stretch: 115%; letter-spacing: -.02em; line-height: 1; }
+.fin-t h2 { margin: 4px 0; font-size: 28px; font-weight: 900; font-stretch: 115%; letter-spacing: -.02em; line-height: 1; }
 .lockline { display: flex; align-items: center; gap: 6px; font-weight: 650; }
 #end .hand { padding-top: 30px; }
 .done-lead { padding: 20px 16px; }
@@ -440,6 +441,7 @@
   .tm.me-t { color: var(--mt); }
   .cell { display: flex; gap: 3px; width: 100%; min-width: 0; height: 44px; border-radius: 7px; background: var(--panel); color: var(--pen); overflow: hidden; line-height: 1.25; }
   .cell > .mini { width: 32px; height: 100%; border-radius: 0; box-shadow: none; }
+  .cell > .mini .win > i { display: none; }                /* a pro team's letters would be cut off here */
   .bgrid[data-rounds="7"] .cell > .mini { width: 25px; }
   .bgrid[data-rounds="7"] .cell b { font-size: 11px; }
   .cell > span:last-child { align-self: center; min-width: 0; }
@@ -467,7 +469,7 @@
   .done .room:not(.lobby) { height: auto; }
   .done .room:not(.lobby) main { display: block; }
   .fin-t { width: calc(100% - 48px); max-width: 1160px; min-height: 308px; margin: auto; padding: 0 0 30px; font-size: 17px; }
-  .fin-t h2 { max-width: 10.5em; font-size: 54px; }
+  .fin-t h2 { max-width: min(10.5em, 46vw); font-size: clamp(36px, 4.7vw, 54px); }
   #end .hand { width: calc(100% - 48px); max-width: 1160px; margin: auto; }
   .done-lead { display: flex; align-items: center; justify-content: center; gap: 24px; width: calc(100% - 48px); max-width: 1160px; margin: auto; padding: 28px 0; }
   .done-lead .acts { flex-wrap: nowrap; margin: 0; }

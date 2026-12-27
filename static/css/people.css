@@ -42,9 +42,10 @@
 .rows.wide-form select { min-height: 44px; max-width: 220px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: var(--r-ctl); background: var(--surface); color: var(--text); }
 .panel > form + .kv { margin-top: 20px; }
 .panel > .note + form, .panel > form + .note { margin-top: 12px; }
+.filebox::file-selector-button { min-height: 44px; margin-right: 12px; padding: 0 16px; border: 1px solid var(--line-strong); border-radius: var(--r-ctl); background: var(--surface); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
 .filebox { width: 100%; padding: 12px; border: 1px dashed var(--line-strong); border-radius: var(--r-ctl); background: var(--sunken); }
 .said { white-space: pre-line; overflow-wrap: anywhere; }
 .said.bad { color: var(--loss); }
 .linkbox { margin: 12px 0; padding: 12px 14px; border-radius: var(--r-ctl); background: var(--sunken); font-weight: 600; word-break: break-all; }
-.checks .todo + .todo { margin-top: 8px; }
+.checks .is-todo + .is-todo { margin-top: 8px; }
 .panel > form.acts:not(:last-child) { margin-bottom: 18px; }   /* "Fetch the results now", with a line and a fold-out below it */

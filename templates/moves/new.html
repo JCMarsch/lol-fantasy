@@ -32,7 +32,7 @@
   {% if add %}<input type="hidden" name="add" value="{{ add[0] }}-{{ add[1] }}">{% endif %}
   <section class="panel flush">
     {% if add %}
-    <div class="phd"><h2>Who goes?</h2>{% if situation.week %}<p>Projected points in {{ situation.week.label }}, and the difference {{ star }} makes.</p>{% endif %}</div>
+    <div class="phd"><h2>Who goes?</h2>{% if situation.week %}<p>{{ "Points a game" if per_game else "Projected points in " ~ situation.week.label }}, and the difference {{ star }} makes.</p>{% endif %}</div>
     <ul class="rows picks">
       {% if fits_already %}<li><label><input type="radio" name="drop" value=""{% if not drop %} checked{% endif %}><span class="who"><span class="t"><b class="name">Nobody</b><small>You have a free place for {{ star }}.</small></span></span>{% if add in expected %}<span class="n"><b class="big">{{ expected[add]|pts }}</b></span>{% endif %}</label></li>{% endif %}
       {% for item in could_go %}
@@ -44,7 +44,7 @@
     </ul>
     {% else %}
     <input type="hidden" name="drop" value="{{ drop[0] }}-{{ drop[1] }}">
-    <ul class="rows"><li>{{ ui.who(drop, star, roster[drop].role|role_name) }}{% if drop in expected %}<span class="n"><b class="big">{{ expected[drop]|pts }}</b><small>in {{ situation.week.label }}</small></span>{% endif %}</li></ul>
+    <ul class="rows"><li>{{ ui.who(drop, star, roster[drop].role|role_name) }}{% if drop in expected %}<span class="n"><b class="big">{{ expected[drop]|pts }}</b><small>{{ "a game" if per_game else "in " ~ situation.week.label }}</small></span>{% endif %}</li></ul>
     {% endif %}
   </section>
   <section class="panel">

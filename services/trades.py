@@ -21,6 +21,7 @@ import logging
 
 from database import connection as db
 from database import moves as moves_stored
+from database import screens
 from database import trades as stored
 from services import moves, projections, rosters
 from services.rosters import MoveError
@@ -385,7 +386,7 @@ def may_see(trade, team_id):
 def compare(league_id, first, second, gives, gets, moment):
     """What a trade does to both teams from this moment on. first gives `gives` and gets `gets`.
 
-    weeks      up to three weeks: [{"label", "kind", "first": (before, after), "second": (before, after)}, ...]
+    weeks      up to three weeks, without those in which no matches are known yet: [{"label", "kind", "first": (before, after), "second": (before, after)}, ...]
     each       {item: expected points in the first of those weeks}
     Everybody on a roster scores, so a team's week is the sum of its players. Without a weekly lock the first of
     these weeks may be half over: what was played before the trade stays where it is.
@@ -398,6 +399,8 @@ def compare(league_id, first, second, gives, gets, moment):
     everybody = list(teams[first] | teams[second])
     weeks, each = [], {}
     for one in moves_stored.weeks_from(league_id, week["week_no"], 3):
+        if not screens.matches(league_id, one["starts_on"], one["ends_on"]):
+            continue
         points = projections.still_to_come(league_id, everybody, one["starts_on"], one["ends_on"])
         before = {team: sum(points[item] for item in items) for team, items in teams.items()}
         moved = points

@@ -41,12 +41,13 @@
 {% else %}
 <section class="pick-up plain sky kit-{{ my_kit()[0] }}">
 <div class="ph-a" aria-hidden="true">{% set star = (looks().get(leaves["item"]) or {}).champion if leaves else popular(4) %}{% if star and find_picture("champions", champ_key(star)) %}{{ art("champions", star) }}{% endif %}</div><div class="pick-in"><div class="pu-t">{{ how_it_stands() }}
-  {% if leaves %}<h1>In place of {{ leaves.name }}</h1><p>{{ leaves.name }} is projected {{ leaves.projected|pts }}{% if week %} in {{ week.label|lower }}{% endif %}. Here is who could have the place.</p>
+  {% if leaves %}<h1>In place of {{ leaves.name }}</h1><p>{% if week %}{{ leaves.name }} is projected {{ leaves.projected|pts }} in {{ week.label|lower }}. {% elif leaves.average is not none %}{{ leaves.name }} scores {{ leaves.average|pts }} a game. {% endif %}Here is who could have the place.</p>
   <p class="pu-links"><a href="{{ url_for('players.index') }}">Everybody</a><a href="{{ url_for('moves.new', drop=about.code(leaves['item'])) }}">Drop without adding</a></p>
   {% else %}<h1>Players</h1>
   {% if can_list %}<p>{{ "Players you add go to the end of your list." if drafting != "lobby" else "Put the ones you want on your list, best first." }}</p>
   {% elif is_over %}<p>What everybody scored under this league's rules.</p>
-  {% elif situation and g.team and week %}<p>Nobody {{ "else " if people.values()|selectattr("asked")|list }}who is free would clearly do better than yours.</p>{% endif %}
+  {% elif situation and g.team and week %}<p>Nobody {{ "else " if people.values()|selectattr("asked")|list }}who is free would clearly do better than yours.</p>
+  {% elif situation and situation.week and not week %}<p>No matches are known for {{ situation.week.label|lower }} yet, so nobody is projected any points.</p>{% endif %}
   {# On a phone the list stands below all the players. Where it stands beside them this link is hidden. #}
   {% if my_list is not none and rows %}<p class="pu-links to-list"><a href="#your-list">Your list for the draft: {{ my_list|length or "nobody" }}{{ " yet" if not my_list else " player" if my_list|length == 1 else " players" }}</a></p>{% endif %}{% endif %}
 </div></div></section>
@@ -112,8 +113,8 @@
   <p><a class="link" href="{{ url_for('draft.room') }}">Go to the draft room</a></p></section>
 {% endif %}
 {% if mine %}
-<section><h2>Yours now</h2><p class="note">{% if week %}Projected in {{ week.label|lower }}. This is who the others are compared with.{% else %}Your line-up as it is.{% endif %}</p>
-  <table class="kv mineby"><tbody>{% for slot, one in mine %}<tr><th scope="row"><span class="wkn">{{ slot|role_name }}</span>{% if one %}<a href="{{ player_url(one['item']) }}">{{ one.name }}</a>{% else %}Nobody{% endif %}</th><td>{{ one.projected|pts if one else "" }}</td></tr>{% endfor %}</tbody></table></section>
+<section><h2>Yours now</h2><p class="note">{% if week %}Projected in {{ week.label|lower }}. This is who the others are compared with.{% else %}Points a game.{% endif %}</p>
+  <table class="kv mineby"><tbody>{% for slot, one in mine %}<tr><th scope="row"><span class="wkn">{{ slot|role_name }}</span>{% if one %}<a href="{{ player_url(one['item']) }}">{{ one.name }}</a>{% else %}Nobody{% endif %}</th><td>{{ (one.projected if week else one.average)|pts if one else "" }}</td></tr>{% endfor %}</tbody></table></section>
 {% endif %}
 {% if situation %}
 <section><h2>How adding works</h2><dl class="facts">

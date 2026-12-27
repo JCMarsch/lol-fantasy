@@ -24,7 +24,7 @@
 {% endfor %}
 <section class="panel flush"><div class="phd"><h2>Weeks</h2>
   <p>{% if competition %}They follow the fixtures of {{ competition.name }}. A week that has begun never moves.{% else %}This league follows no competition yet.{% endif %}
-  {% if stand_ins %}None are published yet, so these weeks are only for testing. If the fixtures come before your draft, they take their place.{% endif %}</p></div>
+  {% if stand_ins %}None are published yet, so these weeks are only for testing. {% if league.status in ("setup", "drafting") %}If the fixtures come before your draft, they take their place.{% endif %}{% endif %}</p></div>
   {% if weeks %}
   <ul class="rows weekrows">
     {% for week in weeks %}

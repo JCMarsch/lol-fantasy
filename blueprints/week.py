@@ -3,8 +3,8 @@
 from flask import abort, g, render_template
 
 from blueprints._league import league_blueprint
-from blueprints._reading import (bout, day_and_time, face, figure, is_last_match, local_time, my_season, now, progress, said,
-                                 soon)
+from blueprints._reading import (bout, day_and_time, face, figure, is_last_match, local_time, my_season, nothing_known, now, progress,
+                                 said, soon)
 from database import screens
 from helpers import kit, lean, page_url
 from services import draft, headlines, matchups, moves, week_facts
@@ -72,11 +72,13 @@ def _show_matchup(season, week, matchup):
         mine=left["team_id"] == season["me"], ln=lean(left[key], right[key]), pair=week_facts.widest(left, right, key),
         headline=said(season, week, matchup, left, right), more=_more(season, week, left, right),
         results=_results(season, week, matchup, left, right),
-        rows=[_row(week["state"], a, b, left, right) for a, b in zip(left["slots"], right["slots"])],
+        rows=[_row(week, a, b, left, right) for a, b in zip(left["slots"], right["slots"])],
         differences=_differences(week, left, right), coming=_coming(week, left, right),
         others=[card for card in (bout(season, week, everybody, one) for one in others) if card],
         before=week_facts.next_week(season, week, -1), after=week_facts.next_week(season, week),
-        progress=progress(week, short=True), waiting=None if week["state"] == "final" else _waiting(season, left))
+        # The sentence under the headline says it already if no matches are known
+        progress="" if nothing_known(week) else progress(week, short=True), nothing_known=nothing_known(week),
+        waiting=None if week["state"] == "final" else _waiting(season, left))
 
 
 def _more(season, week, left, right):
@@ -120,9 +122,9 @@ def _results(season, week, matchup, left, right):
     return [words[0] if one["team_id"] == matchup["winner_team_id"] else words[1] for one in (left, right)]
 
 
-def _row(state, ours, theirs, left, right):
+def _row(week, ours, theirs, left, right):
     """One slot for the band of two players, and what opens under it."""
-    return {"slot": ours["slot"], "left": _half(state, ours, left), "right": _half(state, theirs, right),
+    return {"slot": ours["slot"], "left": _half(week, ours, left), "right": _half(week, theirs, right),
             "players": ours["players"] + theirs["players"]}
 
 
@@ -134,8 +136,9 @@ def _when_they_play(starts):
     return ", ".join(f"{local_time(start):%a %H:%M}" if len(starts) == 2 else f"{local_time(start):%a}" for start in starts)
 
 
-def _half(state, slot, one_side):
+def _half(week, slot, one_side):
     """One player in the shape that bands.pair() wants."""
+    state = week["state"]
     half = {"kit": kit(one_side["team_id"]), "item": None, "name": "Nobody", "points": None, "projected": None, "say": ""}
     if not slot["players"]:
         return half
@@ -145,7 +148,9 @@ def _half(state, slot, one_side):
     # Rounded as they are shown, so that the difference on the band is the one a reader would work out.
     points = None if slot["points"] is None else round(slot["points"], 1)
     half.update(item=player["item"], name=_short(player), points=points, projected=round(slot["projected"], 1))
-    if state in week_facts.BEFORE:
+    if nothing_known(week):
+        half["projected"] = None
+    elif state in week_facts.BEFORE:
         nothing = "Not in a line-up" if player["benched"] else "No match this week"
         half["say"] = "v " + ", ".join(match["against"] for match in upcoming) if upcoming else nothing
         half["next"] = _when_they_play([match["starts_at"] for match in upcoming if match["starts_at"]])
@@ -215,7 +220,8 @@ def _show_alone(season, week):
     this_week = [one for one in season["matchups"] if one["week_no"] == week["week_no"]]
     return render_template(
         "week/alone.html", season=season, week=week, key=key, title=title, say=say, ranking=ranking, mine=mine, champion=face(season["me"]),
-        slots=[{"slot": slot["slot"], **_half(week["state"], slot, mine)} for slot in mine["slots"]] if mine else [],
+        nothing_known=nothing_known(week),
+        slots=[{"slot": slot["slot"], **_half(week, slot, mine)} for slot in mine["slots"]] if mine else [],
         cards=[card for card in (bout(season, week, everybody, one) for one in this_week) if card],
         before=week_facts.next_week(season, week, -1), after=week_facts.next_week(season, week), progress=progress(week, short=True))
 

@@ -74,6 +74,11 @@ def figure(state):
     return "projected" if state in week_facts.BEFORE else "points"
 
 
+def nothing_known(week):
+    """True before a week of which no matches are known. Everybody is projected 0.0 then, and the pages leave that out."""
+    return week["state"] in week_facts.BEFORE and not week["matches"]
+
+
 def winner_side(matchup, left):
     """"ours", "theirs" or None, as services/headlines.py wants it. "ours" is the left side."""
     if matchup["winner_team_id"] is None:
@@ -102,7 +107,7 @@ def bout(season, week, everybody, matchup):
     key = figure(week["state"])
     pair = week_facts.widest(left, right, key)
     card = {"id": matchup["id"], "week_no": week["week_no"], "text": said(season, week, matchup, left, right),
-            "slot": pair[0]["slot"] if pair else "", "sides": []}
+            "slot": pair[0]["slot"] if pair else "", "sides": [], "nothing_known": nothing_known(week)}
     for number, one in enumerate((left, right)):
         card["sides"].append({"kit": kit(one["team_id"]), "who": one["who"], "team": one["team"], "points": one[key],
                               "item": pair[number]["players"][-1]["item"] if pair else None})

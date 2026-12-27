@@ -378,18 +378,24 @@ def _line(title, say, state, page):
 def _check_places(league, teams):
     taken, places = len(teams), league["max_teams"]
     if taken < 2:
-        return _line("Managers", "A draft needs at least two teams. Send the others your link.", "todo", "invites")
+        return _line("Teams", "A draft needs at least two teams. Send the others your link.", "todo", "invites")
     if taken < places:
-        return _line("Managers", f"{taken} of {places} are in. You can start without the others.", "note", "invites")
-    return _line("Managers", f"All {taken} are in.", "ok", "members")
+        return _line("Teams", f"{taken} of {places} are in. You can start without the others.", "note", "invites")
+    return _line("Teams", f"All {taken} are in.", "ok", "teams")
+
+
+def _names(names):
+    """["Ann", "Ben", "Cat"] -> "Ann, Ben and Cat"."""
+    return " and ".join([", ".join(names[:-1]), names[-1]] if len(names) > 1 else names)
 
 
 def _check_managers(league_id, teams):
     managed = {member["fantasy_team_id"] for member in store.members(league_id)}
     alone = [team["name"] for team in teams if team["id"] not in managed]
     if alone:
-        return _line("Teams", f"Nobody manages {' or '.join(alone)}. The computer would pick for them.", "note", "teams")
-    return _line("Teams", "Every team has a manager.", "ok", "teams")
+        return _line("Managers", f"Nobody runs {_names(alone)}. {'They pick by themselves' if len(alone) > 1 else 'It picks by itself'} in the draft.",
+                     "note", "teams")
+    return _line("Managers", "Every team has a manager.", "ok", "members")
 
 
 def _check_weeks(league_id, now):
@@ -397,7 +403,8 @@ def _check_weeks(league_id, now):
     to_come = [week for week in store.weeks(league_id)
                if week["ends_on"] >= today and (not week["first_start"] or week["first_start"] > now)]
     if not to_come:
-        return _line("Weeks", "There are no weeks to play yet. They come from the fixture list, or you can type them.", "todo", "weeks")
+        what_to_do = "Only trying things out? Add test weeks." if can_have_test_weeks(league_id) else "They come from the fixture list, or you can type them."
+        return _line("Weeks", f"There are no weeks to play yet. {what_to_do}", "todo", "weeks")
     first = to_come[0]
     return _line("Weeks", f"{len(to_come)} to play. The first is {day(first['starts_on'])} to {day(first['ends_on'])}.", "ok", "weeks")
 

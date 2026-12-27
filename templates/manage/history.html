@@ -20,7 +20,7 @@
       {% endif %}
       {% endfor %}</ul>
       {% if number > lines|length %}<div class="acts pad"><a class="btn" href="{{ url_for('manage.history', all=1) }}">Show all {{ number }}</a></div>{% endif %}
-    {% else %}{{ ui.empty("No moves yet", "Every add, drop and trade is listed here once the draft is over.") }}{% endif %}
+    {% else %}{{ ui.empty("No moves yet", "Every add, drop and trade is listed here" ~ (" once the draft is over." if g.league.status in ("setup", "drafting") else ".")) }}{% endif %}
   </section>
   <section class="panel"><h2>Rules and draft</h2>
     {% if log %}<ul class="loglist">

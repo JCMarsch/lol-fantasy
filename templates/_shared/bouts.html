@@ -8,12 +8,12 @@
     {% for side in one.sides %}{% set other = one.sides[1 - loop.index0] %}
     <span class="bs {{ 'ab'[loop.index0] }}{{ ' hi' if side.points >= other.points }} kit-{{ side.kit[0] }}">
       {% if side.item and show_art() %}{{ pic(side.item) }}{% else %}{{ crest(side.kit, 64) }}{% endif %}
-      <span class="bf"><small>{{ side.who }}</small> <strong>{{ side.points|pts }}</strong></span>
+      <span class="bf"><small>{{ side.who }}</small> {% if not one.nothing_known %}<strong>{{ side.points|pts }}</strong>{% endif %}</span>
     </span>
     {% endfor %}
-    {% if one.slot %}<span class="rl">{{ one.slot|role_name }}</span>{% endif %}
+    {% if one.slot and not one.nothing_known %}<span class="rl">{{ one.slot|role_name }}</span>{% endif %}
   </span>
-  <span class="bb"><b>{{ one.sides[0].team }}</b><b>{{ one.sides[1].team }}</b></span>
+  {% if one.sides[0].who != one.sides[0].team or one.sides[1].who != one.sides[1].team %}<span class="bb"><b>{{ one.sides[0].team }}</b><b>{{ one.sides[1].team }}</b></span>{% endif %}
   <span class="bcap">{{ one.text }}</span>
 </a></li>
 {% endmacro %}

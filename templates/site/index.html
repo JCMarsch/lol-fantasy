@@ -4,7 +4,7 @@
   {% if to_do %}
   <ul class="checks">
     {% for title, say, address in to_do %}
-    <li class="todo">{{ icon("warn", 20) }}<a href="{{ address }}"><b>{{ title }}</b>{% if say %}<small>{{ say }}</small>{% endif %}</a></li>
+    <li class="is-todo">{{ icon("warn", 20) }}<a href="{{ address }}"><b>{{ title }}</b>{% if say %}<small>{{ say }}</small>{% endif %}</a>{{ icon("right", 20) }}</li>
     {% endfor %}
   </ul>
   {% else %}{{ ui.empty("Nothing at the moment", "Names that nobody has matched and jobs that failed would be here.") }}{% endif %}

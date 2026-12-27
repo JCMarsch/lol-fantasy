@@ -63,7 +63,8 @@ def _first_opponent(answer):
     if not matchup or not matchup["away_team_id"]:
         return None
     other = matchup["away_team_id"] if matchup["home_team_id"] == season["me"] else matchup["home_team_id"]
-    return f"First up: {season['managers'].get(other, 'nobody')}, {helpers.day(week['first_day'])}"
+    who = next(row["who"] for row in season["table"] if row["team_id"] == other)
+    return f"First up: {who}, {helpers.day(week['first_day'])}"
 
 
 # ── Once, with the page ──────────────────────────────────────────────────────

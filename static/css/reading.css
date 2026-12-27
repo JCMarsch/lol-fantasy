@@ -222,9 +222,10 @@ a.todo-l:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .hint { padding: 12px 16px 16px; color: var(--text-2); font-size: var(--t2); }
 .px .sc > span + span::before { content: "\2013"; margin-right: 5px; font-weight: 500; font-stretch: 100%; }
 .px .under b { color: var(--text); font-weight: 600; }
-.protable th { display: flex; align-items: center; gap: 9px; }
+.protable th > span { display: flex; align-items: center; gap: 9px; }
+.protable tbody :is(td, th) { vertical-align: middle; }
 .protable :is(td, thead th) { padding-left: 12px; text-align: right; }
-.protable thead th { display: table-cell; color: var(--text-2); font-size: var(--t1); }
+.protable thead th { color: var(--text-2); font-size: var(--t1); }
 .protable td:first-child { width: 26px; padding-left: 0; text-align: left; color: var(--text-2); font-weight: 400; }
 .protable tr.out th { color: var(--text-2); }
 .stats { overflow-x: auto; }
@@ -321,6 +322,8 @@ a.todo-l:hover b { text-decoration: underline; text-underline-offset: 3px; }
   .wk-chips { padding: 16px 0 4px; }
   .hint { padding-inline: 24px; }
 }
+/* no scores yet, so the words are higher, and the line begins below them */
+@media (max-width: 1179px) { .unknown .seam { mask-image: linear-gradient(to bottom, transparent calc(var(--txt) - 34px), #000 calc(var(--txt) - 10px)); } }
 /* A wide screen: one line runs from the headline to the foot. The bands are a slab that hangs on it, each one set
    where the line passes, and the two players stand at its sides. week.js measures --yo, how far the middle of a
    band is above the middle of the picture (1 to -1), and --hh, the height of the picture. */

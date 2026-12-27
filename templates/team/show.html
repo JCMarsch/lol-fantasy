@@ -29,7 +29,8 @@
 {% endcall %}
 
 {% if side %}
-{% if is_before and other %}
+{% if per_game %}
+{% elif is_before and other %}
 {% set ours, theirs = side.projected|round(1), other.projected|round(1) %}
 {% set share = 100 * ours / (ours + theirs) if ours + theirs > 0 else 50 %}
 <a class="versus" data-vars="--x0:{{ [15, [85, share]|min]|max|round(2) }}%" href="{{ url_for('week.one_matchup', week_no=week.week_no, matchup_id=matchup.id) }}">
@@ -43,14 +44,15 @@
 {% for row in rows %}
 {% if row["item"] %}
 {% set note %}
-  {%- if not is_before and row.upcoming and week.state == "in play" %}<span><span class="sr">projected final </span>{{ row.projected|pts }} proj</span>
+  {%- if per_game %}<span class="nb">avg</span>
+  {%- elif not is_before and row.upcoming and week.state == "in play" %}<span><span class="sr">projected final </span>{{ row.projected|pts }} proj</span>
   {%- elif not is_before %}<span>{{ "Waiting for the result" if row.upcoming else "Played" if row.games else "Did not play" }}</span>
-  {%- elif not row.upcoming %}<span>{{ "Not in the line-up" if row.benched else "No match this week" }}</span>{% endif %}
+  {%- elif not row.upcoming %}<span>{{ "Not in the line-up" if row.benched else "No match" }}</span>{% endif %}
   {%- if row.upcoming and week.state != "provisional" %}
   {%- for match in row.upcoming %}<span class="full">{{ match.at }} v {{ match.against }}</span>{% endfor %}<span class="brief">v {{ row.upcoming|map(attribute="against")|join(", ") }}</span>{% endif %}
 {% endset %}
 <li class="card-slot{{ ' weak' if tip and tip.yours == row['item'] and is_before }}">
-  <a href="{{ player_url(row['item']) }}">{{ cards.card(card_look(row["item"]), row.number|pts or "–", " projected" if is_before else " points", form_bars(row.facts["last"], row.facts.average) if row.facts else "", row.slot|role_name if row.slot != "Team" else "Team", note, row.facts and form_of(row.facts) == "up") }}</a>
+  <a href="{{ player_url(row['item']) }}">{{ cards.card(card_look(row["item"]), row.number|pts or "–", " points" if per_game else " projected" if is_before else " points", form_bars(row.facts["last"], row.facts.average) if row.facts else "", row.slot|role_name if row.slot != "Team" else "Team", note, row.facts and form_of(row.facts) == "up") }}</a>
   {% if is_mine and situation %}<a class="swapb" href="{{ url_for('players.index', **{'for': about.code(row['item'])}) }}"><i>{{ icon("swap", 18) }}</i><span class="sr">Swap {{ row.name }}{{ " from " ~ next_week.label if situation.locked_until and next_week }}</span></a>{% endif %}
 </li>
 {% else %}
@@ -70,7 +72,7 @@
   {% endfor %}</ul>
 </section>
 {% endif %}
-<p class="keyline">Big numbers are points {{ "projected for " ~ week_name|lower if is_before else "in " ~ week_name|lower }}. The small bars are the last five games against the player's own average.
+<p class="keyline">Big numbers are points {{ "a game, until the matches of " ~ week_name|lower ~ " are known" if per_game else "projected for " ~ week_name|lower if is_before else "in " ~ week_name|lower }}. The small bars are the last five games against the player's own average.
   {% if is_mine and situation %}Tap a card for its games, or the arrows to swap.{% else %}Tap a card for its games.{% endif %}</p>
 <details class="keyline more-words"><summary>What projected means</summary><p>Points already scored, plus the games still to come at each player's usual rate, moved up or down for how likely the pro team is to win. It is an estimate, and often wrong by some way.</p></details>
 {% endif %}

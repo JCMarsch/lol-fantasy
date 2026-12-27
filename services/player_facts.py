@@ -26,6 +26,9 @@ NOT_PLAYED = {"points": None, "average": None, "last": [], "games": 0, "sure": "
 def board(league_id, now, team_id=None, leaves=None):
     """{"people": {item: person}, "situation", "week", "matches"}.
 
+    week = the one that a move made now counts for. None as long as no matches are known in it: everybody would be
+    projected 0.0, and that says nothing. situation["week"] is there all the same.
+
     leaves = one of this team's own, if everybody has to be compared with that one and no other. A person is a dict:
 
     item, name, role, short, pro_name    who it is. short = the pro team's short name
@@ -57,7 +60,16 @@ def board(league_id, now, team_id=None, leaves=None):
         if team_id:
             _add_what_you_asked(league_id, people, team_id)
             _compare_with_yours(league_id, found, leaves)
+    if week and not found["matches"]:
+        _forget_the_week(found)
     return found
+
+
+def _forget_the_week(found):
+    """Who would go for whom stays: that depends on the roles and not on the matches."""
+    found["week"] = None
+    for person in found["people"].values():
+        person.update(projected=None, gain=None)
 
 
 def after_today(now):
@@ -164,7 +176,7 @@ def _place_of(can_go, role, mine, slots):
     leaving = [person for person in can_go if _fits(slots, [one for one in mine if one is not person], role)]
     if not leaving:
         return False, None
-    return True, min(leaving, key=lambda person: person["projected"])
+    return True, min(leaving, key=lambda person: (person["projected"], person["average"] or 0))
 
 
 def _fits(slots, staying, role):

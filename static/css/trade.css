@@ -21,6 +21,7 @@ main > .deal-page:first-child > .arena.deal:first-child .ring { padding-top: var
 /* The buttons come last, but they stay at the foot of the screen all the way down */
 .deal-page form:has(> .savebar) { display: contents; }
 .build-head { position: relative; isolation: isolate; padding-inline: 16px; background: linear-gradient(transparent 55%, var(--ground)), radial-gradient(90% 90% at 80% 26%, var(--light), transparent 78%), var(--ground); color: var(--pen); --sheet: var(--surface); }
+.build-head:not(:has(+ .wrap > form)) { --sheet: var(--page); }        /* no list of cards comes up below it */
 .build-head > .wrap { padding: 12px 0 14px; }
 .build-head h1 { font-size: 31px; font-weight: 900; }
 .build-head p { margin-top: 4px; }

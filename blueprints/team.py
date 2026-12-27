@@ -11,7 +11,7 @@ from flask import abort, g, redirect, render_template, url_for
 
 import helpers
 from blueprints._league import league_blueprint
-from blueprints._reading import card_time, figure, my_season, now
+from blueprints._reading import card_time, figure, my_season, nothing_known, now
 from database import connection as db
 from database import moves as stored_moves
 from database import screens
@@ -82,7 +82,7 @@ def _this_week(season, team_id, is_mine):
     situation = board["situation"]
     week = _week_to_show(season, situation)
     page = {"situation": situation, "week": week, "people": board["people"], "next_week": board["week"], "rows": [],
-            "tip": None, "asked": [], "offers": [], "matchup": None, "side": None, "other": None, "star": None}
+            "tip": None, "asked": [], "offers": [], "matchup": None, "side": None, "other": None, "star": None, "per_game": False}
     if week is None:
         return {**page, "title": "No weeks to play for yet", "say": "The league's admin has not planned the season."}
 
@@ -90,6 +90,10 @@ def _this_week(season, team_id, is_mine):
     side = week_facts.side(season, week, everybody, team_id)
     page["side"], page["key"] = side, figure(week["state"])
     page["rows"] = [_row(slot, page["key"], board["people"]) for slot in side["slots"]]
+    page["per_game"] = nothing_known(week)
+    if page["per_game"]:                                 # nobody is projected anything, so the cards show an average game
+        for row in page["rows"]:
+            row["number"] = row["facts"]["average"] if row["item"] and row["facts"] else None
     page["matchup"] = week_facts.matchup_of(season, week["week_no"], team_id)
     if page["matchup"]:
         rival = page["matchup"]["away_team_id" if page["matchup"]["home_team_id"] == team_id else "home_team_id"]
@@ -145,6 +149,8 @@ def _headline(week, page, best):
     if empty:
         return f"{headlines.listing([helpers.role_name(slot) for slot in empty], what='places')} {'is' if len(empty) == 1 else 'are'} empty", \
             "An empty place scores nothing.", None
+    if page["per_game"]:
+        return f"You're set for {week_name}", "No matches are known for it yet.", None
     idle = [row for row in page["rows"] if not row["upcoming"]]
     if idle:
         why = "Not in their pro team's line-up" if idle[0]["benched"] else f"No match in {week_name}"

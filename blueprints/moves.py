@@ -15,8 +15,9 @@ import helpers
 from blueprints._league import league_blueprint, manager_required
 from database import connection as db
 from database import moves as stored
+from database import screens
 from database import trades as stored_trades
-from services import moves, projections
+from services import moves, player_facts, projections
 from services.rosters import MoveError
 
 bp = league_blueprint("moves", __name__)
@@ -146,6 +147,10 @@ def _choices(league_id, team_id, add, drop, situation):
     if week:
         everybody = list(roster) + ([add] if add else [])
         expected = projections.points_of_a_move(league_id, everybody, situation)
+    has_matches = bool(week) and bool(screens.matches(league_id, projections.first_day_of_a_move(situation), week["ends_on"]))
+    if expected and not has_matches:                     # everybody would be expected to score nothing
+        facts = projections.details(league_id, everybody, player_facts.form_day(league_id, now()))
+        expected = {item: facts[item]["average"] or 0 for item in everybody}
     # The one we expect least of comes first, and is the one we suggest.
     could_go.sort(key=lambda item: expected.get(item, 0))
     if drop not in could_go and add:
@@ -161,6 +166,7 @@ def _choices(league_id, team_id, add, drop, situation):
         "in_pool": bool(add) and stored.role_in_pool(league_id, add) is not None,
         "kind": kind,
         "expected": expected,
+        "per_game": not has_matches,                     # then "expected" is what they score in an average game
         "place": order.index(team_id) + 1,
         "last_place": len(order),
         "costs_place": moves.costs_place(kind, situation["rules"]),

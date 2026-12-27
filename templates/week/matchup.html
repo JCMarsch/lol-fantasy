@@ -24,16 +24,16 @@
 {% macro score(side, other, which, result) %}
 <div class="sd {{ which }}{{ ' hi' if side[key] >= other[key] }}">
   <p class="nm"><b>{{ side.team }}</b></p>
-  <p class="total">{% if is_before %}<span class="sr">Projected </span>{% endif %}{{ side[key]|pts }}<span class="sr"> points</span></p>
-  <p class="pj">{% if is_before %}<span>projected</span>{% elif week.state == "in play" %}<span>{{ side.projected|pts }} proj</span>{% elif result %}<b class="res">{{ result }}</b>{% endif %}
-    <small>{{ side.who }}{% if side.record.won + side.record.drawn + side.record.lost %}, {{ side.record.place|ordinal }}, {{ side.record.won }}–{{ side.record.lost }}{% if side.record.drawn %}–{{ side.record.drawn }}{% endif %}{% endif %}</small></p>
+  {% if not nothing_known %}<p class="total">{% if is_before %}<span class="sr">Projected </span>{% endif %}{{ side[key]|pts }}<span class="sr"> points</span></p>{% endif %}
+  <p class="pj">{% if nothing_known %}{% elif is_before %}<span>projected</span>{% elif week.state == "in play" %}<span>{{ side.projected|pts }} proj</span>{% elif result %}<b class="res">{{ result }}</b>{% endif %}
+    <small>{{ side.who if side.who != side.team else "Nobody runs it" }}{% if side.record.won + side.record.drawn + side.record.lost %}, {{ side.record.place|ordinal }}, {{ side.record.won }}–{{ side.record.lost }}{% if side.record.drawn %}–{{ side.record.drawn }}{% endif %}{% endif %}</small></p>
 </div>
 {% endmacro %}
 
 {% block content %}
 {% set lk, rk = kit(left.team_id), kit(right.team_id) %}
 {% set gap = (left[key]|round(1) - right[key]|round(1))|round(1) %}
-<section class="arena sky" aria-label="Matchup" data-vars="--ln:{{ ln }};--n:{{ rows|length }}">
+<section class="arena sky{{ ' unknown' if nothing_known }}" aria-label="Matchup" data-vars="--ln:{{ ln }};--n:{{ rows|length }}">
   <h1 class="sr">{{ week.name }}, {{ left.team }} v {{ right.team }}</h1>
   <div class="ring">
     <div class="bg" aria-hidden="true">{{ half(lk, "a", pair[0] if pair) }}{{ half(rk, "b", pair[1] if pair) }}<i class="seam"></i></div>
@@ -47,7 +47,7 @@
       {% if gap %}<p class="lean"><span>{{ (left if gap > 0 else right).who }}</span><b>{{ gap|abs|signed }}</b></p>{% endif %}
       {{ score(right, left, "b", results[1]) }}
     </div>
-    {% if pair %}
+    {% if pair and not nothing_known %}
     <div class="capt" aria-label="The widest gap">
       <span class="tag kit-{{ lk[0] }}">{{ pair[0].players[-1].name }} <b>{{ (pair[0][key] or 0)|pts }}</b></span>
       <span class="rl">{{ pair[0].slot|role_name }}</span>
@@ -67,7 +67,8 @@
   </ul>
 </section>
 
-<section class="after-lu"><p>{% if week.state == "in play" %}Big figures are points now, small ones are projected finals. {{ week.counted|length }} of {{ week.matches|length }} series are counted. {% elif is_before %}Figures are projected points. {% endif %}Open a row for {{ "who they play" if is_before else "every game" }}. The line leans over whoever is behind: 1% of the width for every 3 points, up to 15%.</p>
+<section class="after-lu"><p>{% if nothing_known %}Projected points stand here once the matches of this week are known.</p>
+{% else %}{% if week.state == "in play" %}Big figures are points now, small ones are projected finals. {{ week.counted|length }} of {{ week.matches|length }} series are counted. {% elif is_before %}Figures are projected points. {% endif %}Open a row for {{ "who they play" if is_before else "every game" }}. The line leans over whoever is behind: 1% of the width for every 3 points, up to 15%.</p>{% endif %}
 {% if waiting and waiting.offers %}
 <ul class="todo">{% for offer in waiting.offers %}
   <li><{{ "a" if offer.url else "div" }} class="todo-l"{% if offer.url %} href="{{ offer.url }}"{% endif %}>{{ crest(offer.kit, 34) }}<span><b>Answer {{ offer.who }}'s trade offer</b><small>You get {{ offer.gives or "nothing" }} for {{ offer.gets or "nothing" }}</small></span>{% if offer.url %}{{ icon("right", 18) }}{% endif %}</{{ "a" if offer.url else "div" }}></li>{% endfor %}

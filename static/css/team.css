@@ -103,8 +103,8 @@ main > .deck.sky:first-child { padding-top: 0; }
 .waiting li + li { border-top: 1px solid var(--line); }
 .waiting p + p { color: var(--text-2); font-size: var(--t2); }
 .own-look { display: flex; align-items: center; gap: 14px; }
-.own-look b { display: block; }
-.own-look .link + .link { margin-left: 18px; }
+.own-look p { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.own-look b { flex: 1 0 100%; }
 .panel .link { display: inline-block; padding: 10px 0; margin: -8px 0; font-weight: 620; }
 
 /* the button under everything else */

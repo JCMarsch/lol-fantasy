@@ -3,7 +3,7 @@
 from flask import flash, g, redirect, render_template, request, url_for
 
 from blueprints._league import commissioner_required, league_blueprint
-from blueprints._reading import bout, face, my_season, progress
+from blueprints._reading import bout, face, my_season, nothing_known, progress
 from database import screens
 from helpers import day, kit, ordinal
 from services import headlines, matchups, schedule, week_facts
@@ -36,8 +36,8 @@ def index():
 
 
 def _can_look_ahead(season, week):
-    """Only a week that still counts for the table can change it."""
-    return bool(week) and g.league["status"] == "active" and (season["by_points"] or week["kind"] == "regular")
+    """Only a week that still counts for the table can change it, and only once its matches are known."""
+    return bool(week) and not nothing_known(week) and g.league["status"] == "active" and (season["by_points"] or week["kind"] == "regular")
 
 
 def _table_if(season, week, expected, winner=None):
@@ -205,7 +205,8 @@ def _team(season, week, matchup, side):
     points = season["points"].get((week["week_no"], team_id), {"points": 0.0})["points"]
     if matchup["is_final"]:
         points = matchup[f"{side}_points"]
-    return {"kit": kit(team_id), "name": row["name"], "manager": row["who"],
+    return {"kit": kit(team_id), "name": row["name"], "who": row["who"],
+            "manager": row["who"] if row["who"] != row["name"] else row["manager"] or "Nobody runs it",
             "points": None if week["state"] in week_facts.BEFORE else points}
 
 
@@ -277,7 +278,7 @@ def _my_week(season, week):
         return line
     ours, theirs = ("home", "away") if matchup["home_team_id"] == season["me"] else ("away", "home")
     them = _team(season, week, matchup, theirs)
-    line["who"] = them.get("manager") or them["name"]
+    line["who"] = them.get("who") or them["name"]
     if matchup["is_final"]:
         line["result"] = {season["me"]: "Won", None: "Drew"}.get(matchup["winner_team_id"], "Lost")
     if has_begun and them["points"] is not None:

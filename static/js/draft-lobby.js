@@ -97,8 +97,8 @@
   function seatHtml(team, number) {
     const mine = team.team_id === facts.me(), here = facts.isHere(team.team_id);
     const where = facts.isEmpty(team.team_id) ? "Picks itself" : team.autopick ? "List picks" : here ? "Here" : "Away";
-    return '<li class="kit-' + team.kit[0] + (mine ? " mine" : "") + '"><i>' + (orderIsKnown() ? number + 1 : "") + "</i>" + Draft.crest(team.team_id, 36) +
-      "<span><b>" + esc(team.name) + "</b><small>" + esc(mine ? "You" : team.manager || "Nobody runs it yet") + "</small></span>" +
+    return '<li class="kit-' + team.kit[0] + (mine ? " mine" : "") + '">' + (orderIsKnown() ? "<i>" + (number + 1) + "</i>" : "") + Draft.crest(team.team_id, 36) +
+      "<span><b>" + esc(team.name) + "</b><small>" + esc(mine ? "You" : team.manager || "Nobody runs it") + "</small></span>" +
       '<em class="' + (where === "Here" ? "on" : "") + '">' + where + "</em></li>";
   }
 

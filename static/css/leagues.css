@@ -28,6 +28,7 @@
 .js .chips.js-only:not([hidden]) { display: flex; }
 
 /* a grey box that says what an answer leads to */
+.cap + form > .frow:first-of-type { border-top: 0; }
 .cap { margin-top: 12px; padding: 12px 14px; border-radius: var(--r-ctl); background: var(--sunken); color: var(--text-2); }
 .cap b { display: block; color: var(--text); font-weight: 600; }
 .cap.tight { background: var(--due-bg); color: var(--text); }
@@ -44,9 +45,10 @@
 .checks b, .checks small { display: block; }
 .checks small { color: var(--text-2); line-height: 1.4; }
 .checks .i { flex: none; margin-top: 2px; color: var(--text-2); }
-.checks .ok .i { color: var(--win); }
-.checks .todo { margin-inline: -10px; padding-inline: 10px; border-radius: var(--r-ctl); background: var(--due-bg); border-color: transparent; }
-.checks .todo .i { color: var(--due); }
+.checks li > .i:last-child { align-self: center; margin: 0; }          /* the row leads somewhere */
+.checks .is-ok .i:first-child { color: var(--win); }
+.checks .is-todo { margin-inline: -10px; padding-inline: 10px; border-radius: var(--r-ctl); background: var(--due-bg); border-color: transparent; }
+.checks .is-todo .i { color: var(--due); }
 .mgr .no-team { background: var(--ink); }
 .mgr small { line-height: 1.35; overflow-wrap: anywhere; }
 

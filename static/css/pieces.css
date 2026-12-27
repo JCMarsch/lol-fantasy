@@ -128,8 +128,10 @@
 .band.mine .pos { font-size: 32px; }
 .band td:is(.pics, .l) { position: static; }
 .band .pics { padding: 0; }
+.band .pics .code { display: none; }                      /* no picture of the best player: the crest is enough */
 .band .pics .crest { position: relative; z-index: 1; }     /* or the light of the row lies on it */
 .band .pic.run ~ .crest { position: absolute; left: 38px; bottom: 5px; width: 30px; height: 33px; }      /* over the champion, beside the player */
+.band .pic.run:not(:has(img)) ~ .crest.crest { top: 50%; bottom: auto; transform: translateY(-50%); }
 .band .l { width: 99%; padding-left: 10px; }
 .band .row-link { display: block; color: #fff; }
 .band .row-link > * { position: relative; z-index: 1; display: block; }
